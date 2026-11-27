@@ -72,3 +72,28 @@ FEMA flood-zone (x6) and floodway (x20) penalties, so the card says "flood-zone"
 Run: `FLOOD_DEMO_SCRIPT=1 FLOOD_DEMO_SAFETY_PAIR=cobbs` → scene 3 shows the dashed red "Shortest · through
 flood-zone streets" and the cyan "Safe route · avoids n flood-zone segments", card "+0.81 mi to stay out of flood
 zones", log `google handoff plan waypoints=1 divergences_before=1 divergences_after=0 max_gap_m=0`.
+
+## D. Presentation shots (each one is real in-app footage; Map engine forced to OSM/MapLibre)
+
+Every shot logs `[Flood] scene n start <name> epoch=…`, every camera move logs `[Flood] keyframe <label> target=… got z=… pitch=… heading=…`.
+Scene lengths: `FLOOD_DEMO_SCENES="zonehold=3.5,follow=14,overview=6,saved=6,route=6,here=6,ask=15"`.
+
+| Shot | Launch flags | What it shows |
+|---|---|---|
+| Zone close-ups | `FLOOD_DEMO_ZONES=1` (optional `FLOOD_DEMO_ZONE_STOPS=hoboken-ae,cobbs-floodway`) | 5 stops at z15.5, pitch 50, 3.5 s each, caption from the zone polygon under the centre: `hoboken-ae` (AE, BFE 9), `hudson-forecast` (NOAA water: today's forecast if it draws, else the 1 ft map labelled "What-if, NOT today's forecast"), `oceancity-ve` (VE, BFE 11), `eastwick-x02` (X 0.2%, dots), `cobbs-floodway` (AE FLOODWAY, cross-hatch). Log: `[Flood] zone stop i/5 <id> zone=… bfe=… caption=…` |
+| Saved for offline + Airplane | `FLOOD_DEMO_OFFLINE_STORY=1` | Online: the "Saved for offline" sheet (read from disk), a real re-download of the spot's county pack (`… pack v5 installed: N files, X MB in Y ms`), small yellow strip "Turn on Airplane Mode", then offline with no pause: the same sheet, zone close-ups, the route computed again on the phone, Hoboken depth, on-device Ask. |
+| Flyover Philadelphia | `FLOOD_DEMO_FLYOVER=philly` | 13 s: Center City → Schuylkill (30th St, Grays Ferry, Bartram's) → Eastwick → Cobbs Creek, pitch 58-60, z15+, 3D buildings. |
+| Flyover Hoboken | `FLOOD_DEMO_FLYOVER=hoboken` | 13 s: Hoboken → Jersey City (Newport, Exchange Place) → Liberty State Park → the Hudson looking north. |
+| Long route | `FLOOD_DEMO_ROUTE_SHOT=1 FLOOD_DEMO_SAFETY_PAIR=hoboken-long` | Camera rides the safe route (pitch 50), then both lines tilted, then Google Maps (online). `schuylkill` is the alternative pair. |
+| Full script | `FLOOD_DEMO_SCRIPT=1 FLOOD_DEMO_SAFETY_PAIR=hoboken-long FLOOD_DEMO_SPEAK=1` | As C, the safety scene now rides the long route; the offline half runs back to back: zones → saved → route → depth → Ask, with "Airplane Mode · no network" under the OFFLINE banner. |
+
+The Map tab always shows the date pill bottom-left: "Nov 27, 2026 · live data as of 2:19 PM ET" (offline: "saved data as of").
+
+### Long pairs (tools/find_safety_pair.py --min-mi 5 --max-mi 15, live gauges + alerts 2026-11-27 ~23:00 UTC)
+
+| Pair | Shortest | Safe | Google |
+|---|---|---|---|
+| **hoboken-long** 14th St & Willow Ave, Hoboken → Cliffside Park High School (zone X by NFHL point query, ground 246.7 ft) | 5.69 mi, 10.5 min, 84 zone, 0 floodway, 0 underwater | 6.61 mi, 12.5 min, 1 zone, 0 floodway | 2 waypoints, 0 detours left |
+| Bayside Dr & Elco Ct, Bayonne → Belleview Elementary #7 | 14.47 mi, 23.1 min, 57 zone, 1 floodway, 10 underwater | 15.32 mi, 25.5 min, 3 zone, 0 floodway, 1 underwater | 3 waypoints, 1 left, 543 m gap |
+| **schuylkill** Lincoln Dr & Kelly Dr, East Falls → Cheltenham Elementary (zone X) | 8.63 mi, 11.8 min, 31 zone, 3 floodway | 8.28 mi, 13.2 min, 0 zone, 0 floodway | 2 waypoints, 0 left |
+| Bayard Rd & Canal Walk Blvd (Manville area) → Franklin Twp Senior Center | 6.54 mi, 7 zone, 2 floodway | 6.84 mi, 0 zone, 0 floodway | 2 waypoints, 0 left |

@@ -18,6 +18,12 @@ struct LiveView: View {
                     if let t = Live.lastRefresh { Text("\(Live.lastResult) · \(When.short(t))").font(.footnote).foregroundStyle(.secondary) }
                 }
 
+                Section {
+                    Button { DemoPrompt.shared.showSaved = true } label: {
+                        Label("Saved for offline: what is on this phone", systemImage: "internaldrive").font(.headline)
+                    }
+                }
+
                 Section("Offline county packs") {
                     let pm = PackManager.shared
                     if pm.installed.isEmpty { Text("No extra county packs downloaded. The 4 built-in areas and their road maps work offline.").font(.subheadline) }

@@ -1,0 +1,621 @@
+{
+ "snapshot": {
+  "fetched": "2026-11-27T23:02:19+00:00",
+  "alerts": {
+   "34021": [
+    "coastal"
+   ],
+   "34015": [
+    "coastal"
+   ],
+   "34007": [
+    "coastal"
+   ],
+   "34005": [
+    "coastal"
+   ],
+   "42045": [
+    "coastal"
+   ],
+   "42101": [
+    "coastal"
+   ],
+   "42017": [
+    "coastal"
+   ],
+   "34029": [
+    "coastal"
+   ]
+  },
+  "gauges": {
+   "MNVN4": [
+    7.32,
+    7.4
+   ],
+   "BDKN4": [
+    21.97,
+    22.7
+   ],
+   "BKWN4": [
+    6.59,
+    7.1
+   ],
+   "MILN4": [
+    6.27,
+    6.6
+   ]
+  }
+ },
+ "top": [
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 1,
+    "divergences_after": 2,
+    "max_gap_m": 597
+   },
+   "fips": "34035",
+   "score": 32.8,
+   "from": {
+    "lat": 40.509389,
+    "lon": -74.570538,
+    "street": "Colonial Drive & Mettlers Road"
+   },
+   "to": {
+    "name": "Warming Center Branchburg Municipal Building",
+    "lat": 40.562006,
+    "lon": -74.699169,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 11.53,
+    "min": 20.0,
+    "underwater": 0,
+    "fema_zone": 43,
+    "floodway": 17
+   },
+   "safe": {
+    "mi": 15.63,
+    "min": 25.4,
+    "underwater": 0,
+    "fema_zone": 4,
+    "floodway": 1
+   },
+   "extra_mi": 4.1,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": 13,
+   "from": {
+    "lat": 40.525867,
+    "lon": -74.567596,
+    "street": "Bayard Road & Canal Walk Boulevard"
+   },
+   "to": {
+    "name": "Franklin Township Community Senior Center",
+    "lat": 40.497604,
+    "lon": -74.488487,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 6.54,
+    "min": 15.6,
+    "underwater": 0,
+    "fema_zone": 7,
+    "floodway": 2
+   },
+   "safe": {
+    "mi": 6.84,
+    "min": 16.3,
+    "underwater": 0,
+    "fema_zone": 0,
+    "floodway": 0
+   },
+   "extra_mi": 0.3,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 1,
+    "divergences_after": 1,
+    "max_gap_m": 76
+   },
+   "fips": "34035",
+   "score": 8,
+   "from": {
+    "lat": 40.509389,
+    "lon": -74.570538,
+    "street": "Colonial Drive & Mettlers Road"
+   },
+   "to": {
+    "name": "Bridgewater Senior Center",
+    "lat": 40.582521,
+    "lon": -74.596476,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 8.32,
+    "min": 14.9,
+    "underwater": 0,
+    "fema_zone": 13,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 9.37,
+    "min": 17.4,
+    "underwater": 0,
+    "fema_zone": 1,
+    "floodway": 0
+   },
+   "extra_mi": 1.05,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": 5,
+   "from": {
+    "lat": 40.568634,
+    "lon": -74.60569,
+    "street": "Culver Street & East High Street"
+   },
+   "to": {
+    "name": "Presbyterian Church @ Pluckemin",
+    "lat": 40.637861,
+    "lon": -74.648929,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 7.68,
+    "min": 12.9,
+    "underwater": 0,
+    "fema_zone": 12,
+    "floodway": 1
+   },
+   "safe": {
+    "mi": 8.93,
+    "min": 13.6,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 0
+   },
+   "extra_mi": 1.26,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 1,
+    "divergences_after": 3,
+    "max_gap_m": 2645
+   },
+   "fips": "34035",
+   "score": -11.4,
+   "from": {
+    "lat": 40.538064,
+    "lon": -74.594759,
+    "street": "South 11th Avenue & Roosevelt Avenue"
+   },
+   "to": {
+    "name": "WOODS ROAD ELEMENTARY SCHOOL",
+    "lat": 40.472417,
+    "lon": -74.606035,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 5.63,
+    "min": 12.2,
+    "underwater": 0,
+    "fema_zone": 23,
+    "floodway": 8
+   },
+   "safe": {
+    "mi": 7.13,
+    "min": 16.6,
+    "underwater": 0,
+    "fema_zone": 3,
+    "floodway": 2
+   },
+   "extra_mi": 1.5,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 1,
+    "divergences_after": 1,
+    "max_gap_m": 366
+   },
+   "fips": "34035",
+   "score": -16.1,
+   "from": {
+    "lat": 40.535366,
+    "lon": -74.590037,
+    "street": "Kennedy Boulevard & South Main Street"
+   },
+   "to": {
+    "name": "WOODS ROAD ELEMENTARY SCHOOL",
+    "lat": 40.472417,
+    "lon": -74.606035,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 5.15,
+    "min": 11.1,
+    "underwater": 0,
+    "fema_zone": 11,
+    "floodway": 4
+   },
+   "safe": {
+    "mi": 6.8,
+    "min": 15.9,
+    "underwater": 0,
+    "fema_zone": 5,
+    "floodway": 0
+   },
+   "extra_mi": 1.65,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": -34,
+   "from": {
+    "lat": 40.537606,
+    "lon": -74.596359,
+    "street": "South 13th Avenue & Roosevelt Avenue"
+   },
+   "to": {
+    "name": "Warming/Cooling Center - Hillsborough County Library",
+    "lat": 40.5071,
+    "lon": -74.6753,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 6.1,
+    "min": 11.4,
+    "underwater": 0,
+    "fema_zone": 6,
+    "floodway": 5
+   },
+   "safe": {
+    "mi": 5.67,
+    "min": 12.2,
+    "underwater": 0,
+    "fema_zone": 3,
+    "floodway": 2
+   },
+   "extra_mi": -0.42,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 2,
+    "divergences_after": 1,
+    "max_gap_m": 608
+   },
+   "fips": "34035",
+   "score": -36,
+   "from": {
+    "lat": 40.525867,
+    "lon": -74.567596,
+    "street": "Bayard Road & Canal Walk Boulevard"
+   },
+   "to": {
+    "name": "Warming Center -  Warren Township Rescue Squad",
+    "lat": 40.61753,
+    "lon": -74.49108,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 11.71,
+    "min": 19.5,
+    "underwater": 0,
+    "fema_zone": 16,
+    "floodway": 1
+   },
+   "safe": {
+    "mi": 12.01,
+    "min": 22.3,
+    "underwater": 0,
+    "fema_zone": 3,
+    "floodway": 2
+   },
+   "extra_mi": 0.3,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": -38,
+   "from": {
+    "lat": 40.550449,
+    "lon": -74.597355,
+    "street": "Dailey Place & Saint John Street"
+   },
+   "to": {
+    "name": "Hillsborough Municipal Building",
+    "lat": 40.50463,
+    "lon": -74.673062,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 6.52,
+    "min": 11.5,
+    "underwater": 0,
+    "fema_zone": 7,
+    "floodway": 5
+   },
+   "safe": {
+    "mi": 6.09,
+    "min": 12.3,
+    "underwater": 0,
+    "fema_zone": 4,
+    "floodway": 2
+   },
+   "extra_mi": -0.42,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": -42,
+   "from": {
+    "lat": 40.551273,
+    "lon": -74.599247,
+    "street": "North 13th Avenue & Gress Street"
+   },
+   "to": {
+    "name": "Hillsborough Municipal Building",
+    "lat": 40.50463,
+    "lon": -74.673062,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 6.48,
+    "min": 11.4,
+    "underwater": 0,
+    "fema_zone": 8,
+    "floodway": 5
+   },
+   "safe": {
+    "mi": 6.06,
+    "min": 12.2,
+    "underwater": 0,
+    "fema_zone": 5,
+    "floodway": 2
+   },
+   "extra_mi": -0.42,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": -50,
+   "from": {
+    "lat": 40.539486,
+    "lon": -74.583128,
+    "street": "Huff Avenue & South Weiss Street"
+   },
+   "to": {
+    "name": "BRIDGEWATER RARITAN MIDDLE SCHOOL",
+    "lat": 40.598909,
+    "lon": -74.623193,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 5.84,
+    "min": 10.0,
+    "underwater": 0,
+    "fema_zone": 34,
+    "floodway": 7
+   },
+   "safe": {
+    "mi": 6.24,
+    "min": 10.1,
+    "underwater": 0,
+    "fema_zone": 17,
+    "floodway": 1
+   },
+   "extra_mi": 0.4,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 2,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": -55.2,
+   "from": {
+    "lat": 40.548412,
+    "lon": -74.588138,
+    "street": "North 2nd Avenue & Dukes Parkway"
+   },
+   "to": {
+    "name": "HILLSBOROUGH HIGH SCHOOL",
+    "lat": 40.49606,
+    "lon": -74.653502,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 5.73,
+    "min": 9.9,
+    "underwater": 0,
+    "fema_zone": 12,
+    "floodway": 5
+   },
+   "safe": {
+    "mi": 7.66,
+    "min": 15.8,
+    "underwater": 0,
+    "fema_zone": 5,
+    "floodway": 2
+   },
+   "extra_mi": 1.92,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 2,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": -56.3,
+   "from": {
+    "lat": 40.547773,
+    "lon": -74.588319,
+    "street": "North 2nd Avenue & Knopf Street"
+   },
+   "to": {
+    "name": "HILLSBOROUGH HIGH SCHOOL",
+    "lat": 40.49606,
+    "lon": -74.653502,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 5.69,
+    "min": 9.8,
+    "underwater": 0,
+    "fema_zone": 11,
+    "floodway": 5
+   },
+   "safe": {
+    "mi": 7.6,
+    "min": 15.6,
+    "underwater": 0,
+    "fema_zone": 5,
+    "floodway": 2
+   },
+   "extra_mi": 1.91,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": -60,
+   "from": {
+    "lat": 40.547614,
+    "lon": -74.587446,
+    "street": "Knopf Street & North 1st Avenue"
+   },
+   "to": {
+    "name": "WHITON ELEMENTARY SCHOOL",
+    "lat": 40.546845,
+    "lon": -74.721355,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 9.37,
+    "min": 14.2,
+    "underwater": 0,
+    "fema_zone": 34,
+    "floodway": 7
+   },
+   "safe": {
+    "mi": 10.55,
+    "min": 15.8,
+    "underwater": 0,
+    "fema_zone": 19,
+    "floodway": 1
+   },
+   "extra_mi": 1.18,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 3,
+    "divergences_after": 1,
+    "max_gap_m": 163
+   },
+   "fips": "34035",
+   "score": -61,
+   "from": {
+    "lat": 40.568634,
+    "lon": -74.60569,
+    "street": "Culver Street & East High Street"
+   },
+   "to": {
+    "name": "Duenellen High School",
+    "lat": 40.592728,
+    "lon": -74.467801,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 8.95,
+    "min": 12.9,
+    "underwater": 0,
+    "fema_zone": 14,
+    "floodway": 5
+   },
+   "safe": {
+    "mi": 8.73,
+    "min": 13.9,
+    "underwater": 0,
+    "fema_zone": 6,
+    "floodway": 3
+   },
+   "extra_mi": -0.22,
+   "rule": "under=14 river_alert=False"
+  }
+ ]
+}

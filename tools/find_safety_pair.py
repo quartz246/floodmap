@@ -8,6 +8,16 @@ sys.path.insert(0, os.path.dirname(__file__))
 from compare_inundation_routes import gauge_stage, level_index, lower_index, hazards, DT, SPD, PACK, ROOT
 COUNTIES = {"34017": "Hudson", "34035": "Somerset", "34009": "Cape May", "42101": "Philadelphia"}
 random.seed(5)
+import argparse
+AP = argparse.ArgumentParser()
+AP.add_argument("--min-mi", type=float, default=0.0, help="long mode: shortest drive at least this long (straight-line ends from 0.6x)")
+AP.add_argument("--max-mi", type=float, default=0.0, help="long mode: shortest drive at most this long")
+AP.add_argument("--counties", default="", help="comma list of FIPS (default all four)")
+AP.add_argument("--starts", type=int, default=60)
+AP.add_argument("--out", default="safety_pairs.json")
+AP.add_argument("--near", default="", help="lat,lon,miles: only starts within this radius")
+ARGS = AP.parse_args() if __name__ == "__main__" else AP.parse_args([])
+LONG = ARGS.max_mi > 0
 
 
 def load(fips):
@@ -25,6 +35,7 @@ def run():
     shelters = json.load(open(PACK + "shelters.json"))["shelters"]
     out = []
     for fips, cname in COUNTIES.items():
+        if ARGS.counties and fips not in ARGS.counties.split(","): continue
         lat, lon, E, names = load(fips)
         nE = len(E); nN = len(lat)
         adj = [[] for _ in range(nN)]
@@ -79,13 +90,30 @@ def run():
         hot = np.where(drive & (under | sfha))[0]
         if len(hot) == 0: print(f"{cname}: no flooded/zone drive edges"); continue
         cand_nodes = list({int(E["a"][e]) for e in random.sample(list(hot), min(400, len(hot)))})
+        def street_names(nd):
+            ns = []
+            for e in adj[nd]:
+                if not E["fl"][e] & 1: continue
+                i = int(E["n"][e]); nm = names[i] if i < len(names) else ""
+                if nm and nm not in ns: ns.append(nm)
+            return ns
+        if LONG:
+            ends_pool = {int(E["a"][e]) for e in hot} | {int(E["b"][e]) for e in hot}
+            cand_nodes = [n for n in ends_pool if len(street_names(n)) >= 2]
+        if ARGS.near:
+            nla, nlo, nmi = map(float, ARGS.near.split(","))
+            cand_nodes = [n for n in cand_nodes if math.hypot((lon[n] - nlo) * 111320 * k, (lat[n] - nla) * 110540) < nmi * 1609]
         random.shuffle(cand_nodes)
         sh = [s for s in shelters if min(lat) <= s["lat"] <= max(lat) and min(lon) <= s["lon"] <= max(lon) and not s.get("zone_risk") in ("high", "floodway", "high_coastal")]
         tried = 0
-        for sn in cand_nodes[:60]:
-            # pick 3 shelters 0.4-2.0 mi away
+        for sn in cand_nodes[:ARGS.starts]:
+            # pick 3 shelters 0.4-2.0 mi away (long mode: straight line 0.6x min .. 0.9x max miles, spread out)
             dd = [(math.hypot((s["lon"] - lon[sn]) * 111320 * k, (s["lat"] - lat[sn]) * 110540), s) for s in sh]
-            ends = [s for d, s in sorted(dd, key=lambda x: x[0]) if 640 < d < 3200][:3]
+            if LONG:
+                far = [s for d, s in sorted(dd, key=lambda x: x[0]) if ARGS.min_mi * 0.6 * 1609 < d < ARGS.max_mi * 0.9 * 1609]
+                ends = far[::max(1, len(far) // 3)][:3]
+            else:
+                ends = [s for d, s in sorted(dd, key=lambda x: x[0]) if 640 < d < 3200][:3]
             for s in ends:
                 dd2 = (lat - s["lat"]) ** 2 + ((lon - s["lon"]) * k) ** 2
                 tn = next((int(i) for i in np.argsort(dd2)[:200] if any(E["fl"][e] & 1 for e in adj[i])), None)
@@ -100,7 +128,13 @@ def run():
                 P, S = stats(plain), stats(safe)
                 extra = S[0] - P[0]
                 street = names[int(E["n"][plain[0]])] if int(E["n"][plain[0]]) < len(names) else ""
-                score = (P[2] * 5 + P[3] + P[4] * 3) - (S[2] * 50 + S[3] * 5 + S[4] * 20) - (0 if 0.2 <= extra <= 1.0 else 20 * abs(extra - 0.6)) - max(0, P[0] - 2.5) * 10
+                if LONG:
+                    if not (ARGS.min_mi <= P[0] <= ARGS.max_mi): continue
+                    street = " & ".join(street_names(sn)[:2])
+                    # many zone/floodway/underwater segments avoided, few left, detour at most ~25% longer
+                    score = (P[2] * 5 + P[3] + P[4] * 3) - (S[2] * 50 + S[3] * 5 + S[4] * 20) - max(0, extra / P[0] - 0.25) * 200
+                else:
+                    score = (P[2] * 5 + P[3] + P[4] * 3) - (S[2] * 50 + S[3] * 5 + S[4] * 20) - (0 if 0.2 <= extra <= 1.0 else 20 * abs(extra - 0.6)) - max(0, P[0] - 2.5) * 10
                 # Google hand-off check (same as Router.decisionPoints): mid-segment waypoints, max 3
                 def nodes(pp):
                     ns = [sn]
@@ -149,7 +183,7 @@ def run():
                             "extra_mi": round(extra, 2), "rule": f"under={int(under.sum())} river_alert={river}"})
         print(f"{cname}: {tried} pairs tried, alerts={sorted(haz.get(fips, set()))}, underwater edges={int(under.sum())}", flush=True)
     out.sort(key=lambda x: -x["score"])
-    json.dump({"snapshot": snap, "top": out[:15]}, open(os.path.join(os.path.dirname(__file__), "safety_pairs.json"), "w"), indent=1)
+    json.dump({"snapshot": snap, "top": out[:15]}, open(os.path.join(os.path.dirname(__file__), ARGS.out), "w"), indent=1)
     for c in out[:8]:
         print(f"{c['score']:6.1f} {c['county']:12s} {c['from']['street'][:22]:22s} ({c['from']['lat']},{c['from']['lon']}) -> {c['to']['name'][:26]:26s} | shortest {c['shortest']} | safe {c['safe']} | +{c['extra_mi']} mi | handoff {c['handoff']}")
 

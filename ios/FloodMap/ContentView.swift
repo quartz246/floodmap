@@ -31,14 +31,9 @@ struct ContentView: View {
             }
         }
         .background(Color.black)
-        .overlay(alignment: .top) {
-            if let cue = DemoPrompt.shared.text {
-                Text(cue).font(.title2.bold()).multilineTextAlignment(.center).foregroundStyle(.black)
-                    .padding(18).frame(maxWidth: .infinity).background(Color.yellow)
-                    .padding(.top, 60)
-            }
-        }
+        .overlay(alignment: .top) { DemoOverlay(online: store.online).padding(.top, store.online ? 52 : 70) }
         .sheet(isPresented: $picking) { PlacePicker(store: store) }
+        .sheet(isPresented: Binding(get: { DemoPrompt.shared.showSaved }, set: { DemoPrompt.shared.showSaved = $0 })) { SavedOfflineView(store: store) }
         .task {
             store.start()
             await Demo.run(store: store, tab: { tab = $0 })
@@ -58,6 +53,60 @@ struct ContentView: View {
     }
 }
 
+
+// MARK: - Recorded-take overlays (FLOOD_DEMO_*): small strip, "Airplane Mode" tag, caption card. Never block touches.
+
+struct DemoOverlay: View {
+    let online: Bool
+    var body: some View {
+        let d = DemoPrompt.shared
+        VStack(spacing: 6) {
+            if let cue = d.text {
+                Text(cue).font(.title3.bold()).multilineTextAlignment(.center).foregroundStyle(.black)
+                    .padding(12).frame(maxWidth: .infinity).background(Color.yellow)
+            }
+            if let s = d.strip {
+                Text(s).font(.subheadline.weight(.bold)).foregroundStyle(.black).lineLimit(1).minimumScaleFactor(0.8)
+                    .padding(.horizontal, 12).padding(.vertical, 5).background(Color.yellow, in: .capsule)
+            }
+            if d.offlineTag && !online {
+                Label("Airplane Mode · no network", systemImage: "airplane").font(.caption.weight(.bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.7), in: .capsule)
+            }
+            if let c = d.caption {
+                Text(c).font(.headline).multilineTextAlignment(.center).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(.black.opacity(0.72), in: .rect(cornerRadius: 14))
+                    .padding(.horizontal, 70)   // clear of the map's side buttons
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// "Nov 27, 2026 · live data as of 2:19 PM ET" on the map (offline: "saved data as of").
+struct MapDateTag: View {
+    let store: Store
+    nonisolated static let et = TimeZone(identifier: "America/New_York") ?? .current
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { ctx in
+            Text(Self.text(now: ctx.date, asOf: store.feedsAsOf, online: store.online))
+                .font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(.black.opacity(0.55), in: .capsule)
+        }
+        .allowsHitTesting(false)
+    }
+    static func text(now: Date, asOf: Date?, online: Bool) -> String {
+        let day = DateFormatter(), time = DateFormatter()
+        for f in [day, time] { f.timeZone = et; f.locale = Locale(identifier: "en_US_POSIX") }
+        day.dateFormat = "MMM d, yyyy"; time.dateFormat = "h:mm a"
+        let today = day.string(from: now)
+        guard let a = asOf else { return "\(today) · no live data yet" }
+        let when = day.string(from: a) == today ? time.string(from: a) : "\(day.string(from: a)) \(time.string(from: a))"
+        return "\(today) · \(online ? "live" : "saved") data as of \(when) ET"
+    }
+}
 
 // MARK: - OFFLINE / ONLINE banner with data ages
 
@@ -434,6 +483,7 @@ struct MapScreen: View {
             VStack(spacing: 8) {
                 if let r = Router.shared.current { RouteCard(route: r, online: store.online, steps: { directions = true }) }
                 else if store.report != nil { SafetyActions(store: store) }
+                HStack { MapDateTag(store: store); Spacer() }
                 StatusLine(text: statusText) {
                     MapFooter(store: store, fema: fema, outline: outline, osm: engine == "osm", zoom: zoom)
                 }

@@ -70,6 +70,30 @@ final class MapCamera {
         }
     }
 
+    /// One scripted keyframe. Waits the move's duration itself (a newer move can cancel MapLibre's completion
+    /// handler) and logs target vs reached camera. `fly` uses MapLibre's zoom-out arc (long jumps between cities).
+    func keyframe(_ c: CLLocationCoordinate2D, zoom: Double, pitch: CGFloat, heading: Double, seconds: Double,
+                  timing: CAMediaTimingFunctionName = .easeInEaseOut, fly: Bool = false, label: String) async {
+        guard let m = view else { flog.error("[Flood] keyframe \(label, privacy: .public): no map"); return }
+        holdPitchUntil = Date().addingTimeInterval(seconds + 20)   // pitch-follows-zoom stays off during a tour
+        animating = true
+        let t0 = Date()
+        let cam = camera(center: c, zoom: zoom, pitch: pitch, heading: heading, in: m)
+        if fly { m.fly(to: cam, withDuration: seconds, completionHandler: nil) }
+        else { m.setCamera(cam, withDuration: seconds, animationTimingFunction: CAMediaTimingFunction(name: timing), completionHandler: nil) }
+        try? await Task.sleep(for: .seconds(seconds))
+        animating = false
+        flog.notice("[Flood] keyframe \(label, privacy: .public) target=\(c.latitude, format: .fixed(precision: 5)),\(c.longitude, format: .fixed(precision: 5)) z=\(zoom, format: .fixed(precision: 1)) pitch=\(Double(pitch), format: .fixed(precision: 0)) heading=\(heading, format: .fixed(precision: 0)) got z=\(m.zoomLevel, format: .fixed(precision: 2)) pitch=\(m.camera.pitch, format: .fixed(precision: 1)) heading=\(m.camera.heading, format: .fixed(precision: 1)) ms=\(When.ms(since: t0))")
+    }
+
+    /// Distance in metres between two map points (for choosing fly vs pan).
+    static func meters(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+        let k = cos(a.latitude * .pi / 180)
+        return hypot((a.longitude - b.longitude) * 111_320 * k, (a.latitude - b.latitude) * 110_540)
+    }
+
+    var center: CLLocationCoordinate2D? { view?.centerCoordinate }
+
     /// After any zoom change (including a pinch), ease the pitch toward the zoom's pitch.
     func followZoom(_ m: MLNMapView) {
         guard !animating, Date() > holdPitchUntil else { return }

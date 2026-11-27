@@ -1,0 +1,637 @@
+{
+ "snapshot": {
+  "fetched": "2026-11-27T22:54:08+00:00",
+  "alerts": {
+   "34021": [
+    "coastal"
+   ],
+   "34015": [
+    "coastal"
+   ],
+   "34007": [
+    "coastal"
+   ],
+   "34005": [
+    "coastal"
+   ],
+   "42045": [
+    "coastal"
+   ],
+   "42101": [
+    "coastal"
+   ],
+   "42017": [
+    "coastal"
+   ],
+   "34029": [
+    "coastal",
+    "river"
+   ],
+   "34025": [
+    "river"
+   ]
+  },
+  "gauges": {
+   "BATN6": [
+    0.35,
+    6
+   ],
+   "MNVN4": [
+    7.32,
+    7.4
+   ],
+   "BDKN4": [
+    21.97,
+    22.7
+   ],
+   "BKWN4": [
+    6.59,
+    7.1
+   ],
+   "MILN4": [
+    6.27,
+    6.6
+   ],
+   "ONCN4": [
+    0.32,
+    4.4
+   ],
+   "PHBP1": [
+    6.93,
+    7.5
+   ]
+  }
+ },
+ "top": [
+  {
+   "county": "Hudson",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34017",
+   "score": 79,
+   "from": {
+    "lat": 40.753911,
+    "lon": -74.029629,
+    "street": "14th Street & Willow Avenue"
+   },
+   "to": {
+    "name": "CLIFFSIDE PARK HIGH SCHOOL",
+    "lat": 40.820256,
+    "lon": -73.983372,
+    "zone": null
+   },
+   "shortest": {
+    "mi": 5.69,
+    "min": 10.5,
+    "underwater": 0,
+    "fema_zone": 84,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 6.61,
+    "min": 12.5,
+    "underwater": 0,
+    "fema_zone": 1,
+    "floodway": 0
+   },
+   "extra_mi": 0.92,
+   "rule": "under=505 river_alert=False"
+  },
+  {
+   "county": "Hudson",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 1,
+    "divergences_after": 1,
+    "max_gap_m": 543
+   },
+   "fips": "34017",
+   "score": 45,
+   "from": {
+    "lat": 40.656858,
+    "lon": -74.136019,
+    "street": "Bayside Drive & Elco Court"
+   },
+   "to": {
+    "name": "Belleview Elementary School #7",
+    "lat": 40.800507,
+    "lon": -74.163911,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 14.47,
+    "min": 23.1,
+    "underwater": 10,
+    "fema_zone": 57,
+    "floodway": 1
+   },
+   "safe": {
+    "mi": 15.32,
+    "min": 25.5,
+    "underwater": 1,
+    "fema_zone": 3,
+    "floodway": 0
+   },
+   "extra_mi": 0.85,
+   "rule": "under=505 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 3,
+    "divergences_after": 4,
+    "max_gap_m": 888
+   },
+   "fips": "42101",
+   "score": 38,
+   "from": {
+    "lat": 40.128654,
+    "lon": -75.124345,
+    "street": "Clearview Avenue & Aubrey Avenue"
+   },
+   "to": {
+    "name": "Blue bell Elementary School",
+    "lat": 40.157751,
+    "lon": -75.271382,
+    "zone": null
+   },
+   "shortest": {
+    "mi": 9.47,
+    "min": 17.4,
+    "underwater": 0,
+    "fema_zone": 39,
+    "floodway": 3
+   },
+   "safe": {
+    "mi": 10.84,
+    "min": 23.1,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 0
+   },
+   "extra_mi": 1.37,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 1,
+    "divergences_after": 2,
+    "max_gap_m": 1392
+   },
+   "fips": "42101",
+   "score": 35,
+   "from": {
+    "lat": 40.005557,
+    "lon": -75.266113,
+    "street": "Windsor Avenue & Narbrook Park"
+   },
+   "to": {
+    "name": "SHARON HILL SCHOOL",
+    "lat": 39.910459,
+    "lon": -75.266878,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 8.93,
+    "min": 15.2,
+    "underwater": 0,
+    "fema_zone": 28,
+    "floodway": 14
+   },
+   "safe": {
+    "mi": 10.46,
+    "min": 19.6,
+    "underwater": 0,
+    "fema_zone": 7,
+    "floodway": 0
+   },
+   "extra_mi": 1.53,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Hudson",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34017",
+   "score": 25.5,
+   "from": {
+    "lat": 40.758725,
+    "lon": -74.029784,
+    "street": "Hackensack Avenue & 18th Street"
+   },
+   "to": {
+    "name": "St. Matthews Church",
+    "lat": 40.697072,
+    "lon": -74.081222,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 6.25,
+    "min": 9.8,
+    "underwater": 0,
+    "fema_zone": 70,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 8.42,
+    "min": 13.6,
+    "underwater": 0,
+    "fema_zone": 5,
+    "floodway": 0
+   },
+   "extra_mi": 2.17,
+   "rule": "under=505 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 2,
+    "divergences_after": 1,
+    "max_gap_m": 127
+   },
+   "fips": "34035",
+   "score": 25,
+   "from": {
+    "lat": 40.657072,
+    "lon": -74.403773,
+    "street": "Union Avenue & New Providence Road"
+   },
+   "to": {
+    "name": "Somerset County Vocational Technical Institute",
+    "lat": 40.588897,
+    "lon": -74.608706,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 13.4,
+    "min": 17.1,
+    "underwater": 0,
+    "fema_zone": 20,
+    "floodway": 5
+   },
+   "safe": {
+    "mi": 14.48,
+    "min": 23.0,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 0
+   },
+   "extra_mi": 1.08,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 1,
+    "divergences_after": 3,
+    "max_gap_m": 2444
+   },
+   "fips": "34035",
+   "score": 23.7,
+   "from": {
+    "lat": 40.38498,
+    "lon": -74.802004,
+    "street": "Lambertville-Hopewell Road & Stony Brook Road"
+   },
+   "to": {
+    "name": "HILLSBOROUGH ELEMENTARY SCHOOL",
+    "lat": 40.504225,
+    "lon": -74.643761,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 14.18,
+    "min": 27.5,
+    "underwater": 0,
+    "fema_zone": 26,
+    "floodway": 7
+   },
+   "safe": {
+    "mi": 19.02,
+    "min": 44.5,
+    "underwater": 0,
+    "fema_zone": 1,
+    "floodway": 0
+   },
+   "extra_mi": 4.84,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Hudson",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 1,
+    "divergences_after": 1,
+    "max_gap_m": 395
+   },
+   "fips": "34017",
+   "score": 17,
+   "from": {
+    "lat": 40.745546,
+    "lon": -74.033218,
+    "street": "7th Street & Clinton Street"
+   },
+   "to": {
+    "name": "The Waterfront",
+    "lat": 40.77375,
+    "lon": -74.156456,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 11.31,
+    "min": 14.4,
+    "underwater": 5,
+    "fema_zone": 67,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 13.81,
+    "min": 19.8,
+    "underwater": 1,
+    "fema_zone": 5,
+    "floodway": 0
+   },
+   "extra_mi": 2.49,
+   "rule": "under=505 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 2,
+    "divergences_after": 3,
+    "max_gap_m": 1567
+   },
+   "fips": "42101",
+   "score": 11,
+   "from": {
+    "lat": 40.003686,
+    "lon": -75.072139,
+    "street": "Miller Street & Buckius Street"
+   },
+   "to": {
+    "name": "Horace Furness High School",
+    "lat": 39.923945,
+    "lon": -75.150355,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 8.23,
+    "min": 10.8,
+    "underwater": 0,
+    "fema_zone": 21,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 7.99,
+    "min": 14.3,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 0
+   },
+   "extra_mi": -0.25,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": 9,
+   "from": {
+    "lat": 40.495171,
+    "lon": -74.441989,
+    "street": "Hiram Square & Neilson Street"
+   },
+   "to": {
+    "name": "YMCA-Piscataway",
+    "lat": 40.534861,
+    "lon": -74.470714,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 5.2,
+    "min": 6.3,
+    "underwater": 0,
+    "fema_zone": 6,
+    "floodway": 1
+   },
+   "safe": {
+    "mi": 4.65,
+    "min": 6.6,
+    "underwater": 0,
+    "fema_zone": 0,
+    "floodway": 0
+   },
+   "extra_mi": -0.55,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 9,
+   "from": {
+    "lat": 39.909022,
+    "lon": -75.240521,
+    "street": "Plover Street & Sandpiper Place"
+   },
+   "to": {
+    "name": "Isabel Miller Community Center",
+    "lat": 39.923423,
+    "lon": -75.112382,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 9.23,
+    "min": 12.0,
+    "underwater": 0,
+    "fema_zone": 29,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 6.43,
+    "min": 13.6,
+    "underwater": 0,
+    "fema_zone": 4,
+    "floodway": 0
+   },
+   "extra_mi": -2.8,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Hudson",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34017",
+   "score": 8,
+   "from": {
+    "lat": 40.753911,
+    "lon": -74.029629,
+    "street": "14th Street & Willow Avenue"
+   },
+   "to": {
+    "name": "The Waterfront",
+    "lat": 40.77375,
+    "lon": -74.156456,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 12.54,
+    "min": 14.9,
+    "underwater": 4,
+    "fema_zone": 37,
+    "floodway": 2
+   },
+   "safe": {
+    "mi": 12.77,
+    "min": 17.7,
+    "underwater": 1,
+    "fema_zone": 1,
+    "floodway": 0
+   },
+   "extra_mi": 0.23,
+   "rule": "under=505 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 2,
+    "divergences_after": 2,
+    "max_gap_m": 2497
+   },
+   "fips": "42101",
+   "score": 5,
+   "from": {
+    "lat": 40.003686,
+    "lon": -75.072139,
+    "street": "Miller Street & Buckius Street"
+   },
+   "to": {
+    "name": "Sayre High School",
+    "lat": 39.958454,
+    "lon": -75.23753,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 11.57,
+    "min": 16.0,
+    "underwater": 0,
+    "fema_zone": 15,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 11.37,
+    "min": 18.3,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 0
+   },
+   "extra_mi": -0.19,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Cape May",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 2,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34009",
+   "score": 2.1,
+   "from": {
+    "lat": 39.281349,
+    "lon": -74.576714,
+    "street": "Aldrich Road & East 8th Street"
+   },
+   "to": {
+    "name": "Seaville Fire Company Social Hall INACTIVE",
+    "lat": 39.21306,
+    "lon": -74.706795,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 10.24,
+    "min": 17.7,
+    "underwater": 0,
+    "fema_zone": 84,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 12.9,
+    "min": 20.4,
+    "underwater": 0,
+    "fema_zone": 16,
+    "floodway": 0
+   },
+   "extra_mi": 2.66,
+   "rule": "under=0 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 2,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": 0,
+   "from": {
+    "lat": 40.600781,
+    "lon": -74.409595,
+    "street": "Parkside Road & Pemberton Avenue"
+   },
+   "to": {
+    "name": "BOUND BROOK PRESBYTERIAN CHURCH",
+    "lat": 40.566594,
+    "lon": -74.530474,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 8.59,
+    "min": 14.9,
+    "underwater": 0,
+    "fema_zone": 4,
+    "floodway": 2
+   },
+   "safe": {
+    "mi": 9.28,
+    "min": 16.5,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 0
+   },
+   "extra_mi": 0.69,
+   "rule": "under=14 river_alert=False"
+  }
+ ]
+}

@@ -74,15 +74,32 @@ enum Demo {
     /// cobbs: the junction Beverly Blvd & Garrett Rd (Upper Darby side of Cobbs Creek) -> East Lansdowne Elementary.
     /// Measured 2026-11-27 with the bundled graph: shortest 1.49 mi crosses 20 FEMA-zone + 10 floodway segments;
     /// safe 2.04 mi, 2 zone, 0 floodway (+0.55 mi). A named junction, so Google geocodes the origin text to it.
-    static var safetyPair: (from: Pt, to: String, name: String, originText: String?, destText: String?)? {
-        guard let v = env["FLOOD_DEMO_SAFETY_PAIR"], !v.isEmpty else { return nil }
-        if v.lowercased() == "cobbs" {
-            return (Pt(x: -75.273712, y: 39.955389), "East Lansdowne Elementary", "Beverly Blvd & Garrett Rd (Cobbs Creek)", "Beverly Blvd & Garrett Rd, Upper Darby, PA 19082", "East Lansdowne Elementary School, 401 Emerson Avenue, East Lansdowne, PA 19050")
+    /// toPt: the destination's own coordinates (shelters.json), so the name search can't pick a namesake.
+    typealias Pair = (from: Pt, to: String, name: String, originText: String?, destText: String?, toPt: Pt?)
+    static func pair(named n: String) -> Pair? {
+        switch n.lowercased() {
+        case "cobbs":
+            return (Pt(x: -75.273712, y: 39.955389), "East Lansdowne Elementary", "Beverly Blvd & Garrett Rd (Cobbs Creek)", "Beverly Blvd & Garrett Rd, Upper Darby, PA 19082", "East Lansdowne Elementary School, 401 Emerson Avenue, East Lansdowne, PA 19050", nil)
+        // tools/find_safety_pair.py --min-mi 5 --max-mi 15 (2026-11-27, live gauges + alerts, Hudson graph):
+        // shortest 5.69 mi / 10.5 min crosses 84 FEMA-zone segments; safe 6.61 mi / 12.5 min, 1 zone, 0 floodway,
+        // 0 forecast-underwater (+0.92 mi). Google: 2 waypoints, 0 detours left. Destination FEMA zone X (NFHL
+        // point query), ground 246.7 ft (USGS 1 m EPQS): on the Palisades. Origin municipality: TIGERweb (Hoboken city).
+        case "hoboken-long":
+            return (Pt(x: -74.029629, y: 40.753911), "Cliffside Park High School", "14th St & Willow Ave (Hoboken)", "14th Street & Willow Avenue, Hoboken, NJ 07030", "Cliffside Park High School, 64 Riverview Ave, Cliffside Park, NJ 07010", Pt(x: -73.983372, y: 40.820256))
+        // Same search near the Schuylkill: shortest 8.63 mi / 11.8 min crosses 31 zone + 3 floodway segments;
+        // safe 8.28 mi / 13.2 min (fewer miles, more minutes), 0 zone, 0 floodway. Google: 2 waypoints, 0 left.
+        case "schuylkill":
+            return (Pt(x: -75.20626, y: 40.014531), "Cheltenham Elementary School", "Lincoln Dr & Kelly Dr (East Falls)", "Lincoln Drive & Kelly Drive, Philadelphia, PA", "Cheltenham Elementary School, 7853 Front Street, Cheltenham, PA 19012", Pt(x: -75.108469, y: 40.059408))
+        default: return nil
         }
+    }
+    static var safetyPair: Pair? {
+        guard let v = env["FLOOD_DEMO_SAFETY_PAIR"], !v.isEmpty else { return nil }
+        if let p = pair(named: v) { return p }
         let parts = v.split(separator: ">", maxSplits: 1).map(String.init)
         let ll = parts.first?.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) } ?? []
         guard parts.count == 2, ll.count == 2 else { return nil }
-        return (Pt(x: ll[1], y: ll[0]), parts[1], "Start", nil, nil)
+        return (Pt(x: ll[1], y: ll[0]), parts[1], "Start", nil, nil, nil)
     }
     static var bgRefresh: Bool { env["FLOOD_DEMO_BGREFRESH"] == "1" }
     static var routeShelter: Bool { env["FLOOD_DEMO_ROUTE"] == "1" }
@@ -97,6 +114,11 @@ enum Demo {
             // run outside the view's task so nothing (tab switches, Airplane Mode, scene phase) can cancel it
             nonisolated(unsafe) let tabSetter = setTab
             Task { @MainActor in await script(store: store, tab: { tabSetter($0) }) }
+            return
+        }
+        if zonesShot || flyoverName != nil || offlineStory || routeShot {
+            nonisolated(unsafe) let tabSetter = setTab
+            Task { @MainActor in _ = await shots(store: store, tab: { tabSetter($0) }) }
             return
         }
         if let p = place {
@@ -169,21 +191,16 @@ enum Demo {
         // 4. Safety: another neighbourhood where the shortest way crosses flood-zone streets
         scene(4, "safety"); setTab(1)
         if let pair = safetyPair {
-            DemoPrompt.shared.text = "Another neighborhood: Cobbs Creek, Philadelphia"
-            store.pinName = pair.name
-            store.spot = .pinned(.init(latitude: pair.from.y, longitude: pair.from.x))
-            LayerPrefs.shared.setTemporarily("alerts", visible: false)          // display only, for this scene
-            try? await Task.sleep(for: .seconds(1))
-            if let dest = await Router.shared.resolve(pair.to) {
-                await Router.shared.route(from: pair.from, fromName: pair.name, to: dest.p, toName: dest.name, mode: .drive, originText: pair.originText, destText: pair.destText)
-            } else { flog.error("[Flood] safety pair destination '\(pair.to, privacy: .public)' not found") }
+            DemoPrompt.shared.caption = "Another neighborhood\n\(pair.name)"
+            // long pairs (over 3 mi): the camera rides the safe route first, then both lines
+            if let r = await routePair(store), r.meters > 4800 { DemoPrompt.shared.caption = nil; await Tour.followRoute(r, seconds: t["follow"] ?? 14) }
         } else {
             await Safety.go(store)
+            try? await Task.sleep(for: .seconds(1.5))
         }
-        try? await Task.sleep(for: .seconds(1.5))
         if let r = Router.shared.current { MapCamera.shared.tiltRoute(r) }      // both lines, tilted, above the card
         if let r = Router.shared.current { flog.notice("[Flood] scene 4 route \(r.toName, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) shortest_mi=\(r.plainMeters / 1609.344, format: .fixed(precision: 2)) google_button=\(store.online)") }
-        try? await Task.sleep(for: .seconds(3)); DemoPrompt.shared.text = nil
+        try? await Task.sleep(for: .seconds(3)); DemoPrompt.shared.caption = nil
         await wait("safety")
         // FLOOD_DEMO_ONLINE_ONLY=1: end with the Google Maps hand-off (same URL as the button) instead of the offline half
         if env["FLOOD_DEMO_ONLINE_ONLY"] == "1" {
@@ -195,40 +212,20 @@ enum Demo {
             scene(5, "google"); try? await Task.sleep(for: .seconds(t["google"] ?? 12))
             return
         }
-        // 4. Airplane Mode: on-screen prompt, wait until the phone is really offline (max 60 s)
-        flog.notice("[Flood] scene airplane cue epoch=\(Date().timeIntervalSince1970, format: .fixed(precision: 2)): toggle Airplane Mode now")
-        scene(5, "airplane")
-        let cue = Date()
-        while Store.shared.online && Date().timeIntervalSince(cue) < 60 {
-            DemoPrompt.shared.text = "✈️ Turn on Airplane Mode now (and Wi-Fi off) · \(60 - Int(Date().timeIntervalSince(cue))) s"
-            try? await Task.sleep(for: .milliseconds(250))
-        }
-        if Store.shared.online {
-            flog.notice("[Flood] scene 5 still online after 60 s")
-            DemoPrompt.shared.text = "⚠️ Still online: this take is NOT offline"
-        } else {
-            flog.notice("[Flood] scene 5 offline detected after \(Date().timeIntervalSince(cue), format: .fixed(precision: 1)) s")
-            DemoPrompt.shared.text = nil
-            try? await Task.sleep(for: .seconds(2))                  // let the OFFLINE banner settle
-        }
-        // 6. Offline: the Cobbs Creek map + route still there, then back to Hoboken for the depth
-        scene(6, "offline"); setTab(1)
-        try? await Task.sleep(for: .seconds(1))
-        MapCamera.shared.alive()                                            // short tilt move: the map is live offline
-        try? await Task.sleep(for: .seconds(max(1, (t["offline"] ?? 12) / 2 - 1)))
-        LayerPrefs.shared.setTemporarily("alerts", visible: true)
-        if let p = store.presets.first(where: { $0.id == "hoboken" }) { store.spot = .preset(p) }   // same numbers as scene 1
-        setTab(0); try? await Task.sleep(for: .seconds((t["offline"] ?? 12) / 2))
-        // 6. Ask on device (spoken when FLOOD_DEMO_SPEAK=1)
-        scene(7, "ask-device"); setTab(2)
-        await AskModel.shared.ask("How deep could it get here?", store: store, mode: .auto, speak: speak)
-        await wait("ask")
-        if !Store.shared.online { DemoPrompt.shared.text = "✅ Done · you can turn Airplane Mode off" }
+        // 5. Airplane Mode: a small strip at the top while the app keeps running (route on the map), then the
+        //    offline scenes back to back with no pause: zone close-ups, what is saved, route, depth, on-device Ask.
+        scene(5, "airplane"); setTab(1)
+        _ = await waitOffline()
+        await offlineHalf(store: store, tab: setTab, savedFirst: false, firstScene: 6)
     }
 }
 
 /// On-screen cue for the person holding the phone during a recorded take (FLOOD_DEMO_SCRIPT only).
 @MainActor @Observable final class DemoPrompt {
     static let shared = DemoPrompt()
-    var text: String?
+    var text: String?          // big yellow cue (rare)
+    var strip: String?         // small, non-blocking top strip (Airplane Mode cue)
+    var caption: String?       // dark caption card: zone close-ups, flyover, scene titles
+    var offlineTag = false     // "Airplane Mode · no network" under the OFFLINE banner
+    var showSaved = false      // the "Saved for offline" sheet
 }

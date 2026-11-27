@@ -1,0 +1,609 @@
+{
+ "snapshot": {
+  "fetched": "2026-11-27T23:02:19+00:00",
+  "alerts": {
+   "34021": [
+    "coastal"
+   ],
+   "34015": [
+    "coastal"
+   ],
+   "34007": [
+    "coastal"
+   ],
+   "34005": [
+    "coastal"
+   ],
+   "42045": [
+    "coastal"
+   ],
+   "42101": [
+    "coastal"
+   ],
+   "42017": [
+    "coastal"
+   ],
+   "34029": [
+    "coastal"
+   ]
+  },
+  "gauges": {
+   "PHBP1": [
+    6.93,
+    7.5
+   ]
+  }
+ },
+ "top": [
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 43,
+   "from": {
+    "lat": 40.011592,
+    "lon": -75.204594,
+    "street": "Kelly Drive & Ramp G"
+   },
+   "to": {
+    "name": "Shady Grove Elementary",
+    "lat": 40.1461,
+    "lon": -75.253654,
+    "zone": null
+   },
+   "shortest": {
+    "mi": 12.21,
+    "min": 21.4,
+    "underwater": 0,
+    "fema_zone": 29,
+    "floodway": 8
+   },
+   "safe": {
+    "mi": 13.22,
+    "min": 23.9,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 0
+   },
+   "extra_mi": 1.01,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 2,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 40,
+   "from": {
+    "lat": 40.014531,
+    "lon": -75.20626,
+    "street": "Lincoln Drive & Kelly Drive"
+   },
+   "to": {
+    "name": "Cheltenham Elementary School",
+    "lat": 40.059408,
+    "lon": -75.108469,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 8.63,
+    "min": 11.8,
+    "underwater": 0,
+    "fema_zone": 31,
+    "floodway": 3
+   },
+   "safe": {
+    "mi": 8.28,
+    "min": 13.2,
+    "underwater": 0,
+    "fema_zone": 0,
+    "floodway": 0
+   },
+   "extra_mi": -0.35,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 2,
+    "divergences_after": 1,
+    "max_gap_m": 344
+   },
+   "fips": "42101",
+   "score": 26,
+   "from": {
+    "lat": 40.029374,
+    "lon": -75.188893,
+    "street": "Lincoln Drive & West Rittenhouse Street"
+   },
+   "to": {
+    "name": "Norris S. Barratt Middle School",
+    "lat": 39.934604,
+    "lon": -75.170819,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 9.29,
+    "min": 12.3,
+    "underwater": 0,
+    "fema_zone": 14,
+    "floodway": 4
+   },
+   "safe": {
+    "mi": 9.74,
+    "min": 14.1,
+    "underwater": 0,
+    "fema_zone": 0,
+    "floodway": 0
+   },
+   "extra_mi": 0.45,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 1,
+    "divergences_after": 2,
+    "max_gap_m": 1194
+   },
+   "fips": "42101",
+   "score": 14,
+   "from": {
+    "lat": 40.025087,
+    "lon": -75.222676,
+    "street": "Cotton Street & Main Street"
+   },
+   "to": {
+    "name": "INTERBORO HIGH SCHOOL",
+    "lat": 39.894153,
+    "lon": -75.305025,
+    "zone": null
+   },
+   "shortest": {
+    "mi": 13.28,
+    "min": 21.3,
+    "underwater": 0,
+    "fema_zone": 29,
+    "floodway": 15
+   },
+   "safe": {
+    "mi": 13.84,
+    "min": 24.2,
+    "underwater": 0,
+    "fema_zone": 8,
+    "floodway": 1
+   },
+   "extra_mi": 0.56,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 1,
+    "divergences_after": 1,
+    "max_gap_m": 249
+   },
+   "fips": "42101",
+   "score": 13,
+   "from": {
+    "lat": 40.011592,
+    "lon": -75.204594,
+    "street": "Kelly Drive & Ramp G"
+   },
+   "to": {
+    "name": "Samuel Fels High School",
+    "lat": 40.03219,
+    "lon": -75.094286,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 6.71,
+    "min": 8.5,
+    "underwater": 0,
+    "fema_zone": 18,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 6.82,
+    "min": 10.3,
+    "underwater": 0,
+    "fema_zone": 1,
+    "floodway": 0
+   },
+   "extra_mi": 0.11,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 9,
+   "from": {
+    "lat": 40.009451,
+    "lon": -75.192432,
+    "street": "Haywood Street & Indian Queen Lane"
+   },
+   "to": {
+    "name": "Glenside Elementary School",
+    "lat": 40.097058,
+    "lon": -75.164827,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 8.83,
+    "min": 13.1,
+    "underwater": 0,
+    "fema_zone": 9,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 8.83,
+    "min": 14.5,
+    "underwater": 0,
+    "fema_zone": 0,
+    "floodway": 0
+   },
+   "extra_mi": 0.01,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 2,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 8,
+   "from": {
+    "lat": 39.951659,
+    "lon": -75.184102,
+    "street": "Lower Walnut Street & Lower South 30th Street"
+   },
+   "to": {
+    "name": "Cheltenham Elementary School",
+    "lat": 40.059408,
+    "lon": -75.108469,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 12.72,
+    "min": 15.6,
+    "underwater": 0,
+    "fema_zone": 9,
+    "floodway": 3
+   },
+   "safe": {
+    "mi": 12.13,
+    "min": 17.5,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 0
+   },
+   "extra_mi": -0.58,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 2,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 7,
+   "from": {
+    "lat": 39.995577,
+    "lon": -75.19159,
+    "street": "Kelly Drive & Reservoir Drive"
+   },
+   "to": {
+    "name": "HAVERFORD MIDDLE SCHOOL",
+    "lat": 39.983779,
+    "lon": -75.306688,
+    "zone": null
+   },
+   "shortest": {
+    "mi": 7.56,
+    "min": 11.0,
+    "underwater": 0,
+    "fema_zone": 26,
+    "floodway": 2
+   },
+   "safe": {
+    "mi": 8.03,
+    "min": 12.4,
+    "underwater": 0,
+    "fema_zone": 1,
+    "floodway": 1
+   },
+   "extra_mi": 0.47,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 2,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 6,
+   "from": {
+    "lat": 39.954373,
+    "lon": -75.174946,
+    "street": "Commerce Street & North 21st Street"
+   },
+   "to": {
+    "name": "Myers Elementary School",
+    "lat": 40.074539,
+    "lon": -75.142108,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 11.85,
+    "min": 15.6,
+    "underwater": 0,
+    "fema_zone": 6,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 12.04,
+    "min": 16.5,
+    "underwater": 0,
+    "fema_zone": 0,
+    "floodway": 0
+   },
+   "extra_mi": 0.2,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 4,
+   "from": {
+    "lat": 39.986512,
+    "lon": -75.205107,
+    "street": "Montgomery Drive & Martin Luther King Junior Drive"
+   },
+   "to": {
+    "name": "Kindergarten Center",
+    "lat": 39.955024,
+    "lon": -75.299308,
+    "zone": null
+   },
+   "shortest": {
+    "mi": 6.87,
+    "min": 11.3,
+    "underwater": 0,
+    "fema_zone": 3,
+    "floodway": 2
+   },
+   "safe": {
+    "mi": 7.03,
+    "min": 11.5,
+    "underwater": 0,
+    "fema_zone": 1,
+    "floodway": 0
+   },
+   "extra_mi": 0.16,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 4,
+   "from": {
+    "lat": 39.97728,
+    "lon": -75.198242,
+    "street": "Sweetbriar Drive & Martin Luther King Junior Drive"
+   },
+   "to": {
+    "name": "Kindergarten Center",
+    "lat": 39.955024,
+    "lon": -75.299308,
+    "zone": null
+   },
+   "shortest": {
+    "mi": 6.11,
+    "min": 10.5,
+    "underwater": 0,
+    "fema_zone": 3,
+    "floodway": 2
+   },
+   "safe": {
+    "mi": 6.23,
+    "min": 10.7,
+    "underwater": 0,
+    "fema_zone": 1,
+    "floodway": 0
+   },
+   "extra_mi": 0.12,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 3,
+   "from": {
+    "lat": 39.95228,
+    "lon": -75.178251,
+    "street": "Ionic Street & South 23rd Street"
+   },
+   "to": {
+    "name": "Penn Treaty Middle School",
+    "lat": 39.972816,
+    "lon": -75.127858,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 5.13,
+    "min": 6.9,
+    "underwater": 0,
+    "fema_zone": 3,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 4.78,
+    "min": 7.4,
+    "underwater": 0,
+    "fema_zone": 0,
+    "floodway": 0
+   },
+   "extra_mi": -0.35,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 3,
+   "from": {
+    "lat": 39.951898,
+    "lon": -75.178858,
+    "street": "South Bonsall Street & Sansom Street"
+   },
+   "to": {
+    "name": "Penn Treaty Middle School",
+    "lat": 39.972816,
+    "lon": -75.127858,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 5.13,
+    "min": 6.9,
+    "underwater": 0,
+    "fema_zone": 3,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 4.78,
+    "min": 7.4,
+    "underwater": 0,
+    "fema_zone": 0,
+    "floodway": 0
+   },
+   "extra_mi": -0.35,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 2,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 2,
+   "from": {
+    "lat": 39.958998,
+    "lon": -75.173954,
+    "street": "North 21st Street & Winter Street"
+   },
+   "to": {
+    "name": "Grover Washington Jr Middle School",
+    "lat": 40.035556,
+    "lon": -75.118277,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 9.71,
+    "min": 11.2,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 9.91,
+    "min": 12.6,
+    "underwater": 0,
+    "fema_zone": 0,
+    "floodway": 0
+   },
+   "extra_mi": 0.2,
+   "rule": "under=115 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 2,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 2,
+   "from": {
+    "lat": 39.958998,
+    "lon": -75.173954,
+    "street": "North 21st Street & Winter Street"
+   },
+   "to": {
+    "name": "Cedarbrook Middle School",
+    "lat": 40.080186,
+    "lon": -75.158066,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 12.31,
+    "min": 15.5,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 12.51,
+    "min": 16.9,
+    "underwater": 0,
+    "fema_zone": 0,
+    "floodway": 0
+   },
+   "extra_mi": 0.2,
+   "rule": "under=115 river_alert=False"
+  }
+ ]
+}

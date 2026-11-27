@@ -457,12 +457,20 @@ final class Router {
     private(set) var inundNote = ""
 
     /// Current inundation level per library for the map layer.
+    /// Display-only "what-if" level per county (zone close-up tour, when today's forecast draws no water there):
+    /// rid -> library level index. Never used by routing. Captions label it as not the forecast.
+    var inundPreview: [String: Int] = [:]
+
     func inundStates() -> [(rid: String, state: InundState)] {
         var out: [(String, InundState)] = []
         for rid in Counties.list.map({ "c\($0.fips)" }) {
             if inundLibs[rid] == nil { inundLibs[rid] = Inundation.load(rid: rid) ?? InundCounty(rid: rid, sources: []) }
             guard let lib = inundLibs[rid] else { continue }
-            for st in Inundation.states(lib) { out.append((rid, st)) }
+            for st in Inundation.states(lib) {
+                if let i = inundPreview[rid], st.index < 0, st.source.kind == "coastal", i < st.source.levels.count {
+                    out.append((rid, InundState(source: st.source, water: st.water, index: i, lowerIndex: i, gaugeText: st.gaugeText)))
+                } else { out.append((rid, st)) }
+            }
         }
         return out
     }

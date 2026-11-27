@@ -249,7 +249,7 @@ final class PackManager {
 
     /// Download (or update) one county pack: hosted manifest -> files -> sha256 check -> install.
     @discardableResult
-    func ensure(_ fips: String, reason: String) async -> Bool {
+    func ensure(_ fips: String, reason: String, reinstall: Bool = false) async -> Bool {
         guard !downloading.contains(fips) else { return false }
         downloading.insert(fips)
         defer { downloading.remove(fips) }
@@ -261,7 +261,7 @@ final class PackManager {
                 flog.notice("[Flood] pack \(fips, privacy: .public): not in hosted index (\(reason, privacy: .public))")
                 return false
             }
-            if let cur = installed[fips], cur.version >= m.version { flog.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) already on phone"); return true }
+            if !reinstall, let cur = installed[fips], cur.version >= m.version { lastNote = "\(m.name) pack v\(m.version) already on this phone"; flog.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) already on phone"); return true }
             let dir = Self.root.appendingPathComponent("\(fips)/v\(m.version)", isDirectory: true)
             let tmp = Self.root.appendingPathComponent("\(fips)/.v\(m.version)-tmp", isDirectory: true)
             try? FileManager.default.removeItem(at: tmp)
@@ -278,8 +278,8 @@ final class PackManager {
             try FileManager.default.moveItem(at: tmp, to: dir)
             installed[fips] = m
             Pack.extraDirs = installed.values.map { Self.root.appendingPathComponent("\($0.fips)/v\($0.version)") }
-            lastNote = "\(m.name) pack v\(m.version) saved on this phone"
-            flog.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) installed \(m.files.count) files \(m.total_bytes / 1024) KB in \(When.ms(since: t0)) ms")
+            lastNote = String(format: "%@ pack v%d installed: %d files, %.1f MB in %d ms. Saved on this phone.", m.name, m.version, m.files.count, Double(m.total_bytes) / 1_000_000, When.ms(since: t0))
+            flog.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) installed \(m.files.count) files \(m.total_bytes / 1024) KB (\(Double(m.total_bytes) / 1_000_000, format: .fixed(precision: 1)) MB) in \(When.ms(since: t0)) ms reinstall=\(reinstall)")
             Store.shared.packInstalled(m)
             return true
         } catch {
