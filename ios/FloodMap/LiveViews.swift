@@ -1,0 +1,134 @@
+import SwiftUI
+
+/// Live tab: NWS alerts, gauges near the spot, tide stations, shelters, data ages, safety and sources.
+struct LiveView: View {
+    let store: Store
+    @State private var gauge: Gauge?
+    @State private var shelter: Shelter?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button { Live.refreshAll(store, reason: "button") } label: {
+                        Label(store.online ? "Refresh live data now" : "Offline: showing saved data", systemImage: store.online ? "arrow.clockwise" : "wifi.slash")
+                            .font(.headline)
+                    }
+                    .disabled(!store.online)
+                    if let t = Live.lastRefresh { Text("\(Live.lastResult) · \(When.short(t))").font(.footnote).foregroundStyle(.secondary) }
+                }
+
+                Section("NWS alerts · NJ + PA") {
+                    let all = store.activeAlerts.sorted { ($0.isFlood ? 0 : 1, $0.event) < ($1.isFlood ? 0 : 1, $1.event) }
+                    if all.isEmpty { Text("No active alerts in the saved data.").font(.body) }
+                    ForEach(all) { a in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(a.event).font(.headline).foregroundStyle(a.isFlood ? Color.warn : .primary)
+                            Text(a.area).font(.subheadline).lineLimit(2)
+                            Text("\(a.sender) · until \(a.endDate.map(When.short) ?? "?")").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    age(store.alerts?.fetched, store.alerts?.origin.rawValue, store.alerts?.value.source)
+                }
+
+                if let r = store.report, !r.gauges.isEmpty {
+                    Section("River & tide gauges near \(store.spotLabel)") {
+                        ForEach(r.gauges, id: \.gauge.lid) { n in
+                            Button { gauge = n.gauge } label: { GaugeRow(n: n) }.buttonStyle(.plain)
+                        }
+                        age(store.gauges?.fetched, store.gauges?.origin.rawValue, store.gauges?.value.source)
+                    }
+                }
+
+                if let t = store.tides?.value.stations, !t.isEmpty {
+                    Section("Tide stations (NOAA CO-OPS, NAVD88)") {
+                        ForEach(t) { TideRow(s: $0) }
+                        age(store.tides?.fetched, store.tides?.origin.rawValue, store.tides?.value.source)
+                    }
+                }
+
+                Section("Shelters nearest \(store.spotLabel)") {
+                    let open = store.shelters?.value.open_now ?? 0
+                    Text(open > 0 ? "\(open) shelters reported OPEN by FEMA in the demo areas." : "FEMA reports no open shelters in the demo areas. Buildings below are designated shelters, not confirmed open: check local news or call 211.")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(open > 0 ? .green : .orange)
+                    ForEach(store.nearestShelters(6), id: \.0.id) { pair in
+                        let (s, m) = pair
+                        Button { shelter = s } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack { Image(systemName: "house.fill").foregroundStyle(s.open ? .green : .gray); Text(s.title).font(.headline) }
+                                Text("\(Geo.miles(m)) · \(s.addressLine)").font(.subheadline)
+                                if s.inFloodplain { Text("In a FEMA flood / surge area").font(.caption.weight(.bold)).foregroundStyle(.orange) }
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                    age(store.shelters?.fetched, store.shelters?.origin.rawValue, store.shelters?.value.source)
+                }
+
+                Section("Data on this phone") {
+                    ForEach(store.ages) { a in
+                        VStack(alignment: .leading) {
+                            Text(a.what).font(.headline)
+                            Text("\(a.date.map { "\(When.short($0)) (\(When.age($0)))" } ?? "unknown") · \(a.origin)").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    if let m = store.manifest { Text("Offline pack: \(m.files.count) files, \(String(format: "%.1f", m.total_mb)) MB · \(m.regions.map(\.name).joined(separator: ", "))").font(.footnote) }
+                }
+
+                if let g = store.guidance {
+                    Section("Flood safety") {
+                        ForEach(g.now + g.facts + g.driving + g.trapped + g.water, id: \.self) { Text($0).font(.body) }
+                        Text(g.source).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+
+                Section("Sources") {
+                    Text("Flood zones + BFE lines: FEMA National Flood Hazard Layer").font(.callout)
+                    Text("Ground: USGS 3D Elevation Program (EPQS point query when online)").font(.callout)
+                    Text("Alerts: NWS api.weather.gov · Gauges: NOAA NWPS · Tides: NOAA CO-OPS").font(.callout)
+                    Text("Shelters: FEMA ESF#6 Shelter System · Offline base map: US Census TIGERweb").font(.callout)
+                }
+            }
+            .navigationTitle("Live")
+            .sheet(item: $gauge) { GaugeSheet(gauge: $0) }
+            .sheet(item: $shelter) { s in ShelterSheet(shelter: s, from: store.point) }
+        }
+    }
+
+    @ViewBuilder func age(_ d: Date?, _ origin: String?, _ source: String?) -> some View {
+        Text("\(source ?? "") · \(d.map { "as of \(When.short($0)) (\(When.age($0)))" } ?? "age unknown") · \(origin ?? "")")
+            .font(.caption).foregroundStyle(.secondary)
+    }
+}
+
+struct GaugeRow: View {
+    let n: GaugeNear
+    var body: some View {
+        let g = n.gauge, cat = g.worst
+        HStack(alignment: .top, spacing: 10) {
+            RoundedRectangle(cornerRadius: 4).fill(Color(uiColor: Palette.category(cat))).frame(width: 8)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(g.name).font(.headline)
+                Text("\(Geo.miles(n.meters)) away · \(cat.label)").font(.subheadline.weight(.semibold)).foregroundStyle(Color(uiColor: Palette.category(cat)))
+                if let o = g.latest {
+                    Text("Now \(String(format: "%.1f", o.v)) ft\(g.categories.minor.map { " (flood stage \(String(format: "%.1f", $0)))" } ?? "") · \(o.date.map { When.age($0) } ?? "")").font(.subheadline)
+                }
+                if let c = g.crest() { Text("Forecast crest \(String(format: "%.1f", c.v)) ft \(c.date.map(When.short) ?? "") · \(g.category(of: c.v).label)").font(.subheadline) }
+            }
+        }
+    }
+}
+
+struct TideRow: View {
+    let s: TideStation
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(s.name).font(.headline)
+            if let o = s.observed.last {
+                let c = s.category(o.v)
+                Text("Water \(String(format: "%.2f", o.v)) ft NAVD88 · \(c.label) · \(o.date.map { When.age($0) } ?? "")").font(.subheadline).foregroundStyle(Color(uiColor: Palette.category(c)))
+            } else if let e = s.error { Text(e).font(.subheadline) }
+            if let h = s.nextHigh { Text("Next high tide (astronomical prediction) \(String(format: "%.1f", h.v)) ft at \(h.date.map(When.short) ?? h.t)").font(.subheadline) }
+            if let m = s.thresholds_navd88["nws_minor"] { Text("NWS minor flooding at \(String(format: "%.1f", m)) ft, moderate \(s.thresholds_navd88["nws_moderate"].map { String(format: "%.1f", $0) } ?? "?")").font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+}

@@ -10,6 +10,7 @@ struct ContentView: View {
     @State private var store = Store.shared
     @State private var tab = 0
     @State private var picking = false
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,13 +19,23 @@ struct ContentView: View {
                 Tab("Here", systemImage: "figure.stand", value: 0) { HereView(store: store, picking: $picking) }
                 Tab("Map", systemImage: "map.fill", value: 1) { MapScreen(store: store, picking: $picking) }
                 Tab("Ask", systemImage: "bubble.left.and.text.bubble.right.fill", value: 2) { AskPlaceholder() }
-                Tab("Info", systemImage: "info.circle.fill", value: 3) { InfoView(store: store) }
+                Tab("Live", systemImage: "dot.radiowaves.left.and.right", value: 3) { LiveView(store: store) }
             }
         }
         .background(Color.black)
         .sheet(isPresented: $picking) { PlacePicker(store: store) }
         .task { store.start() }
-        .onChange(of: tab) { _, t in log.notice("[Flood] tab \(["here", "map", "ask", "info"][t], privacy: .public)") }
+        .onChange(of: tab) { _, t in log.notice("[Flood] tab \(["here", "map", "ask", "live"][t], privacy: .public)") }
+        .onChange(of: phase) { _, p in
+            if p == .active, store.online { Live.refreshAll(store, reason: "foreground") }
+        }
+        .task {
+            // Keep live data fresh while the app is open and online: every 10 minutes.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(600))
+                if store.online { Live.refreshAll(store, reason: "timer") }
+            }
+        }
     }
 }
 
@@ -335,39 +346,5 @@ struct ShelterSheet: View {
     }
     func yn(_ s: String?) -> String {
         switch (s ?? "").trimmingCharacters(in: .whitespaces).uppercased() { case "YES": "Yes"; case "NO": "No"; default: "Unknown" }
-    }
-}
-
-// MARK: - Info: data sources and ages
-
-struct InfoView: View {
-    let store: Store
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("Data on this phone") {
-                    ForEach(store.ages) { a in
-                        VStack(alignment: .leading) {
-                            Text(a.what).font(.headline)
-                            Text("\(a.date.map { "\(When.short($0)) (\(When.age($0)))" } ?? "unknown") · \(a.origin)").font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    if let m = store.manifest { Text("Offline pack: \(m.files.count) files, \(String(format: "%.1f", m.total_mb)) MB, \(m.regions.map(\.name).joined(separator: ", "))").font(.footnote) }
-                }
-                if let g = store.guidance {
-                    Section("Flood safety") {
-                        ForEach(g.now + g.facts, id: \.self) { Text($0).font(.body) }
-                        Text(g.source).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Section("Sources") {
-                    Text("Flood zones + BFE: FEMA National Flood Hazard Layer").font(.callout)
-                    Text("Ground: USGS 3D Elevation Program (EPQS when online)").font(.callout)
-                    Text("Alerts: NWS api.weather.gov · Gauges: NOAA NWPS · Tides: NOAA CO-OPS").font(.callout)
-                    Text("Shelters: FEMA ESF#6 Shelter System · Base map: US Census TIGERweb").font(.callout)
-                }
-            }
-            .navigationTitle("Info")
-        }
     }
 }
