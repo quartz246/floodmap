@@ -137,7 +137,10 @@ enum RouteMode: String, CaseIterable, Identifiable, Sendable {
 
 struct FloodRules: Sendable {
     var sfha = 6.0, floodway = 20.0, blockedFactor = 1000.0
-    var warningCounty = false          // active flood warning: SFHA edges blocked
+    var warningCounty = false          // legacy: any flood warning (kept for counties without a coastal library)
+    var riverWarning = false           // river/flash flood warning or advisory: uncovered FEMA-zone edges blocked
+    var coastalWarning = false         // coastal flood warning/advisory
+    var hasCoastalLibrary = false
     var hotGauges: [Pt] = []           // gauges at/forecast >= minor: SFHA edges within radius blocked
     var gaugeRadius = 2000.0
     var waterLevels: [(Pt, Double, Bool)] = [] // (gauge, water NAVD88 ft, tidal) for the below-water test
@@ -149,6 +152,8 @@ struct FloodRules: Sendable {
         let levels: [UInt8]
         let index: Int
         let low: [UInt8]?
+        var lower: Int = -1
+        var waterNAVD: Double? = nil
     }
 
     enum Verdict { case ok, zone, blocked }
@@ -171,7 +176,14 @@ struct FloodRules: Sendable {
             let b = r.levels[e - r.base]
             if b == 254 { continue }
             covered = true
-            if b < 254 && Int(b) <= r.index { return (blockedFactor, .blocked, Self.underwater) }
+            if b < 254 && Int(b) <= r.index {
+                // between two mapped levels: flooded at the lower map, or at the upper map with ground below the water
+                if let wn = r.waterNAVD, Int(b) > r.lower {
+                    let gr = g.ground[e]
+                    if gr != Int16.min && Double(gr) / 10 > wn { return (sfha, .zone, "above the forecast water (between mapped levels)") }
+                }
+                return (blockedFactor, .blocked, Self.underwater)
+            }
             if let low = r.low, low[e - r.base] < 254, Int(low[e - r.base]) <= r.index { return (sfha * 2, .zone, "low-lying, not connected to the water") }
         }
         if covered {
@@ -180,7 +192,9 @@ struct FloodRules: Sendable {
             return (1, .ok, "")
         }
         let p = g.pt(g.ea[e])
-        if inSFHA && warningCounty { return (blockedFactor, .blocked, "flood zone under an active warning") }
+        // Hazard type decides: river flood zones are blocked under a river alert; under a coastal-only alert a
+        // street the coastal map does not reach keeps the mild flood-zone penalty.
+        if inSFHA && (riverWarning || (coastalWarning && !hasCoastalLibrary)) { return (blockedFactor, .blocked, "flood zone under an active warning") }
         if inSFHA, hotGauges.contains(where: { Geo.dist(p, $0) <= gaugeRadius }) { return (blockedFactor, .blocked, "flood zone next to a gauge at flood stage") }
         let gr = g.ground[e]
         if gr != Int16.min {
@@ -370,12 +384,17 @@ final class Router {
         let rc = RemoteSettings.routing
         r.sfha = rc["sfha"] ?? 6; r.floodway = rc["floodway"] ?? 20; r.gaugeRadius = rc["gauge_radius_m"] ?? 2000
         let s = Store.shared
-        if (rc["warning_sfha_blocked"] ?? 1) > 0, let c = Counties.at(p), s.warningCounties.contains(c.fips) { r.warningCounty = true }
-        for g in s.gauges?.value.gauges.values.map({ $0 }) ?? [] {
+        if (rc["warning_sfha_blocked"] ?? 1) > 0, let c = Counties.at(p) {
+            let hz = s.floodHazards(c)
+            r.riverWarning = hz.contains("river"); r.coastalWarning = hz.contains("coastal")
+            r.warningCounty = r.riverWarning || r.coastalWarning
+        }
+        for g in s.gauges?.value.gauges.values.map({ $0 }) ?? [] where !g.tidal {
+            // river gauges only: tidal water is handled by the coastal inundation map
             let pt = Pt(x: g.lon, y: g.lat)
             if g.worst >= .minor && g.worst != .unknown { r.hotGauges.append(pt) }
             let level = [g.latest?.v, g.crest()?.v].compactMap { $0 }.max()
-            if let level, let w = g.navd88(level) { r.waterLevels.append((pt, w, g.tidal)) }
+            if let level, let w = g.navd88(level) { r.waterLevels.append((pt, w, false)) }
         }
         inundNote = ""
         if let graph {
@@ -385,7 +404,9 @@ final class Router {
                 guard let lib = inundLibs[rid], !lib.sources.isEmpty, let base = graph.edgeBase[rid], let n = graph.edgeCountOf[rid] else { continue }
                 for st in Inundation.states(lib) where st.source.edgeLevel.count == n {
                     r.inund.append(FloodRules.InundRule(base: base, count: n, levels: st.source.edgeLevel, index: st.index,
-                                                        low: st.source.lowLevel?.count == n ? st.source.lowLevel : nil))
+                                                        low: st.source.lowLevel?.count == n ? st.source.lowLevel : nil,
+                                                        lower: st.lowerIndex, waterNAVD: st.waterNAVD))
+                    if st.source.kind == "coastal" && Counties.at(p).map({ "c\($0.fips)" }) == rid { r.hasCoastalLibrary = true }
                     let blocked = st.index < 0 ? 0 : st.source.edgeLevel.filter { $0 < 254 && Int($0) <= st.index }.count
                     let lkey = "\(rid)/\(st.source.id)"
                     if lastInundLevel[lkey] != st.index { lastInundLevel[lkey] = st.index; flog.notice("[Flood] inundation source=\(st.source.id, privacy: .public) gauge=\(st.source.gauge, privacy: .public) water=\(st.water.map { String(format: "%.2f", $0) } ?? "-", privacy: .public) level=\(st.levelText, privacy: .public) levels=\(st.source.levels.count) blocked_edges=\(blocked) county=\(rid, privacy: .public)") }
@@ -434,6 +455,15 @@ final class Router {
             flog.error("[Flood] route to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) failed: no path")
             return nil
         }
+        // Which hazard drove the route (the card's "Why this route")
+        let hazard: String
+        switch (rules.coastalWarning, rules.riverWarning) {
+        case (true, false): hazard = "Coastal flood warning: streets the coastal map shows underwater are blocked; river flood zones not blocked (no river warning)."
+        case (false, true): hazard = "River flood warning: river flood-zone streets are blocked."
+        case (true, true): hazard = "Coastal and river flood warnings: underwater and river flood-zone streets are blocked."
+        default: hazard = ""
+        }
+        if !hazard.isEmpty { r.why = hazard + (r.why.isEmpty ? "" : " " + r.why) }
         // The inundation wording applies only when a library covers this route; otherwise say so plainly.
         if r.coveredEdges > 0 { r.inundNote = inundNote }
         else if !inundNote.isEmpty || !rules.inund.isEmpty { r.why = (r.why.isEmpty ? "" : r.why + " ") + "No inundation map for this area: FEMA flood-zone rule used." }

@@ -226,6 +226,18 @@ final class Store {
         flog.notice("[Flood] shelter zone check n=\(n) in_zone=\(cur.value.shelters.filter(\.inFloodZone).count) source=computed(\(d.region.id, privacy: .public))")
     }
 
+    /// Active NWS flood warnings/advisories for a county, by hazard: "coastal" (Coastal/Lakeshore Flood …) or
+    /// "river" (Flood Warning, Flash Flood Warning, Flood Advisory, …). Matched by county UGC or county name.
+    func floodHazards(_ c: CountyInfo) -> Set<String> {
+        var out = Set<String>()
+        let word = c.name.components(separatedBy: " County").first ?? c.name
+        for a in activeAlerts where a.isFlood && (a.event.localizedCaseInsensitiveContains("warning") || a.event.localizedCaseInsensitiveContains("advisory")) {
+            guard a.ugc.contains(c.ugc) || a.area.localizedCaseInsensitiveContains(word) else { continue }
+            out.insert(a.event.localizedCaseInsensitiveContains("coastal") || a.event.localizedCaseInsensitiveContains("lakeshore") ? "coastal" : "river")
+        }
+        return out
+    }
+
     /// FEMA zone at any point covered by a loaded region (destinations, shelters without a pack check).
     func zoneAt(_ p: Pt) -> Zone? {
         for r in regions where r.contains(lon: p.x, lat: p.y) {

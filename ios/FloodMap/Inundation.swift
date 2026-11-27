@@ -6,6 +6,7 @@ import Foundation
 struct InundSource: Sendable {
     let id, kind, name, gauge, station, levelUnit: String
     let mhhwStage: Double?        // coastal: gauge stage of MHHW (level = stage - mhhwStage)
+    let mhhwNAVD: Double?         // coastal: MHHW in ft NAVD88 (CO-OPS), for between-level interpolation
     let gaugeZero: Double?        // riverine elevation libraries: level = stage + gaugeZero
     let levels: [Double]
     let missing: [Double]
@@ -26,6 +27,11 @@ struct InundState: Sendable {
     let source: InundSource
     let water: Double?        // in the library's unit
     let index: Int            // -1 = below the lowest mapped level (nothing underwater)
+    /// Largest mapped level <= water (between two maps only streets flooded at this one, or at `index` with ground
+    /// below the water elevation, count as underwater). -1 = none.
+    let lowerIndex: Int
+    /// Coastal: water surface ft NAVD88 (mhhw_navd88 + water).
+    var waterNAVD: Double? { source.kind == "coastal" ? water.flatMap { w in source.mhhwNAVD.map { $0 + w } } : nil }
     let gaugeText: String     // "Battery forecast 6.9 ft"
     var levelText: String {
         guard index >= 0 else { return "below the lowest mapped level" }
@@ -47,7 +53,7 @@ enum Inundation {
             guard let edges = bytes(s["edges_file"] as? String) else { return nil }
             return InundSource(id: s["id"] as? String ?? "", kind: s["kind"] as? String ?? "", name: s["name"] as? String ?? "",
                                gauge: s["gauge"] as? String ?? "", station: s["station"] as? String ?? "", levelUnit: s["level_unit"] as? String ?? "",
-                               mhhwStage: (s["mhhw_stage"] as? NSNumber)?.doubleValue, gaugeZero: (s["gauge_zero"] as? NSNumber)?.doubleValue,
+                               mhhwStage: (s["mhhw_stage"] as? NSNumber)?.doubleValue, mhhwNAVD: (s["mhhw_navd88"] as? NSNumber)?.doubleValue, gaugeZero: (s["gauge_zero"] as? NSNumber)?.doubleValue,
                                levels: (s["levels"] as? [NSNumber] ?? []).map(\.doubleValue), missing: (s["missing_levels"] as? [NSNumber] ?? []).map(\.doubleValue),
                                edgeLevel: edges, lowLevel: bytes(s["lowlying_file"] as? String),
                                images: s["images"] as? [String: String] ?? [:], imageBbox: (s["image_bbox"] as? [NSNumber] ?? []).map(\.doubleValue),
@@ -76,7 +82,9 @@ enum Inundation {
             let which = (crest ?? -.infinity) >= (latest ?? -.infinity) ? "forecast" : "now"
             let gname = g?.name.components(separatedBy: " (").first ?? s.gauge
             let gtext = stage.map { String(format: "%@ %@ %.1f ft", gname, which, $0) } ?? "\(s.gauge): no reading"
-            return InundState(source: s, water: water, index: idx, gaugeText: gtext)
+            var lower = -1
+            if let w = water { for (i, v) in s.levels.enumerated() where v <= w + 0.05 { lower = i } }
+            return InundState(source: s, water: water, index: idx, lowerIndex: lower, gaugeText: gtext)
         }
     }
 }

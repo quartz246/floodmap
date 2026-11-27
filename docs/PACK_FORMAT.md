@@ -135,6 +135,11 @@ observed, units, flood, moderate, major, lat, lon}]}` from NOAA eventdriven map 
 | `images`, `image_bbox` | per level a PNG (blue = under water) to draw over `image_bbox` [w,s,e,n] (EPSG:3857 pixels); key = level (coastal, e.g. "2") or level index (riverine) |
 | `flooded_edges_by_level` | counts, for checking |
 
+Between two mapped levels (coastal, e.g. 2.51 ft with the 3 ft map missing): a street is underwater if it floods at
+the lower map, or at the upper map with its lowest ground (roads graph `minGround`) below the water elevation
+(mhhw_navd88 + water). Hazard type (packs-independent, apps): uncovered FEMA-zone streets are blocked only under a
+river alert (Flood/Flash Flood Warning or Advisory) or a river gauge at/forecast ≥ minor nearby; under a coastal-only
+alert they keep the flood-zone penalty (unless the county has no coastal library).
 Level selection (apps): water = max(latest stage, forecast crest) in the library unit; index = first level ≥ water
 (round up); below the first level − 0.5 ft → nothing under water. Routing: edges with level ≤ index are blocked
 ("forecast underwater"); other FEMA-zone edges covered by a library get the flood-zone penalty instead of the

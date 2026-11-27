@@ -13,7 +13,20 @@ from regions import PRESETS, UA
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 PACK = f"{ROOT}/ios/FloodMap/Resources/pack/"
 RID = {"manville": "34035", "hoboken": "34017", "oceancity": "34009", "philadelphia": "42101"}
-WARNED = {"34017", "34009", "42101"}   # NWS coastal flood warnings at the time of the 2026-11-27 snapshot (Somerset none)
+WARNED = {"34017", "34009", "42101"}   # old rule: any flood warning in the county (2026-11-27 snapshot: coastal)
+
+
+def hazards():
+    """Active NWS flood products per county FIPS, split coastal vs riverine (live)."""
+    out = {}
+    for area in ("NJ", "PA"):
+        for f in requests.get(f"https://api.weather.gov/alerts/active?area={area}", headers={**UA, "Accept": "application/geo+json"}, timeout=60).json()["features"]:
+            p = f["properties"]; ev = p["event"]
+            if "Flood" not in ev or not any(w in ev for w in ("Warning", "Advisory")): continue
+            kind = "coastal" if ("Coastal" in ev or "Lakeshore" in ev) else "river"
+            for same in p.get("geocode", {}).get("SAME", []):
+                out.setdefault(same[1:], set()).add(kind)
+    return out
 DT = np.dtype([("a", "<u4"), ("b", "<u4"), ("L", "<f4"), ("fl", "u1"), ("c", "u1"), ("z", "u1"), ("p", "u1"), ("g", "<i2"), ("p2", "<u2"),
                ("n", "<u4"), ("gs", "<u4"), ("gc", "<u2"), ("p3", "<u2")])
 SPD = {0: 29, 1: 22, 2: 15.6, 3: 13.4, 4: 11.2, 5: 11.2, 10: 15.6, 9: 6.7}
@@ -43,6 +56,15 @@ def level_index(src, latest, crest):
     return len(lv) - 1, w
 
 
+def lower_index(src, w):
+    """Largest mapped level <= water (or -1)."""
+    if w is None: return -1
+    idx = -1
+    for i, v in enumerate(src["levels"]):
+        if v <= w + 0.05: idx = i
+    return idx
+
+
 def run():
     sh = json.load(open(PACK + "shelters.json"))["shelters"]
     cache = {}
@@ -65,14 +87,25 @@ def run():
             idx, w = level_index(src, *cache[g])
             lv = np.fromfile(f"{ldir}/{src['edges_file']}", dtype=np.uint8)
             covered |= lv != 254
-            if idx >= 0: under |= (lv < 254) & (lv <= idx)
+            ground = E["g"].astype(float) / 10
+            if idx >= 0:
+                lo = lower_index(src, w)
+                if src["kind"] == "coastal" and src.get("mhhw_navd88") is not None:
+                    # between mapped levels: flooded at the lower level, or at the upper level with ground below the water
+                    wn = src["mhhw_navd88"] + w
+                    under |= (lv < 254) & ((lv <= lo) | ((lv <= idx) & (ground <= wn) & (ground > -3000)))
+                else:
+                    under |= (lv < 254) & (lv <= idx)
             notes.append(f"{g} now={cache[g][0]} crest={cache[g][1]} -> {'%.2f' % w if w is not None else '-'} {src['level_unit']} -> level {src['levels'][idx] if idx >= 0 else 'none'}")
         bridge = (E["fl"] & 16) > 0
         sfha = ((E["z"] & 1) > 0) & ~bridge
         warned = fips in WARNED
+        hz = HAZ.get(fips, set())
         old_block = sfha if warned else np.zeros(nE, bool)
-        new_block = (under & ~bridge) | (old_block & ~covered)
-        new_pen = sfha & covered & ~new_block
+        # new rule: underwater (map) blocked; uncovered flood-zone streets blocked only under a RIVER alert
+        river = "river" in hz
+        new_block = (under & ~bridge) | (sfha & ~covered & river)
+        new_pen = sfha & ~new_block
         k = math.cos(math.radians(pr["lat"]))
         def near(a, o):
             dd = (lat - a) ** 2 + ((lon - o) * k) ** 2
@@ -102,19 +135,22 @@ def run():
         for x in sorted(sh, key=lambda q: (q["lat"] - pr["lat"]) ** 2 + ((q["lon"] - pr["lon"]) * k) ** 2)[:2]:
             t = near(x["lat"], x["lon"])
             res = []
-            for m, blk in ((m_old, old_block), (m_new, new_block)):
+            m_dry = np.where(under & ~bridge, 1e9, m_new)   # underwater forbidden: does any dry route exist?
+            for m, blk in ((m_old, old_block), (m_new, new_block), (m_dry, new_block)):
                 p = astar(s, t, m)
                 mi = sum(float(E["L"][e]) for e in p) / 1609.344
                 mn = sum(float(E["L"][e]) / SPD.get(int(E["c"][e]), 6) for e in p) / 60
                 res.append((mi, mn, int(blk[p].sum()), int(under[p].sum())))
-            rows.append((pr["id"], x["name"][:26], res[0], res[1], "; ".join(notes)))
+            rows.append((pr["id"], x["name"][:26], res[0], res[1], "; ".join(notes) + f" | {fips} alerts={sorted(hz) or 'none'}", res[2]))
     print(f"live gauges fetched {now.isoformat(timespec='seconds')}")
-    print(f"{'place':10s} {'shelter':26s} | old: mi  min blocked_used | new: mi  min blocked_used underwater_used")
-    for pid, sname, o, n, note in rows:
-        print(f"{pid:10s} {sname:26s} | {o[0]:5.2f} {o[1]:4.1f} {o[2]:3d}          | {n[0]:5.2f} {n[1]:4.1f} {n[2]:3d}          {n[3]:3d}")
+    print(f"{'place':10s} {'shelter':26s} | old: mi  min uw | new: mi  min blocked uw | dry-only: mi  min uw")
+    for pid, sname, o, n, note, dry in rows:
+        print(f"{pid:10s} {sname:26s} | {o[0]:5.2f} {o[1]:4.1f} {o[3]:2d} | {n[0]:5.2f} {n[1]:4.1f} {n[2]:3d} {n[3]:2d} | {dry[0]:5.2f} {dry[1]:4.1f} {dry[3]:2d}")
     print("levels:")
     for note in sorted({r[4] for r in rows}): print("  ", note)
 
 
 if __name__ == "__main__":
+    HAZ = hazards()
+    print("live NWS flood alerts by county:", {k: sorted(v) for k, v in HAZ.items() if k in ("34017", "34009", "42101", "34035")})
     run()
