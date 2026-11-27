@@ -8,15 +8,21 @@
 
 /* Begin PBXBuildFile section */
 		03F5DCA206CBFCB81E3523FB /* pack in Resources */ = {isa = PBXBuildFile; fileRef = A839400F265305049B8F305D /* pack */; };
+		1BC8B1F8248E9E84B665F1BF /* CloudData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 097853D092E689F485BA52F7 /* CloudData.swift */; };
 		1CF78D4DEA40E06F176F2AD1 /* Cloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = F45ABDBD45A0AD4210946A9C /* Cloud.swift */; };
+		1D00DCE5587EC94AEDD37359 /* Router.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2431452CF543AD32320ED0CA /* Router.swift */; };
 		294A3EB1986D227238E02FCE /* WaterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DB9EADC97FD3050ABF92907 /* WaterView.swift */; };
+		3A54AF5132B06A99C5B4144F /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = D12B107BC4C9169C3DA74BDE /* FirebaseFirestore */; };
 		3EAB3C3843205A55D40E1B8A /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = A435781DAF88614E843CB479 /* Store.swift */; };
 		581E2BA0B732D101464E78F5 /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 6C2DA32D6254E4FE8043CB50 /* FirebaseAppCheck */; };
 		65A7514B5839CEFCD386888C /* Live.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8003360B9C4CD8983D1E6ACC /* Live.swift */; };
 		6C22AEC23E7BD25185352A66 /* FloodMapApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EEE6D57D13D158A67C88DD7 /* FloodMapApp.swift */; };
+		6D2C49499D38CF2739724109 /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 644CAA7533284A7C7E306727 /* FirebaseStorage */; };
 		8340123BBB949C509D255DD4 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B3EAC60F20130F22A440C11 /* ContentView.swift */; };
 		AF161B7FBF243701B1443B43 /* Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D0158424F92FA5311A51E2 /* Assistant.swift */; };
 		B560A47273ABF939EB644550 /* LiveViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE20A45BA8DA8CAE9D3B47F6 /* LiveViews.swift */; };
+		B574E3884DC2052B25B0B40C /* FirebaseRemoteConfig in Frameworks */ = {isa = PBXBuildFile; productRef = AA8802573E9B13587F90C636 /* FirebaseRemoteConfig */; };
+		C5BFCC7CBA04F933376B391E /* RouteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 435FDFBF7BB2C2F49A4A6F75 /* RouteView.swift */; };
 		D9F90491C71B6C5F7BED5941 /* Flood.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5060A61AF511D7AD8ABD6A30 /* Flood.swift */; };
 		ED68095E3B574BAC76CB9AD0 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = C19CC4C33161384F5C3C4886 /* FirebaseAuth */; };
 		EF62FF2921432EE6A572D48C /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 080BC41441DD5039DBD23732 /* MapView.swift */; };
@@ -27,9 +33,12 @@
 
 /* Begin PBXFileReference section */
 		080BC41441DD5039DBD23732 /* MapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapView.swift; sourceTree = "<group>"; };
+		097853D092E689F485BA52F7 /* CloudData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudData.swift; sourceTree = "<group>"; };
 		0DB9EADC97FD3050ABF92907 /* WaterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterView.swift; sourceTree = "<group>"; };
 		10AD3778ECB58F74DB018954 /* Pack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pack.swift; sourceTree = "<group>"; };
+		2431452CF543AD32320ED0CA /* Router.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Router.swift; sourceTree = "<group>"; };
 		2B3EAC60F20130F22A440C11 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		435FDFBF7BB2C2F49A4A6F75 /* RouteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteView.swift; sourceTree = "<group>"; };
 		5060A61AF511D7AD8ABD6A30 /* Flood.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flood.swift; sourceTree = "<group>"; };
 		68D0158424F92FA5311A51E2 /* Assistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Assistant.swift; sourceTree = "<group>"; };
 		7EEE6D57D13D158A67C88DD7 /* FloodMapApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloodMapApp.swift; sourceTree = "<group>"; };
@@ -50,6 +59,9 @@
 				F7BF8EC4EC7F04D026E59ED1 /* FirebaseAILogic in Frameworks */,
 				581E2BA0B732D101464E78F5 /* FirebaseAppCheck in Frameworks */,
 				ED68095E3B574BAC76CB9AD0 /* FirebaseAuth in Frameworks */,
+				3A54AF5132B06A99C5B4144F /* FirebaseFirestore in Frameworks */,
+				B574E3884DC2052B25B0B40C /* FirebaseRemoteConfig in Frameworks */,
+				6D2C49499D38CF2739724109 /* FirebaseStorage in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -62,6 +74,7 @@
 				FBB4DC740D8A6457A5AE3013 /* AskView.swift */,
 				68D0158424F92FA5311A51E2 /* Assistant.swift */,
 				F45ABDBD45A0AD4210946A9C /* Cloud.swift */,
+				097853D092E689F485BA52F7 /* CloudData.swift */,
 				2B3EAC60F20130F22A440C11 /* ContentView.swift */,
 				5060A61AF511D7AD8ABD6A30 /* Flood.swift */,
 				7EEE6D57D13D158A67C88DD7 /* FloodMapApp.swift */,
@@ -69,6 +82,8 @@
 				EE20A45BA8DA8CAE9D3B47F6 /* LiveViews.swift */,
 				080BC41441DD5039DBD23732 /* MapView.swift */,
 				10AD3778ECB58F74DB018954 /* Pack.swift */,
+				2431452CF543AD32320ED0CA /* Router.swift */,
+				435FDFBF7BB2C2F49A4A6F75 /* RouteView.swift */,
 				A435781DAF88614E843CB479 /* Store.swift */,
 				0DB9EADC97FD3050ABF92907 /* WaterView.swift */,
 			);
@@ -92,7 +107,7 @@
 			);
 			sourceTree = "<group>";
 		};
-		"TEMP_9F7C496F-F7F4-4936-B178-1592582A07D6" /* Resources */ = {
+		"TEMP_1B7E2102-5047-44AD-990A-CBC2D50E4C22" /* Resources */ = {
 			isa = PBXGroup;
 			children = (
 			);
@@ -120,6 +135,9 @@
 				AC0815D1BC103DCFCFAC142F /* FirebaseAILogic */,
 				6C2DA32D6254E4FE8043CB50 /* FirebaseAppCheck */,
 				C19CC4C33161384F5C3C4886 /* FirebaseAuth */,
+				D12B107BC4C9169C3DA74BDE /* FirebaseFirestore */,
+				AA8802573E9B13587F90C636 /* FirebaseRemoteConfig */,
+				644CAA7533284A7C7E306727 /* FirebaseStorage */,
 			);
 			productName = FloodMap;
 			productReference = FB010056BEB969F129BE8559 /* FloodMap.app */;
@@ -202,6 +220,7 @@
 				F1B8AD72F988D253031B709A /* AskView.swift in Sources */,
 				AF161B7FBF243701B1443B43 /* Assistant.swift in Sources */,
 				1CF78D4DEA40E06F176F2AD1 /* Cloud.swift in Sources */,
+				1BC8B1F8248E9E84B665F1BF /* CloudData.swift in Sources */,
 				8340123BBB949C509D255DD4 /* ContentView.swift in Sources */,
 				D9F90491C71B6C5F7BED5941 /* Flood.swift in Sources */,
 				6C22AEC23E7BD25185352A66 /* FloodMapApp.swift in Sources */,
@@ -209,6 +228,8 @@
 				B560A47273ABF939EB644550 /* LiveViews.swift in Sources */,
 				EF62FF2921432EE6A572D48C /* MapView.swift in Sources */,
 				F5E21F5E23F044999211E5F5 /* Pack.swift in Sources */,
+				C5BFCC7CBA04F933376B391E /* RouteView.swift in Sources */,
+				1D00DCE5587EC94AEDD37359 /* Router.swift in Sources */,
 				3EAB3C3843205A55D40E1B8A /* Store.swift in Sources */,
 				294A3EB1986D227238E02FCE /* WaterView.swift in Sources */,
 			);
@@ -345,6 +366,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FloodMap/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Flood Map";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.weather";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Flood Map uses your location to tell you which flood zone you are in, how deep water could get where you stand, and where the nearest shelter is. Your location stays on this iPhone.";
@@ -374,6 +396,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FloodMap/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Flood Map";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.weather";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Flood Map uses your location to tell you which flood zone you are in, how deep water could get where you stand, and where the nearest shelter is. Your location stays on this iPhone.";
@@ -429,10 +452,20 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		644CAA7533284A7C7E306727 /* FirebaseStorage */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D19D8A33BD1197105621E12E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseStorage;
+		};
 		6C2DA32D6254E4FE8043CB50 /* FirebaseAppCheck */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = D19D8A33BD1197105621E12E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseAppCheck;
+		};
+		AA8802573E9B13587F90C636 /* FirebaseRemoteConfig */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D19D8A33BD1197105621E12E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseRemoteConfig;
 		};
 		AC0815D1BC103DCFCFAC142F /* FirebaseAILogic */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -443,6 +476,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = D19D8A33BD1197105621E12E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseAuth;
+		};
+		D12B107BC4C9169C3DA74BDE /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D19D8A33BD1197105621E12E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
