@@ -18,7 +18,7 @@ struct ContentView: View {
             TabView(selection: $tab) {
                 Tab("Here", systemImage: "figure.stand", value: 0) { HereView(store: store, picking: $picking) }
                 Tab("Map", systemImage: "map.fill", value: 1) { MapScreen(store: store, picking: $picking) }
-                Tab("Ask", systemImage: "bubble.left.and.text.bubble.right.fill", value: 2) { AskPlaceholder() }
+                Tab("Ask", systemImage: "bubble.left.and.text.bubble.right.fill", value: 2) { AskView(store: store) }
                 Tab("Live", systemImage: "dot.radiowaves.left.and.right", value: 3) { LiveView(store: store) }
             }
         }
@@ -39,9 +39,6 @@ struct ContentView: View {
     }
 }
 
-struct AskPlaceholder: View {
-    var body: some View { Text("Assistant arrives in stage (d).").font(.title3).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity) }
-}
 
 // MARK: - OFFLINE / ONLINE banner with data ages
 
