@@ -80,8 +80,8 @@ struct MapLibreFloodMap: UIViewRepresentable {
                 l.minimumZoomLevel = 15
                 l.fillExtrusionHeight = NSExpression(forKeyPath: "height")
                 l.fillExtrusionBase = NSExpression(forConstantValue: 0)
-                l.fillExtrusionColor = NSExpression(forConstantValue: UIColor(white: 0.42, alpha: 1))
-                l.fillExtrusionOpacity = NSExpression(forConstantValue: 0.45)
+                l.fillExtrusionColor = NSExpression(forConstantValue: UIColor(red: 0.62, green: 0.64, blue: 0.70, alpha: 1))
+                l.fillExtrusionOpacity = NSExpression(forConstantValue: 0.7)
                 addBelowRoute(style, l)   // anchored below zones-fill / alerts / route
                 n += 1
             }
@@ -193,7 +193,9 @@ struct MapLibreFloodMap: UIViewRepresentable {
                         let fill = MLNFillStyleLayer(identifier: id, source: src)
                         fill.predicate = NSPredicate(format: "risk == %@", risk)
                         fill.fillPattern = NSExpression(forConstantValue: img)
-                        fill.fillOpacity = NSExpression(forConstantValue: op)
+                        // close up (tilted fly-in) the hatch fades so the 3D buildings read standing in the zone
+                        fill.fillOpacity = NSExpression(format: "mgl_interpolate:withCurveType:parameters:stops:($zoomLevel, 'linear', nil, %@)",
+                                                        [14: op, 16: min(op, 0.15)] as [NSNumber: NSNumber])
                         addOverlay(style, fill)
                         let line = MLNLineStyleLayer(identifier: id + "-line", source: src)
                         line.predicate = NSPredicate(format: "risk == %@", risk)
