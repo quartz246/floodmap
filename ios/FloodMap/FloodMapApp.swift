@@ -138,7 +138,8 @@ enum Demo {
         if place == nil, let p = store.presets.first(where: { $0.id == "hoboken" }) { store.spot = .preset(p) }
         store.scenario = .base
         Router.shared.clear()
-        try? await Task.sleep(for: .seconds(2))                    // let the region and pack load
+        if store.online { Live.refreshAll(store, reason: "script start") }   // online scenes show fresh data
+        try? await Task.sleep(for: .seconds(4))                    // let the region, pack and live refresh land
         // 1. Here: depth + person
         scene(1, "here"); setTab(0); await wait("here")
         // 2. Map: NOAA forecast water (blue) vs FEMA risk zones (hatched)
@@ -148,9 +149,22 @@ enum Demo {
         await Safety.go(store)
         if let r = Router.shared.current { flog.notice("[Flood] scene 3 route \(r.toName, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) google_button=\(store.online)") }
         await wait("safety")
-        // 4. Pause for Airplane Mode
+        // 4. Airplane Mode: on-screen prompt, wait until the phone is really offline (max 60 s)
         flog.notice("[Flood] scene airplane cue epoch=\(Date().timeIntervalSince1970, format: .fixed(precision: 2)): toggle Airplane Mode now")
-        scene(4, "airplane"); await wait("airplane")
+        scene(4, "airplane")
+        let cue = Date()
+        while Store.shared.online && Date().timeIntervalSince(cue) < 60 {
+            DemoPrompt.shared.text = "✈️ Turn on Airplane Mode now (and Wi-Fi off) · \(60 - Int(Date().timeIntervalSince(cue))) s"
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        if Store.shared.online {
+            flog.notice("[Flood] scene 4 still online after 60 s")
+            DemoPrompt.shared.text = "⚠️ Still online: this take is NOT offline"
+        } else {
+            flog.notice("[Flood] scene 4 offline detected after \(Date().timeIntervalSince(cue), format: .fixed(precision: 1)) s")
+            DemoPrompt.shared.text = nil
+            try? await Task.sleep(for: .seconds(2))                  // let the OFFLINE banner settle
+        }
         // 5. Offline: map + route, then depth
         scene(5, "offline"); setTab(1)
         try? await Task.sleep(for: .seconds((t["offline"] ?? 12) / 2))
@@ -159,5 +173,12 @@ enum Demo {
         scene(6, "ask"); setTab(2)
         await AskModel.shared.ask("How deep could it get here?", store: store, mode: .auto, speak: speak)
         await wait("ask")
+        if !Store.shared.online { DemoPrompt.shared.text = "✅ Done · you can turn Airplane Mode off" }
     }
+}
+
+/// On-screen cue for the person holding the phone during a recorded take (FLOOD_DEMO_SCRIPT only).
+@MainActor @Observable final class DemoPrompt {
+    static let shared = DemoPrompt()
+    var text: String?
 }

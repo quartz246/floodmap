@@ -31,6 +31,13 @@ struct ContentView: View {
             }
         }
         .background(Color.black)
+        .overlay(alignment: .top) {
+            if let cue = DemoPrompt.shared.text {
+                Text(cue).font(.title2.bold()).multilineTextAlignment(.center).foregroundStyle(.black)
+                    .padding(18).frame(maxWidth: .infinity).background(Color.yellow)
+                    .padding(.top, 60)
+            }
+        }
         .sheet(isPresented: $picking) { PlacePicker(store: store) }
         .task {
             store.start()
