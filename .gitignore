@@ -1,0 +1,9 @@
+GoogleService-Info.plist
+.venv/
+data/raw/
+*.log
+ios/build/
+ios/FloodMap.xcodeproj/xcuserdata/
+ios/FloodMap.xcodeproj/project.xcworkspace/xcuserdata/
+.DS_Store
+__pycache__/

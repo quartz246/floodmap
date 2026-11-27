@@ -1,0 +1,18 @@
+{
+ "region": "manville",
+ "w": 275,
+ "h": 193,
+ "bbox": [
+  -74.63,
+  40.51969090909092,
+  -74.565,
+  40.565309090909096
+ ],
+ "res_m": 20,
+ "scale": 0.1,
+ "unit": "ft",
+ "datum": "NAVD88",
+ "fetched": "2026-11-27T06:24:31+00:00",
+ "nodata": -32768,
+ "source": "USGS 3D Elevation Program (3DEP) DEM, https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage, resampled to ~20 m"
+}

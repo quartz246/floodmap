@@ -1,0 +1,18 @@
+{
+ "region": "hoboken",
+ "w": 197,
+ "h": 295,
+ "bbox": [
+  -74.05,
+  40.71879441624366,
+  -74.015,
+  40.77120558375635
+ ],
+ "res_m": 15,
+ "scale": 0.1,
+ "unit": "ft",
+ "datum": "NAVD88",
+ "fetched": "2026-11-27T06:24:14+00:00",
+ "nodata": -32768,
+ "source": "USGS 3D Elevation Program (3DEP) DEM, https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage, resampled to ~15 m"
+}

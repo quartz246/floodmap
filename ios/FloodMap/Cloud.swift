@@ -1,0 +1,37 @@
+import Foundation
+import FirebaseCore
+import FirebaseAppCheck
+import FirebaseAuth
+import FirebaseAILogic
+
+/// Firebase wiring. Without GoogleService-Info.plist the app runs device-only (Apple's on-device model),
+/// which is exactly the disaster case: no network, no cloud, everything still works.
+enum Cloud {
+    nonisolated(unsafe) static private(set) var enabled = false
+    static let modelName = "gemini-3.5-flash-lite"  // free tier; measured ~2 s per answer in Dock
+
+    static func configure() {
+        guard Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil else {
+            log.notice("[Flood] cloud off: no GoogleService-Info.plist (device-only build)")
+            return
+        }
+        // Firebase AI Logic requires App Check. Debug tokens are accepted for the hackathon build.
+        AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
+        FirebaseApp.configure()
+        enabled = true
+        log.notice("[Flood] cloud configured project=\(FirebaseApp.app()?.options.projectID ?? "?", privacy: .public) model=\(modelName, privacy: .public)")
+        Task {
+            let t0 = Date()
+            do { _ = try await Auth.auth().signInAnonymously(); log.notice("[Flood] anon auth ok in \(When.ms(since: t0)) ms") }
+            catch { log.error("[Flood] anon auth failed: \(String(reflecting: error), privacy: .public)") }
+        }
+        Task {
+            let t0 = Date()
+            do { let t = try await AppCheck.appCheck().token(forcingRefresh: false); log.notice("[Flood] app check token ok in \(When.ms(since: t0)) ms, expires \(t.expirationDate, privacy: .public)") }
+            catch { log.error("[Flood] app check token failed: \(String(reflecting: error), privacy: .public)") }
+        }
+    }
+
+    static var ai: FirebaseAI { FirebaseAI.firebaseAI(backend: .googleAI()) }
+    static var gemini: GeminiLanguageModel { ai.geminiLanguageModel(name: modelName) }
+}

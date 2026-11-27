@@ -1,0 +1,32 @@
+{
+ "fetched": "2026-11-27T06:40:00+00:00",
+ "source": "Adapted from NWS Turn Around Don't Drown (weather.gov/safety/flood-turn-around-dont-drown), NWS flood safety (weather.gov/safety/flood) and Ready.gov Floods (ready.gov/floods). Static text written into the pack; not live.",
+ "now": [
+  "If you are told to evacuate, go now. Follow the routes officials give you.",
+  "Get to higher ground. Do not wait for water to reach you.",
+  "Turn Around, Don't Drown: never walk, swim or drive through flood water.",
+  "Call 911 if your life is in danger."
+ ],
+ "facts": [
+  "6 inches of moving water can knock an adult down.",
+  "6 inches of water reaches the bottom of most cars and can cause loss of control and stalling.",
+  "12 inches (1 foot) of moving water can float and sweep away most cars.",
+  "2 feet of rushing water can carry away most vehicles, including SUVs and pickups.",
+  "You cannot tell how deep water is, or whether the road under it is gone, by looking at it."
+ ],
+ "driving": [
+  "Turn around if water covers the road. Most flood deaths happen in vehicles.",
+  "Stay off bridges over fast-moving water.",
+  "If your car stalls in rising water and it is safe to do so, get out and move to higher ground. If water is rising around you inside the car, get onto the roof."
+ ],
+ "trapped": [
+  "If trapped in a building, go to the highest level.",
+  "Do not climb into a closed attic: you can be trapped by rising water. Go on the roof only if necessary, and signal for help.",
+  "Call 911 and say where you are and how many people are with you."
+ ],
+ "water": [
+  "Stay out of flood water: it can hide debris, sharp objects, sewage and chemicals.",
+  "Downed power lines can electrify water. Stay away and report them.",
+  "After the flood, return home only when officials say it is safe."
+ ]
+}

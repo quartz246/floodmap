@@ -1,0 +1,18 @@
+{
+ "region": "oceancity",
+ "w": 474,
+ "h": 553,
+ "bbox": [
+  -74.66,
+  39.185833333333335,
+  -74.55,
+  39.314166666666665
+ ],
+ "res_m": 20,
+ "scale": 0.1,
+ "unit": "ft",
+ "datum": "NAVD88",
+ "fetched": "2026-11-27T06:24:23+00:00",
+ "nodata": -32768,
+ "source": "USGS 3D Elevation Program (3DEP) DEM, https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage, resampled to ~20 m"
+}

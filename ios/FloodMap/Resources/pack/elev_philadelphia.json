@@ -1,0 +1,18 @@
+{
+ "region": "philadelphia",
+ "w": 922,
+ "h": 998,
+ "bbox": [
+  -75.2803,
+  39.82682581344902,
+  -74.9558,
+  40.17807418655097
+ ],
+ "res_m": 30,
+ "scale": 0.1,
+ "unit": "ft",
+ "datum": "NAVD88",
+ "fetched": "2026-11-27T06:24:06+00:00",
+ "nodata": -32768,
+ "source": "USGS 3D Elevation Program (3DEP) DEM, https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage, resampled to ~30 m"
+}

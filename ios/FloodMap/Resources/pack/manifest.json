@@ -1,0 +1,226 @@
+{
+ "version": 1,
+ "regions": [
+  {
+   "id": "philadelphia",
+   "name": "Philadelphia, PA",
+   "bbox": [
+    -75.2803,
+    39.867,
+    -74.9558,
+    40.1379
+   ],
+   "state": "PA"
+  },
+  {
+   "id": "hoboken",
+   "name": "Hoboken, NJ",
+   "bbox": [
+    -74.05,
+    40.725,
+    -74.015,
+    40.765
+   ],
+   "state": "NJ"
+  },
+  {
+   "id": "oceancity",
+   "name": "Ocean City, NJ",
+   "bbox": [
+    -74.66,
+    39.2,
+    -74.55,
+    39.3
+   ],
+   "state": "NJ"
+  },
+  {
+   "id": "manville",
+   "name": "Manville, NJ",
+   "bbox": [
+    -74.63,
+    40.525,
+    -74.565,
+    40.56
+   ],
+   "state": "NJ"
+  }
+ ],
+ "presets": [
+  {
+   "id": "manville",
+   "name": "Manville NJ (south, AE zone)",
+   "region": "manville",
+   "lon": -74.59,
+   "lat": 40.538,
+   "zone": "NJZ010",
+   "county": "NJC035"
+  },
+  {
+   "id": "hoboken",
+   "name": "Hoboken NJ (west side)",
+   "region": "hoboken",
+   "lon": -74.033,
+   "lat": 40.742,
+   "zone": "NJZ006",
+   "county": "NJC017"
+  },
+  {
+   "id": "oceancity",
+   "name": "Ocean City NJ (bay side)",
+   "region": "oceancity",
+   "lon": -74.5795,
+   "lat": 39.277,
+   "zone": "NJZ024",
+   "county": "NJC009"
+  },
+  {
+   "id": "eastwick",
+   "name": "Philadelphia Eastwick",
+   "region": "philadelphia",
+   "lon": -75.235,
+   "lat": 39.9,
+   "zone": "PAZ071",
+   "county": "PAC101"
+  },
+  {
+   "id": "manayunk",
+   "name": "Philadelphia Manayunk",
+   "region": "philadelphia",
+   "lon": -75.2196,
+   "lat": 40.0236,
+   "zone": "PAZ071",
+   "county": "PAC101"
+  }
+ ],
+ "files": {
+  "alerts.json": {
+   "fetched": "2026-11-27T06:31:29+00:00",
+   "source": "NWS api.weather.gov/alerts/active?area=NJ,PA",
+   "bytes": 15602
+  },
+  "bfe_hoboken.json": {
+   "fetched": "2026-11-27T06:19:14+00:00",
+   "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34003C, 34017C, 360497)",
+   "bytes": 228
+  },
+  "bfe_manville.json": {
+   "fetched": "2026-11-27T06:19:16+00:00",
+   "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34035C)",
+   "bytes": 5458
+  },
+  "bfe_oceancity.json": {
+   "fetched": "2026-11-27T06:21:57+00:00",
+   "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34001C, 34009C)",
+   "bytes": 222
+  },
+  "bfe_philadelphia.json": {
+   "fetched": "2026-11-27T06:18:48+00:00",
+   "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34005C, 34007C, 34015C, 42017C, 42045C, 420757, 42091C)",
+   "bytes": 140013
+  },
+  "elev_check.json": {
+   "fetched": "2026-11-27T06:25:41+00:00",
+   "source": null,
+   "bytes": 380
+  },
+  "elev_hoboken.json": {
+   "fetched": "2026-11-27T06:24:14+00:00",
+   "source": "USGS 3D Elevation Program (3DEP) DEM, https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage, resampled to ~15 m",
+   "bytes": 412
+  },
+  "elev_manville.json": {
+   "fetched": "2026-11-27T06:24:31+00:00",
+   "source": "USGS 3D Elevation Program (3DEP) DEM, https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage, resampled to ~20 m",
+   "bytes": 414
+  },
+  "elev_oceancity.json": {
+   "fetched": "2026-11-27T06:24:23+00:00",
+   "source": "USGS 3D Elevation Program (3DEP) DEM, https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage, resampled to ~20 m",
+   "bytes": 415
+  },
+  "elev_philadelphia.json": {
+   "fetched": "2026-11-27T06:24:06+00:00",
+   "source": "USGS 3D Elevation Program (3DEP) DEM, https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage, resampled to ~30 m",
+   "bytes": 420
+  },
+  "gauges.json": {
+   "fetched": "2026-11-27T06:31:31+00:00",
+   "source": "NOAA National Water Prediction Service api.water.noaa.gov/nwps/v1",
+   "bytes": 85080
+  },
+  "guidance.json": {
+   "fetched": "2026-11-27T06:40:00+00:00",
+   "source": "Adapted from NWS Turn Around Don't Drown (weather.gov/safety/flood-turn-around-dont-drown), NWS flood safety (weather.gov/safety/flood) and Ready.gov Floods (ready.gov/floods). Static text written into the pack; not live.",
+   "bytes": 1809
+  },
+  "outline_hoboken.json": {
+   "fetched": "2026-11-27T06:32:53+00:00",
+   "source": "US Census Bureau TIGERweb (Hydro 1, Transportation 2/6/8, State_County 1)",
+   "bytes": 42255
+  },
+  "outline_manville.json": {
+   "fetched": "2026-11-27T06:32:59+00:00",
+   "source": "US Census Bureau TIGERweb (Hydro 1, Transportation 2/6/8, State_County 1)",
+   "bytes": 57349
+  },
+  "outline_oceancity.json": {
+   "fetched": "2026-11-27T06:32:56+00:00",
+   "source": "US Census Bureau TIGERweb (Hydro 1, Transportation 2/6/8, State_County 1)",
+   "bytes": 161730
+  },
+  "outline_philadelphia.json": {
+   "fetched": "2026-11-27T06:32:29+00:00",
+   "source": "US Census Bureau TIGERweb (Hydro 1, Transportation 2/6/8, State_County 1)",
+   "bytes": 2703071
+  },
+  "places.json": {
+   "fetched": "2026-11-27T06:33:58+00:00",
+   "source": "NWS api.weather.gov/points",
+   "bytes": 921
+  },
+  "shelters.json": {
+   "fetched": "2026-11-27T06:31:49+00:00",
+   "source": "FEMA ESF#6 Shelter System (formerly National Shelter System), gis.fema.gov NSS/FEMA_NSS layers 0 (open) + 5 (all locations)",
+   "bytes": 547260
+  },
+  "tides.json": {
+   "fetched": "2026-11-27T06:31:43+00:00",
+   "source": "NOAA CO-OPS Tides & Currents api.tidesandcurrents.noaa.gov",
+   "bytes": 7067
+  },
+  "zones_hoboken.json": {
+   "fetched": "2026-11-27T06:19:14+00:00",
+   "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34003C, 34017C, 360497)",
+   "bytes": 82027
+  },
+  "zones_manville.json": {
+   "fetched": "2026-11-27T06:19:16+00:00",
+   "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34035C)",
+   "bytes": 165458
+  },
+  "zones_oceancity.json": {
+   "fetched": "2026-11-27T06:21:57+00:00",
+   "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34001C, 34009C)",
+   "bytes": 321844
+  },
+  "zones_philadelphia.json": {
+   "fetched": "2026-11-27T06:18:48+00:00",
+   "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34005C, 34007C, 34015C, 42017C, 42045C, 420757, 42091C)",
+   "bytes": 5719729
+  },
+  "elev_hoboken.bin": {
+   "bytes": 116230
+  },
+  "elev_manville.bin": {
+   "bytes": 106150
+  },
+  "elev_oceancity.bin": {
+   "bytes": 524244
+  },
+  "elev_philadelphia.bin": {
+   "bytes": 1840312
+  }
+ },
+ "total_mb": 12.65
+}

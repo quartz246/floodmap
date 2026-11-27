@@ -1,0 +1,25 @@
+{
+ "fetched": "2026-11-27T06:25:41+00:00",
+ "regions": {
+  "philadelphia": {
+   "n": 40,
+   "median_abs_ft": 0.8,
+   "p90_abs_ft": 3.7
+  },
+  "hoboken": {
+   "n": 40,
+   "median_abs_ft": 0.4,
+   "p90_abs_ft": 1.8
+  },
+  "oceancity": {
+   "n": 40,
+   "median_abs_ft": 0.0,
+   "p90_abs_ft": 1.6
+  },
+  "manville": {
+   "n": 40,
+   "median_abs_ft": 0.9,
+   "p90_abs_ft": 2.7
+  }
+ }
+}

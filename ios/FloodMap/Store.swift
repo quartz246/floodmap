@@ -1,0 +1,231 @@
+import Foundation
+import CoreLocation
+import Network
+import Observation
+
+/// Where the app thinks the user is: real GPS, or a demo preset (for showing NJ / Philadelphia from anywhere).
+enum Spot: Equatable {
+    case gps
+    case preset(Preset)
+    case pinned(CLLocationCoordinate2D)
+    static func == (a: Spot, b: Spot) -> Bool {
+        switch (a, b) {
+        case (.gps, .gps): true
+        case let (.preset(x), .preset(y)): x.id == y.id
+        case let (.pinned(x), .pinned(y)): x.latitude == y.latitude && x.longitude == y.longitude
+        default: false
+        }
+    }
+}
+
+/// A feed value plus where it came from: the bundled pack snapshot, the on-phone cache, or a live fetch.
+struct Fed<T: Sendable>: Sendable {
+    var value: T
+    var fetched: Date?
+    var origin: Origin
+    enum Origin: String, Sendable { case pack = "pack snapshot", cache = "saved on phone", live = "live" }
+}
+
+@MainActor
+@Observable
+final class Store {
+    static let shared = Store()
+
+    let manifest: Manifest?
+    var regions: [Region] { manifest?.regions ?? [] }
+    var presets: [Preset] { manifest?.presets ?? [] }
+
+    var spot: Spot = .gps { didSet { persistSpot(); refreshReport(reason: "spot") } }
+    private(set) var gpsCoord: CLLocationCoordinate2D?
+    private(set) var gpsDenied = false
+    private(set) var regionData: [String: RegionData] = [:]
+    private(set) var loading: Set<String> = []
+    private(set) var report: FloodReport?
+    var scenario: ScenarioKind = .base
+
+    private(set) var online = false
+    private(set) var networkKnown = false
+
+    var gauges: Fed<GaugeFile>?
+    var tides: Fed<TideFile>?
+    var alerts: Fed<AlertFile>?
+    var shelters: Fed<ShelterFile>?
+    var liveGround: [String: GroundElev] = [:]
+    let guidance: Guidance?
+
+    @ObservationIgnored private let monitor = NWPathMonitor()
+    @ObservationIgnored private let locator = CLLocationManager()
+    @ObservationIgnored private var gpsTask: Task<Void, Never>?
+    @ObservationIgnored private var lastReportPoint: Pt?
+
+    init() {
+        let t0 = Date()
+        manifest = Pack.manifest()
+        guidance = Pack.decode(Guidance.self, "guidance.json")
+        if let g = Pack.decode(GaugeFile.self, "gauges.json") { gauges = Fed(value: g, fetched: When.parse(g.fetched), origin: .pack) }
+        if let t = Pack.decode(TideFile.self, "tides.json") { tides = Fed(value: t, fetched: When.parse(t.fetched), origin: .pack) }
+        if let a = Pack.decode(AlertFile.self, "alerts.json") { alerts = Fed(value: a, fetched: When.parse(a.fetched), origin: .pack) }
+        if let s = Pack.decode(ShelterFile.self, "shelters.json") { shelters = Fed(value: s, fetched: When.parse(s.fetched), origin: .pack) }
+        log.notice("[Flood] pack manifest \(self.manifest?.files.count ?? 0) files \(self.manifest?.total_mb ?? 0, format: .fixed(precision: 1)) MB, \(self.manifest?.regions.count ?? 0) regions; gauges \(self.gauges?.value.gauges.count ?? 0) tides \(self.tides?.value.stations.count ?? 0) alerts \(self.alerts?.value.alerts.count ?? 0) shelters \(self.shelters?.value.shelters.count ?? 0) in \(When.ms(since: t0)) ms")
+        Live.loadCache(into: self)
+        restoreSpot()
+    }
+
+    // MARK: lifecycle
+
+    func start() {
+        monitor.pathUpdateHandler = { path in
+            let up = path.status == .satisfied
+            let how = path.availableInterfaces.map { "\($0.type)" }.joined(separator: ",")
+            Task { @MainActor in
+                let was = Store.shared.online
+                Store.shared.online = up
+                Store.shared.networkKnown = true
+                log.notice("[Flood] network \(up ? "ONLINE" : "OFFLINE", privacy: .public) via [\(how, privacy: .public)]")
+                if up && !was { Live.refreshAll(Store.shared, reason: "network back") }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "net"))
+        startGPS()
+        refreshReport(reason: "start")
+    }
+
+    private func startGPS() {
+        guard gpsTask == nil else { return }
+        let st = locator.authorizationStatus
+        log.notice("[Flood] location auth status \(st.rawValue)")
+        if st == .notDetermined { locator.requestWhenInUseAuthorization() }
+        gpsTask = Task { [weak self] in
+            do {
+                for try await u in CLLocationUpdate.liveUpdates() {
+                    guard let self else { return }
+                    if u.authorizationDenied || u.authorizationDeniedGlobally {
+                        if !self.gpsDenied { log.notice("[Flood] location denied: use a demo place") }
+                        self.gpsDenied = true
+                        continue
+                    }
+                    guard let loc = u.location, loc.horizontalAccuracy >= 0, loc.horizontalAccuracy < 200 else { continue }
+                    let first = self.gpsCoord == nil
+                    self.gpsCoord = loc.coordinate
+                    self.gpsDenied = false
+                    if first { log.notice("[Flood] gps fix \(loc.coordinate.latitude, format: .fixed(precision: 4)),\(loc.coordinate.longitude, format: .fixed(precision: 4)) ±\(Int(loc.horizontalAccuracy)) m") }
+                    if self.spot == .gps { self.refreshReport(reason: "gps") }
+                }
+            } catch {
+                log.error("[Flood] location updates failed: \(String(reflecting: error), privacy: .public)")
+            }
+        }
+    }
+
+    // MARK: where am I
+
+    var point: Pt? {
+        switch spot {
+        case .gps: gpsCoord.map { Pt(x: $0.longitude, y: $0.latitude) }
+        case .preset(let p): Pt(x: p.lon, y: p.lat)
+        case .pinned(let c): Pt(x: c.longitude, y: c.latitude)
+        }
+    }
+
+    var spotLabel: String {
+        switch spot {
+        case .gps: gpsCoord == nil ? (gpsDenied ? "Location off" : "Finding you…") : "My location"
+        case .preset(let p): p.name
+        case .pinned: "Dropped pin"
+        }
+    }
+
+    var isSimulated: Bool { spot != .gps }
+
+    func region(for p: Pt) -> Region? {
+        regions.first { $0.contains(lon: p.x, lat: p.y) } ?? regions.first { $0.contains(lon: p.x, lat: p.y, pad: 0.01) }
+    }
+
+    var currentRegion: Region? { point.flatMap(region(for:)) }
+
+    func ensureLoaded(_ r: Region) {
+        guard regionData[r.id] == nil, !loading.contains(r.id) else { return }
+        loading.insert(r.id)
+        Task.detached(priority: .userInitiated) {
+            let d = Pack.loadRegion(r)
+            await MainActor.run {
+                Store.shared.regionData[r.id] = d
+                Store.shared.loading.remove(r.id)
+                Store.shared.refreshReport(reason: "region loaded", force: true)
+            }
+        }
+    }
+
+    func refreshReport(reason: String, force: Bool = false) {
+        guard let p = point else { report = nil; return }
+        if !force, let last = lastReportPoint, Geo.dist(last, p) < 15, report != nil, reason == "gps" { return }
+        let reg = region(for: p)
+        if let reg, regionData[reg.id] == nil { ensureLoaded(reg) }
+        let data = reg.flatMap { regionData[$0.id] }
+        let key = Live.groundKey(p)
+        report = Flood.report(at: p, label: spotLabel, data: data, gauges: gauges?.value, liveGround: liveGround[key])
+        lastReportPoint = p
+        if online, liveGround[key] == nil { Live.fetchGround(self, p) }
+    }
+
+    // MARK: alerts / shelters near me
+
+    /// Alerts whose NWS county or forecast-zone codes cover the spot (presets carry their codes;
+    /// a GPS spot is matched through its region's preset codes).
+    var alertsHere: [NWSAlert] {
+        guard let a = alerts?.value.alerts else { return [] }
+        var codes = Set<String>()
+        if case .preset(let p) = spot { [p.zone, p.county].compactMap { $0 }.forEach { codes.insert($0) } }
+        if let r = currentRegion { presets.filter { $0.region == r.id }.forEach { p in [p.zone, p.county].compactMap { $0 }.forEach { codes.insert($0) } } }
+        if let z = Live.pointCodes { z.forEach { codes.insert($0) } }
+        return a.filter { $0.active && !Set($0.ugc).isDisjoint(with: codes) }
+    }
+
+    var activeAlerts: [NWSAlert] { (alerts?.value.alerts ?? []).filter(\.active) }
+
+    func nearestShelters(_ n: Int = 5) -> [(Shelter, Double)] {
+        guard let p = point, let s = shelters?.value.shelters else { return [] }
+        return s.map { ($0, Geo.dist(p, Pt(x: $0.lon, y: $0.lat))) }.sorted { a, b in
+            // Open shelters first, then shelters outside the floodplain, then distance.
+            if a.0.open != b.0.open { return a.0.open }
+            return a.1 < b.1
+        }.prefix(n).map { $0 }
+    }
+
+    // MARK: persistence
+
+    private func persistSpot() {
+        let ud = UserDefaults.standard
+        switch spot {
+        case .gps: ud.set("gps", forKey: "spot")
+        case .preset(let p): ud.set("preset:\(p.id)", forKey: "spot")
+        case .pinned(let c): ud.set("pin:\(c.latitude),\(c.longitude)", forKey: "spot")
+        }
+        log.notice("[Flood] spot = \(self.spotLabel, privacy: .public)")
+    }
+
+    private func restoreSpot() {
+        guard let s = UserDefaults.standard.string(forKey: "spot") else { return }
+        if s.hasPrefix("preset:"), let p = presets.first(where: { $0.id == String(s.dropFirst(7)) }) { spot = .preset(p) }
+        else if s.hasPrefix("pin:") {
+            let parts = s.dropFirst(4).split(separator: ",").compactMap { Double($0) }
+            if parts.count == 2 { spot = .pinned(.init(latitude: parts[0], longitude: parts[1])) }
+        }
+    }
+
+    // MARK: data ages for the OFFLINE banner
+
+    struct Age: Identifiable { let id: String; let what: String; let date: Date?; let origin: String }
+    var ages: [Age] {
+        var out: [Age] = []
+        if let a = alerts { out.append(Age(id: "alerts", what: "NWS alerts", date: a.fetched, origin: a.origin.rawValue)) }
+        if let g = gauges { out.append(Age(id: "gauges", what: "River & tide gauges", date: g.fetched, origin: g.origin.rawValue)) }
+        if let t = tides { out.append(Age(id: "tides", what: "Tide stations", date: t.fetched, origin: t.origin.rawValue)) }
+        if let s = shelters { out.append(Age(id: "shelters", what: "Shelters", date: s.fetched, origin: s.origin.rawValue)) }
+        if let r = report { out.append(Age(id: "zones", what: "FEMA flood zones", date: r.zonesFetched, origin: "pack")) }
+        return out
+    }
+
+    /// Oldest live-feed time (alerts, gauges) — what the banner leads with.
+    var feedsAsOf: Date? { [alerts?.fetched, gauges?.fetched].compactMap { $0 }.min() }
+}
