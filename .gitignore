@@ -10,3 +10,4 @@ __pycache__/
 data/osm/
 data/packs/
 hosting/
+.firebase/
