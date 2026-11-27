@@ -621,7 +621,7 @@ final class Router {
         var hits = Array(search.lazy.filter { item in tokens.allSatisfy { wordMatch($0, item.words) } }.prefix(limit * 4))
         if hits.isEmpty, let first = tokens.first, first.allSatisfy(\.isNumber), tokens.count > 1 {
             let rest = Array(tokens.dropFirst())
-            hits = search.filter { $0.kind == "street" && rest.allSatisfy { t in wordMatch(t, $0.words) } }
+            hits = search.filter { item in item.kind == "street" && rest.allSatisfy { t in wordMatch(t, item.words) } }
             tier = "street"
         }
         if hits.isEmpty {
