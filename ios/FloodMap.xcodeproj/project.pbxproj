@@ -1,0 +1,434 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		03F5DCA206CBFCB81E3523FB /* pack in Resources */ = {isa = PBXBuildFile; fileRef = A839400F265305049B8F305D /* pack */; };
+		1CF78D4DEA40E06F176F2AD1 /* Cloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = F45ABDBD45A0AD4210946A9C /* Cloud.swift */; };
+		3EAB3C3843205A55D40E1B8A /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = A435781DAF88614E843CB479 /* Store.swift */; };
+		581E2BA0B732D101464E78F5 /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 6C2DA32D6254E4FE8043CB50 /* FirebaseAppCheck */; };
+		65A7514B5839CEFCD386888C /* Live.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8003360B9C4CD8983D1E6ACC /* Live.swift */; };
+		6C22AEC23E7BD25185352A66 /* FloodMapApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EEE6D57D13D158A67C88DD7 /* FloodMapApp.swift */; };
+		8340123BBB949C509D255DD4 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B3EAC60F20130F22A440C11 /* ContentView.swift */; };
+		D9F90491C71B6C5F7BED5941 /* Flood.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5060A61AF511D7AD8ABD6A30 /* Flood.swift */; };
+		ED68095E3B574BAC76CB9AD0 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = C19CC4C33161384F5C3C4886 /* FirebaseAuth */; };
+		EF62FF2921432EE6A572D48C /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 080BC41441DD5039DBD23732 /* MapView.swift */; };
+		F5E21F5E23F044999211E5F5 /* Pack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10AD3778ECB58F74DB018954 /* Pack.swift */; };
+		F7BF8EC4EC7F04D026E59ED1 /* FirebaseAILogic in Frameworks */ = {isa = PBXBuildFile; productRef = AC0815D1BC103DCFCFAC142F /* FirebaseAILogic */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		080BC41441DD5039DBD23732 /* MapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapView.swift; sourceTree = "<group>"; };
+		10AD3778ECB58F74DB018954 /* Pack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pack.swift; sourceTree = "<group>"; };
+		2B3EAC60F20130F22A440C11 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		5060A61AF511D7AD8ABD6A30 /* Flood.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flood.swift; sourceTree = "<group>"; };
+		7EEE6D57D13D158A67C88DD7 /* FloodMapApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloodMapApp.swift; sourceTree = "<group>"; };
+		8003360B9C4CD8983D1E6ACC /* Live.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Live.swift; sourceTree = "<group>"; };
+		A435781DAF88614E843CB479 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		A839400F265305049B8F305D /* pack */ = {isa = PBXFileReference; lastKnownFileType = folder; name = pack; path = FloodMap/Resources/pack; sourceTree = SOURCE_ROOT; };
+		F45ABDBD45A0AD4210946A9C /* Cloud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cloud.swift; sourceTree = "<group>"; };
+		FB010056BEB969F129BE8559 /* FloodMap.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FloodMap.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		55C18F7F4628F42C76A44888 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F7BF8EC4EC7F04D026E59ED1 /* FirebaseAILogic in Frameworks */,
+				581E2BA0B732D101464E78F5 /* FirebaseAppCheck in Frameworks */,
+				ED68095E3B574BAC76CB9AD0 /* FirebaseAuth in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		806C52EDBF2798E630F610E5 /* FloodMap */ = {
+			isa = PBXGroup;
+			children = (
+				F45ABDBD45A0AD4210946A9C /* Cloud.swift */,
+				2B3EAC60F20130F22A440C11 /* ContentView.swift */,
+				5060A61AF511D7AD8ABD6A30 /* Flood.swift */,
+				7EEE6D57D13D158A67C88DD7 /* FloodMapApp.swift */,
+				8003360B9C4CD8983D1E6ACC /* Live.swift */,
+				080BC41441DD5039DBD23732 /* MapView.swift */,
+				10AD3778ECB58F74DB018954 /* Pack.swift */,
+				A435781DAF88614E843CB479 /* Store.swift */,
+			);
+			path = FloodMap;
+			sourceTree = "<group>";
+		};
+		909D4F914A6F23377AE96DF3 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FB010056BEB969F129BE8559 /* FloodMap.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		982F09C2E2BA8B3F3283F2D2 = {
+			isa = PBXGroup;
+			children = (
+				A839400F265305049B8F305D /* pack */,
+				806C52EDBF2798E630F610E5 /* FloodMap */,
+				909D4F914A6F23377AE96DF3 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		"TEMP_A42CC57B-F4C6-47CD-93AC-C8DE4A42175C" /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		029CAF695AE4AF22F140311A /* FloodMap */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4431F2EE709DE3C39182A388 /* Build configuration list for PBXNativeTarget "FloodMap" */;
+			buildPhases = (
+				54D16D6F5A2985628D7A7874 /* Sources */,
+				729F74F4EEE81FAF98CA2628 /* Resources */,
+				55C18F7F4628F42C76A44888 /* Frameworks */,
+				2465CC2173A46068C84E9502 /* Copy GoogleService-Info.plist if present */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FloodMap;
+			packageProductDependencies = (
+				AC0815D1BC103DCFCFAC142F /* FirebaseAILogic */,
+				6C2DA32D6254E4FE8043CB50 /* FirebaseAppCheck */,
+				C19CC4C33161384F5C3C4886 /* FirebaseAuth */,
+			);
+			productName = FloodMap;
+			productReference = FB010056BEB969F129BE8559 /* FloodMap.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D1892C71C24ABF1102DD06CA /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					029CAF695AE4AF22F140311A = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = F215841FD17AA5C957769419 /* Build configuration list for PBXProject "FloodMap" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 982F09C2E2BA8B3F3283F2D2;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				D19D8A33BD1197105621E12E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 909D4F914A6F23377AE96DF3 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				029CAF695AE4AF22F140311A /* FloodMap */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		729F74F4EEE81FAF98CA2628 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				03F5DCA206CBFCB81E3523FB /* pack in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		2465CC2173A46068C84E9502 /* Copy GoogleService-Info.plist if present */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy GoogleService-Info.plist if present";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "P=\"${SRCROOT}/FloodMap/GoogleService-Info.plist\"\nif [ -f \"$P\" ]; then\n  cp \"$P\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist\"\n  echo \"[Flood] copied GoogleService-Info.plist\"\nelse\n  echo \"[Flood] no GoogleService-Info.plist: device-only build\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		54D16D6F5A2985628D7A7874 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1CF78D4DEA40E06F176F2AD1 /* Cloud.swift in Sources */,
+				8340123BBB949C509D255DD4 /* ContentView.swift in Sources */,
+				D9F90491C71B6C5F7BED5941 /* Flood.swift in Sources */,
+				6C22AEC23E7BD25185352A66 /* FloodMapApp.swift in Sources */,
+				65A7514B5839CEFCD386888C /* Live.swift in Sources */,
+				EF62FF2921432EE6A572D48C /* MapView.swift in Sources */,
+				F5E21F5E23F044999211E5F5 /* Pack.swift in Sources */,
+				3EAB3C3843205A55D40E1B8A /* Store.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		2901DCEBBFB4F8EBB4F3093D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A278D5F3EBEAE0AD7920B956 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D2DFF851045E69081940BD74 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Flood Map";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.weather";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Flood Map uses your location to tell you which flood zone you are in, how deep water could get where you stand, and where the nearest shelter is. Your location stays on this iPhone.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Flood Map listens while you hold the talk button, so you can ask about flood risk hands-free.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Flood Map turns your spoken question into text on this iPhone.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.viabox.floodmap.ig67b1;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		FC28B10FB5D61D6E25ED2FF3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Flood Map";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.weather";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Flood Map uses your location to tell you which flood zone you are in, how deep water could get where you stand, and where the nearest shelter is. Your location stays on this iPhone.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Flood Map listens while you hold the talk button, so you can ask about flood risk hands-free.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Flood Map turns your spoken question into text on this iPhone.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.viabox.floodmap.ig67b1;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4431F2EE709DE3C39182A388 /* Build configuration list for PBXNativeTarget "FloodMap" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D2DFF851045E69081940BD74 /* Debug */,
+				FC28B10FB5D61D6E25ED2FF3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F215841FD17AA5C957769419 /* Build configuration list for PBXProject "FloodMap" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A278D5F3EBEAE0AD7920B956 /* Debug */,
+				2901DCEBBFB4F8EBB4F3093D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		D19D8A33BD1197105621E12E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.2.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		6C2DA32D6254E4FE8043CB50 /* FirebaseAppCheck */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D19D8A33BD1197105621E12E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAppCheck;
+		};
+		AC0815D1BC103DCFCFAC142F /* FirebaseAILogic */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D19D8A33BD1197105621E12E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAILogic;
+		};
+		C19CC4C33161384F5C3C4886 /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D19D8A33BD1197105621E12E /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = D1892C71C24ABF1102DD06CA /* Project object */;
+}

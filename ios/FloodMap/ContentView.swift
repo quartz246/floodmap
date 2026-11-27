@@ -72,7 +72,7 @@ struct HereView: View {
                 if let r = store.report {
                     ZoneCard(report: r)
                     ForEach(store.alertsHere) { AlertCard(alert: $0) }
-                    WaterPlaceholder(report: r, store: store)
+                    WaterCard(report: r, kind: Binding(get: { store.scenario }, set: { store.scenario = $0 }))
                     if let s = store.nearestShelters(1).first { ShelterRow(shelter: s.0, meters: s.1, from: r.point) }
                 } else {
                     Text(store.gpsDenied ? "Location is off. Pick a place to check, or turn on Location in Settings." : "Finding your location…")
@@ -132,21 +132,6 @@ struct ZoneCard: View {
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.card, in: .rect(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(color, lineWidth: 3))
-    }
-}
-
-struct WaterPlaceholder: View {
-    let report: FloodReport
-    let store: Store
-    var body: some View {
-        if let s = report.scenario(.base), let d = s.depthFt {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("In a 100-year flood").font(.headline).foregroundStyle(.secondary)
-                Text(Depth.phrase(d)).font(.system(size: 30, weight: .heavy))
-                Text(s.method).font(.footnote).foregroundStyle(.secondary)
-            }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: .rect(cornerRadius: 18))
-        }
     }
 }
 
