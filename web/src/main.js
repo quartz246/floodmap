@@ -182,7 +182,16 @@ async function renderAsk() {
     el.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => runAsk(b.textContent)));
     el.querySelector('#ask-mode').value = askMode;
     el.querySelector('#ask-mode').addEventListener('change', e => { askMode = e.target.value; localStorage.setItem('fm.askMode', askMode); });
-    deviceStatus().then(s => { $('#dev-status').textContent = s === 'available' ? 'Gemini Nano ready in this browser' : s === 'unavailable' ? 'No on-device model in this browser: cloud or data-only' : `Gemini Nano: ${s}`; });
+    const showDev = s => { $('#dev-status').innerHTML = s === 'available' ? 'Gemini Nano ready in this browser' : s === 'unavailable' ? 'No on-device model in this browser: cloud or data-only'
+      : `Gemini Nano: ${esc(s)} <button class="small" id="dev-get">Turn on the on-device model</button>`;
+      $('#dev-get')?.addEventListener('click', async () => { // user gesture: Chrome downloads / registers Gemini Nano
+        $('#dev-status').textContent = 'Preparing Gemini Nano…';
+        try { const o = { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
+          (await self.LanguageModel.create({ ...o, monitor(m) { m.addEventListener('downloadprogress', e => { $('#dev-status').textContent = `Downloading Gemini Nano ${Math.round(e.loaded * 100)}%`; }); } })).destroy(); }
+        catch (e) { console.warn('[Flood] nano create failed', e.message); }
+        showDev(await deviceStatus());
+      }); };
+    deviceStatus().then(showDev);
   }
   $('#ask-place').textContent = store.spotLabel;
   $('#answers').innerHTML = answers.map(a => `<div class="card answer"><div class="q">${esc(a.q)}</div>${a.pending ? '<p>Thinking…</p>' : `<p>${esc(a.text)}</p>
@@ -263,7 +272,7 @@ async function demo() {
   const asks = (params.get('asks') ?? params.get('ask') ?? '').split('|').map(s => s.trim()).filter(Boolean);
   if (t) setTab(t); else if (asks.length) setTab('ask');
   if (params.get('refresh') === '1') store.refreshAll('demo flag');
-  await waitFor(() => store.report && (!store.report.region || store.regionData[store.report.region.id]), 30000);
+  await store.whenLoaded();
   if (params.get('zoom')) { await ensureMap(); fmap.jump(store.point, +params.get('zoom')); }
   if (params.get('route') === '1' || params.get('route_to')) {
     if (!t) setTab('map');

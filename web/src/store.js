@@ -140,6 +140,15 @@ class Store extends EventTarget {
     const inside = pad => this.regions.find(r => p[0] >= r.bbox[0] - pad && p[0] <= r.bbox[2] + pad && p[1] >= r.bbox[1] - pad && p[1] <= r.bbox[3] + pad);
     return inside(0) ?? inside(0.01) ?? null;
   }
+  /** Resolves once the pack for the current spot is loaded (or there is none / it failed). */
+  async whenLoaded(ms = 30000) {
+    const t0 = Date.now();
+    for (;;) {
+      const r = this.currentRegion;
+      if (!r || this.regionData[r.id] || (!this.loading.has(r.id) && Date.now() - t0 > 1000) || Date.now() - t0 > ms) return;
+      await new Promise(res => setTimeout(res, 100));
+    }
+  }
   get currentRegion() { const p = this.point; return p ? this.regionFor(p) : null; }
 
   packUrl(r, name) { return `${HOST}${r.manifest.base ?? `packs/${r.fips}/v${r.manifest.version}/`}${name}`; }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { RoadGraph, plan, defaultRules, buildSearch, searchIndex } from '../src/router-core.js';
 
-const dir = new URL('../../hosting/packs/34017/v2/', import.meta.url).pathname;
+const dir = new URL('../../hosting/packs/34017/v3/', import.meta.url).pathname;
 const have = fs.existsSync(dir + 'roads_c34017.bin');
 
 test('Hoboken 500 Jefferson St -> St. Peter & Paul Church, warning rules', { skip: !have && 'pack not staged' }, () => {

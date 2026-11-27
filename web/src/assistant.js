@@ -181,6 +181,7 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeo
 export async function ask(q, mode = 'auto') {
   const t0 = performance.now();
   const log = [];
+  await store.whenLoaded();
   const c = context(q);
   const dev = await deviceStatus();
   const cloudOK = cloudEnabled && store.online;

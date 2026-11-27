@@ -60,7 +60,13 @@ if (run('route')) {
 
 if (run('ask')) {
   await open('?place=hoboken&tab=ask');
-  console.log('DEVICE', await p.evaluate(async () => (await import('/app/src/assistant.js').catch(() => null)) ? 'x' : (('LanguageModel' in self) ? await LanguageModel.availability({ expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] }) : 'no LanguageModel')));
+  const o = { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
+  console.log('DEVICE before', await p.evaluate(o => ('LanguageModel' in self) ? LanguageModel.availability(o) : 'no LanguageModel', o));
+  if (nano) { // as the Dock bench: create once so Chrome registers the downloaded model, then reload
+    const t = Date.now();
+    console.log('DEVICE create', await p.evaluate(async o => { if (await LanguageModel.availability(o) !== 'available') (await LanguageModel.create(o)).destroy(); return LanguageModel.availability(o); }, o), (Date.now() - t) + ' ms');
+    await open('?place=hoboken&tab=ask');
+  }
   for (const q of ['Am I in a flood zone?', 'How deep could it get here?', "Where's the nearest shelter?", 'How do I get there safely?']) {
     const a = await p.evaluate(q => floodTest.runAsk(q), q);
     console.log(`ASK "${q}" -> [${a.source}] ${a.ms} ms tools=${a.tools.join(',')} note=${a.note}\n     ${a.text}`);
