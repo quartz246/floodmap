@@ -32,7 +32,7 @@ final class AskModel {
         busy = false
         let source = src == .cloud ? "cloud" : src == .onDevice ? "on-device" : "data-only"
         let flat = answer.replacingOccurrences(of: "\n", with: " ")
-        log.notice("[Flood] ask q=\(text, privacy: .public) source=\(source, privacy: .public) tools=[\(tools.joined(separator: ","), privacy: .public)] ms=\(ms) answer=\(flat, privacy: .public)")
+        flog.notice("[Flood] ask q=\(text, privacy: .public) source=\(source, privacy: .public) tools=[\(tools.joined(separator: ","), privacy: .public)] ms=\(ms) answer=\(flat, privacy: .public)")
         if speak { Speaker.shared.say(answer) }
     }
 }
@@ -163,7 +163,7 @@ final class Speaker {
         u.voice = AVSpeechSynthesisVoice(language: "en-US")
         u.rate = AVSpeechUtteranceDefaultSpeechRate
         synth.speak(u)
-        log.notice("[Flood] speak chars=\(text.count)")
+        flog.notice("[Flood] speak chars=\(text.count)")
     }
     func stop() { synth.stopSpeaking(at: .immediate) }
 }
@@ -196,7 +196,7 @@ final class Listener {
             if wantStop { return }
             do { try begin(recognizer) } catch {
                 self.error = "Could not start the microphone."
-                log.error("[Flood] voice start failed: \(String(reflecting: error), privacy: .public)")
+                flog.error("[Flood] voice start failed: \(String(reflecting: error), privacy: .public)")
                 teardown()
             }
         }
@@ -216,7 +216,7 @@ final class Listener {
         engine.prepare()
         try engine.start()
         listening = true; t0 = Date()
-        log.notice("[Flood] voice listen start on_device=\(self.onDevice)")
+        flog.notice("[Flood] voice listen start on_device=\(self.onDevice)")
         task = Self.recognize(recognizer, req) { [weak self] text, final, failed in
             guard let self else { return }
             if let text { self.transcript = text }
@@ -237,7 +237,7 @@ final class Listener {
     private func deliver() {
         guard listening else { return }
         let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-        log.notice("[Flood] voice heard in \(When.ms(since: self.t0)) ms on_device=\(self.onDevice) chars=\(text.count)")
+        flog.notice("[Flood] voice heard in \(When.ms(since: self.t0)) ms on_device=\(self.onDevice) chars=\(text.count)")
         teardown()
         if !text.isEmpty { onFinal?(text) } else { error = "Didn't catch that. Hold the mic and speak." }
     }

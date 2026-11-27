@@ -1,13 +1,13 @@
 import SwiftUI
 import os
 
-let log = Logger(subsystem: "com.viabox.floodmap", category: "Flood")
+let flog = Logger(subsystem: "com.viabox.floodmap", category: "Flood")
 
 @main
 struct FloodMapApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     init() {
-        log.notice("[Flood] launch version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?", privacy: .public)")
+        flog.notice("[Flood] launch version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?", privacy: .public)")
         Cloud.configure()
     }
     var body: some Scene {
@@ -75,10 +75,10 @@ enum Demo {
     @MainActor static func run(store: Store, tab setTab: (Int) -> Void) async {
         let keys = env.keys.filter { $0.hasPrefix("FLOOD_DEMO_") }.sorted()
         guard !keys.isEmpty else { return }
-        log.notice("[Flood] demo flags \(keys.map { "\($0)=\(env[$0] ?? "")" }.joined(separator: " "), privacy: .public)")
+        flog.notice("[Flood] demo flags \(keys.map { "\($0)=\(env[$0] ?? "")" }.joined(separator: " "), privacy: .public)")
         if let p = place {
             if let pr = store.presets.first(where: { $0.id == p }) { store.spot = .preset(pr) }
-            else { log.error("[Flood] demo place \(p, privacy: .public) unknown; presets: \(store.presets.map(\.id).joined(separator: ","), privacy: .public)") }
+            else { flog.error("[Flood] demo place \(p, privacy: .public) unknown; presets: \(store.presets.map(\.id).joined(separator: ","), privacy: .public)") }
         }
         if let sc = scenario { store.scenario = sc }
         if let t = tab { setTab(t) } else if !asks.isEmpty { setTab(2) }
@@ -95,12 +95,12 @@ enum Demo {
                     await Router.shared.route(from: s.p, fromName: s.name, to: dest.p, toName: dest.name, mode: mode)
                 } else if routeShelter {
                     await Router.shared.routeToNearestShelter(from: s.p, fromName: s.name, mode: mode)
-                } else { log.error("[Flood] demo route: destination '\(routeTo ?? "", privacy: .public)' not found") }
-            } else { log.error("[Flood] demo route: no start point") }
+                } else { flog.error("[Flood] demo route: destination '\(routeTo ?? "", privacy: .public)' not found") }
+            } else { flog.error("[Flood] demo route: no start point") }
         }
         guard !asks.isEmpty else { return }
         try? await Task.sleep(for: .seconds(2))
         for q in asks { await AskModel.shared.ask(q, store: store, mode: .auto, speak: speak) }
-        log.notice("[Flood] demo asks done n=\(asks.count)")
+        flog.notice("[Flood] demo asks done n=\(asks.count)")
     }
 }

@@ -50,7 +50,7 @@ struct MyZoneTool: Tool {
     let description = "FEMA flood zone and risk at the user's spot, ground elevation, and active NWS flood alerts there."
     let ctx: AskContext
     func call(arguments: SpotArgs) async throws -> String {
-        log.notice("[Flood] tool my_zone called")
+        flog.notice("[Flood] tool my_zone called")
         ToolLog.shared.add("my_zone")
         return ctx.zone
     }
@@ -61,7 +61,7 @@ struct WaterTool: Tool {
     let description = "How deep flood water could get at the user's spot (feet, and compared with an adult 5'9\"), for the FEMA 100-year flood, the NWS forecast crest, the water level now, or the record crest, with method and uncertainty."
     let ctx: AskContext
     func call(arguments: WaterArgs) async throws -> String {
-        log.notice("[Flood] tool water_height_at_me called scenario=\(arguments.scenario, privacy: .public)")
+        flog.notice("[Flood] tool water_height_at_me called scenario=\(arguments.scenario, privacy: .public)")
         ToolLog.shared.add("water_height_at_me(\(arguments.scenario))")
         return ctx.water
     }
@@ -72,7 +72,7 @@ struct ShelterTool: Tool {
     let description = "Nearest emergency shelters to the user: name, distance, direction, address, whether FEMA reports them open, and flood-area warnings."
     let ctx: AskContext
     func call(arguments: SpotArgs) async throws -> String {
-        log.notice("[Flood] tool nearest_shelter called")
+        flog.notice("[Flood] tool nearest_shelter called")
         ToolLog.shared.add("nearest_shelter")
         return await Assistant.shelterSay() ?? ctx.shelters
     }
@@ -83,7 +83,7 @@ struct GaugeTool: Tool {
     let description = "NOAA river and tide gauges near the user: water level now, forecast crest, flood category, and what NWS says happens at that level."
     let ctx: AskContext
     func call(arguments: SpotArgs) async throws -> String {
-        log.notice("[Flood] tool gauge_status called")
+        flog.notice("[Flood] tool gauge_status called")
         ToolLog.shared.add("gauge_status")
         return ctx.gauges
     }
@@ -94,7 +94,7 @@ struct TodoTool: Tool {
     let description = "Official flood safety actions (NWS, FEMA, Ready.gov) for the user's situation."
     let ctx: AskContext
     func call(arguments: TodoArgs) async throws -> String {
-        log.notice("[Flood] tool what_to_do called situation=\(arguments.situation, privacy: .public)")
+        flog.notice("[Flood] tool what_to_do called situation=\(arguments.situation, privacy: .public)")
         ToolLog.shared.add("what_to_do(\(arguments.situation))")
         return ctx.todo[arguments.situation] ?? ctx.todo["general"] ?? ""
     }
@@ -124,7 +124,7 @@ struct RouteTool: Tool {
     let name = "route"
     let description = "Directions between two places that avoid flooded roads and FEMA flood zones, computed on the phone from the saved road map. Use for 'how do I get to', 'route to the shelter', 'safe way to'."
     func call(arguments: RouteArgs) async throws -> String {
-        log.notice("[Flood] tool route called from=\(arguments.from, privacy: .public) to=\(arguments.to, privacy: .public) mode=\(arguments.mode, privacy: .public)")
+        flog.notice("[Flood] tool route called from=\(arguments.from, privacy: .public) to=\(arguments.to, privacy: .public) mode=\(arguments.mode, privacy: .public)")
         ToolLog.shared.add("route")
         return await Router.toolRoute(from: arguments.from, to: arguments.to, mode: arguments.mode)
     }
@@ -212,31 +212,31 @@ enum Assistant {
         let c = context(store, question: q)
         let device = SystemLanguageModel.default.isAvailable
         let cloudOK = Cloud.enabled && store.online
-        log.notice("[Flood] ask start chars=\(q.count) mode=\(mode.rawValue, privacy: .public) online=\(store.online) cloud=\(Cloud.enabled) device_model=\(device)")
+        flog.notice("[Flood] ask start chars=\(q.count) mode=\(mode.rawValue, privacy: .public) online=\(store.online) cloud=\(Cloud.enabled) device_model=\(device)")
         if mode != .device && cloudOK {
             do {
                 let text = try await withTimeout(cloudTimeout) {
                     let session = LanguageModelSession(model: Cloud.gemini, tools: tools(c), instructions: instructions(c))
                     return try await session.respond(to: q).content
                 }
-                log.notice("[Flood] ask answered CLOUD in \(When.ms(since: t0)) ms chars=\(text.count)")
+                flog.notice("[Flood] ask answered CLOUD in \(When.ms(since: t0)) ms chars=\(text.count)")
                 return (text, .cloud, When.ms(since: t0))
             } catch {
-                log.error("[Flood] ask cloud failed after \(When.ms(since: t0)) ms: \(String(reflecting: error), privacy: .public) -> on-device")
+                flog.error("[Flood] ask cloud failed after \(When.ms(since: t0)) ms: \(String(reflecting: error), privacy: .public) -> on-device")
             }
         }
         if mode != .cloud || !cloudOK, device {
             do {
                 let session = LanguageModelSession(model: SystemLanguageModel.default, tools: tools(c), instructions: instructions(c))
                 let text = try await session.respond(to: q).content
-                log.notice("[Flood] ask answered ON DEVICE in \(When.ms(since: t0)) ms chars=\(text.count)")
+                flog.notice("[Flood] ask answered ON DEVICE in \(When.ms(since: t0)) ms chars=\(text.count)")
                 return (text, .onDevice, When.ms(since: t0))
             } catch {
-                log.error("[Flood] ask on-device failed after \(When.ms(since: t0)) ms: \(String(reflecting: error), privacy: .public) -> data only")
+                flog.error("[Flood] ask on-device failed after \(When.ms(since: t0)) ms: \(String(reflecting: error), privacy: .public) -> data only")
             }
         }
         let text = rules(q, c)
-        log.notice("[Flood] ask answered DATA ONLY in \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] ask answered DATA ONLY in \(When.ms(since: t0)) ms")
         return (text, .rules, When.ms(since: t0))
     }
 
@@ -259,9 +259,9 @@ enum Assistant {
         try await withThrowingTaskGroup(of: T.self) { g in
             g.addTask {
                 let t0 = Date()
-                log.notice("[Flood] cloud call start model=\(Cloud.modelName, privacy: .public)")
+                flog.notice("[Flood] cloud call start model=\(Cloud.modelName, privacy: .public)")
                 let r = try await op()
-                log.notice("[Flood] cloud call ok in \(When.ms(since: t0)) ms")
+                flog.notice("[Flood] cloud call ok in \(When.ms(since: t0)) ms")
                 return r
             }
             g.addTask { try await Task.sleep(for: .seconds(seconds)); throw AssistantError.timeout(seconds) }

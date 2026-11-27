@@ -314,9 +314,9 @@ enum Pack {
     }
 
     static func decode<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
-        guard let u = url(name) else { log.error("[Flood] pack file missing: \(name, privacy: .public)"); return nil }
+        guard let u = url(name) else { flog.error("[Flood] pack file missing: \(name, privacy: .public)"); return nil }
         do { return try JSONDecoder().decode(T.self, from: Data(contentsOf: u)) }
-        catch { log.error("[Flood] pack decode \(name, privacy: .public) failed: \(String(reflecting: error), privacy: .public)"); return nil }
+        catch { flog.error("[Flood] pack decode \(name, privacy: .public) failed: \(String(reflecting: error), privacy: .public)"); return nil }
     }
 
     static func manifest() -> Manifest? { decode(Manifest.self, "manifest.json") }
@@ -356,7 +356,7 @@ enum Pack {
             outline.county = o.county.map(pts)
         }
         let check = decode(ElevChecks.self, "elev_check.json")?.regions[r.id]
-        log.notice("[Flood] pack region \(r.id, privacy: .public) loaded: \(zones.count) zones, \(lines.count) BFE lines, elev \(elev.map { "\($0.w)x\($0.h)@\($0.resM)m" } ?? "none", privacy: .public), outline \(outline.roads.count) roads/\(outline.water.count) water in \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] pack region \(r.id, privacy: .public) loaded: \(zones.count) zones, \(lines.count) BFE lines, elev \(elev.map { "\($0.w)x\($0.h)@\($0.resM)m" } ?? "none", privacy: .public), outline \(outline.roads.count) roads/\(outline.water.count) water in \(When.ms(since: t0)) ms")
         return RegionData(region: r, zones: zones, bfe: lines, elev: elev, outline: outline, zonesFetched: When.parse(rz?.fetched),
                           zonesSource: rz?.source ?? "FEMA NFHL", elevCheck: check)
     }

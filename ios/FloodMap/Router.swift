@@ -77,7 +77,7 @@ final class RoadGraph: @unchecked Sendable {
             g.adj[Int(fill[b])] = Int32(i); fill[b] += 1
         }
         for i in 0..<g.nodeCount { g.cell[Self.cellKey(Double(g.lat[i]) / 1e6, Double(g.lon[i]) / 1e6), default: []].append(Int32(i)) }
-        log.notice("[Flood] road graph loaded [\(rids.joined(separator: ","), privacy: .public)] \(g.nodeCount) nodes \(g.edgeCount) edges in \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] road graph loaded [\(rids.joined(separator: ","), privacy: .public)] \(g.nodeCount) nodes \(g.edgeCount) edges in \(When.ms(since: t0)) ms")
         return g
     }
 
@@ -184,6 +184,9 @@ struct RouteResult: Sendable, Identifiable {
     let ms: Int
     let note: String
     var why: String = ""
+    /// Google Maps waypoints at the decision points where the safe route leaves the plain shortest path.
+    var handoffWaypoints: [Pt] = []
+    var divergences = 0
 
     /// Same builder as the assistant's route sentence, so the card always matches the counts.
     var summary: String { Say.route(to: toName, meters: meters, seconds: seconds, mode: mode.rawValue, blocked: blockedUsed, zone: zoneUsed, avoided: avoided, why: why) }
@@ -195,18 +198,21 @@ struct RouteResult: Sendable, Identifiable {
         return (1...k).map { points[min(points.count - 2, $0 * points.count / (k + 1))] }
     }
 
+    /// Google Maps directions URL (no key): the safe route's decision points as waypoints, so Google is
+    /// steered onto the flood-avoiding streets. Google may still route differently between them.
     var googleURL: URL? {
         var c = URLComponents(string: "https://www.google.com/maps/dir/")!
-        c.queryItems = [URLQueryItem(name: "api", value: "1"),
-                        URLQueryItem(name: "origin", value: String(format: "%.6f,%.6f", from.y, from.x)),
-                        URLQueryItem(name: "destination", value: String(format: "%.6f,%.6f", to.y, to.x)),
-                        URLQueryItem(name: "waypoints", value: waypoints().map { String(format: "%.6f,%.6f", $0.y, $0.x) }.joined(separator: "|")),
-                        URLQueryItem(name: "travelmode", value: mode == .drive ? "driving" : "walking")]
-        return c.url
-    }
-
-    var appleURL: URL? {
-        URL(string: String(format: "http://maps.apple.com/?saddr=%.6f,%.6f&daddr=%.6f,%.6f&dirflg=%@", from.y, from.x, to.y, to.x, mode == .drive ? "d" : "w"))
+        var items = [URLQueryItem(name: "api", value: "1"),
+                     URLQueryItem(name: "origin", value: String(format: "%.6f,%.6f", from.y, from.x)),
+                     URLQueryItem(name: "destination", value: String(format: "%.6f,%.6f", to.y, to.x)),
+                     URLQueryItem(name: "travelmode", value: mode == .drive ? "driving" : "walking")]
+        if !handoffWaypoints.isEmpty {
+            items.append(URLQueryItem(name: "waypoints", value: handoffWaypoints.map { String(format: "%.6f,%.6f", $0.y, $0.x) }.joined(separator: "|")))
+        }
+        c.queryItems = items
+        let u = c.url
+        flog.notice("[Flood] google handoff waypoints=\(self.handoffWaypoints.count) divergences=\(self.divergences) url_len=\(u?.absoluteString.count ?? 0)")
+        return u
     }
 }
 
@@ -339,7 +345,7 @@ final class Router {
         let t0 = Date()
         guard let g = await ensureGraph() else {
             lastError = "No road map on this phone for this area yet."
-            log.error("[Flood] route failed: no road graph on phone")
+            flog.error("[Flood] route failed: no road graph on phone")
             return nil
         }
         let rules = rules(for: from)
@@ -348,11 +354,11 @@ final class Router {
         }.value
         guard let r = result else {
             lastError = "No \(mode == .drive ? "driving" : "walking") route found between these points on the saved road map."
-            log.error("[Flood] route to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) failed: no path")
+            flog.error("[Flood] route to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) failed: no path")
             return nil
         }
         if setCurrent { current = r }
-        log.notice("[Flood] route\(setCurrent ? "" : " candidate", privacy: .public) to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) km=\(r.meters / 1000, format: .fixed(precision: 2)) min=\(r.seconds / 60, format: .fixed(precision: 1)) blocked_edges=\(r.blockedUsed) zone_edges=\(r.zoneUsed) avoided_zone_edges=\(r.avoided) steps=\(r.steps.count) ms=\(r.ms)")
+        flog.notice("[Flood] route\(setCurrent ? "" : " candidate", privacy: .public) to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) km=\(r.meters / 1000, format: .fixed(precision: 2)) min=\(r.seconds / 60, format: .fixed(precision: 1)) blocked_edges=\(r.blockedUsed) zone_edges=\(r.zoneUsed) avoided_zone_edges=\(r.avoided) steps=\(r.steps.count) ms=\(r.ms)")
         return r
     }
 
@@ -377,11 +383,42 @@ final class Router {
         let safeSet = Set(safe.map(\.0))
         let avoided = plain.filter { !safeSet.contains($0.0) && rules.verdict(g, $0.0).v != .ok }.count
         let steps = Self.steps(g, safe, mode: mode, toName: toName)
+        let (wps, div) = Self.decisionPoints(g, safe: safe, plain: plain)
         var note = ""
         if blocked > 0 { note = "\(blocked) road segment\(blocked == 1 ? "" : "s") on this route may be flooded and could not be avoided (often right at the start or end). Check before you go." }
         else if zoneN > 0 { note = "Passes through \(zoneN) segment\(zoneN == 1 ? "" : "s") in a FEMA flood zone (no active flooding reported there)." }
         return RouteResult(from: from, to: to, fromName: fromName, toName: toName, mode: mode, meters: meters, seconds: secs, points: pts,
-                           riskySegments: risky, blockedUsed: blocked, zoneUsed: zoneN, avoided: avoided, steps: steps, ms: When.ms(since: t0), note: note)
+                           riskySegments: risky, blockedUsed: blocked, zoneUsed: zoneN, avoided: avoided, steps: steps, ms: When.ms(since: t0), note: note,
+                           handoffWaypoints: wps, divergences: div)
+    }
+
+    /// Where the safe route leaves the plain shortest path: one waypoint just after each divergence and one in
+    /// the middle of each detour (next to the avoided flood-zone edges), longest detours first, max 9, then in
+    /// route order. With no divergence, 2 points along the route keep Google on the same streets.
+    nonisolated static func decisionPoints(_ g: RoadGraph, safe: [(Int, Int32)], plain: [(Int, Int32)]) -> ([Pt], Int) {
+        func nodes(_ p: [(Int, Int32)]) -> [Int32] {
+            guard let last = p.last else { return [] }
+            return p.map(\.1) + [g.ea[last.0] == last.1 ? g.eb[last.0] : g.ea[last.0]]
+        }
+        let sn = nodes(safe), pn = Set(nodes(plain))
+        var detours: [(start: Int, end: Int)] = []
+        var i = 0
+        while i < sn.count {
+            if !pn.contains(sn[i]) {
+                var j = i
+                while j + 1 < sn.count && !pn.contains(sn[j + 1]) { j += 1 }
+                detours.append((i, j)); i = j + 1
+            } else { i += 1 }
+        }
+        var picks: [(idx: Int, len: Int)] = []
+        for d in detours.sorted(by: { ($0.end - $0.start) > ($1.end - $1.start) }) {
+            picks.append((d.start, d.end - d.start))
+            if d.end - d.start >= 2 { picks.append(((d.start + d.end) / 2, d.end - d.start)) }
+            if picks.count >= 9 { break }
+        }
+        if detours.isEmpty, sn.count > 4 { picks = [(sn.count / 3, 0), (2 * sn.count / 3, 0)] }
+        let idx = Array(Set(picks.prefix(9).map(\.idx))).sorted()
+        return (idx.map { g.pt(sn[$0]) }, detours.count)
     }
 
     nonisolated static func steps(_ g: RoadGraph, _ path: [(Int, Int32)], mode: RouteMode, toName: String) -> [RouteStep] {
@@ -434,7 +471,7 @@ final class Router {
             b.why = warned ? "Nearest shelter by safe route under the active flood warning (flood-zone roads count as blocked)." : "Nearest shelter by safe route."
             best = b
         }
-        if let best { current = best; log.notice("[Flood] nearest shelter by safe route: \(best.toName, privacy: .public) \(best.seconds / 60, format: .fixed(precision: 1)) min") }
+        if let best { current = best; flog.notice("[Flood] nearest shelter by safe route: \(best.toName, privacy: .public) \(best.seconds / 60, format: .fixed(precision: 1)) min") }
         return best
     }
 
@@ -512,7 +549,7 @@ struct SearchItem: Sendable, Identifiable, Hashable {
                 if let h = s[0] as? String, let st = s[1] as? String, let la = (s[2] as? NSNumber)?.doubleValue, let lo = (s[3] as? NSNumber)?.doubleValue { out.append(SearchItem(name: "\(h) \(st)", kind: "address", p: Pt(x: lo, y: la))) }
             }
         }
-        log.notice("[Flood] search index \(out.count) entries from [\(rids.joined(separator: ","), privacy: .public)]")
+        flog.notice("[Flood] search index \(out.count) entries from [\(rids.joined(separator: ","), privacy: .public)]")
         return out
     }
 }

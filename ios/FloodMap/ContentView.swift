@@ -36,7 +36,7 @@ struct ContentView: View {
             store.start()
             await Demo.run(store: store, tab: { tab = $0 })
         }
-        .onChange(of: tab) { _, t in log.notice("[Flood] tab \(["here", "map", "ask", "live"][t], privacy: .public)") }
+        .onChange(of: tab) { _, t in flog.notice("[Flood] tab \(["here", "map", "ask", "live"][t], privacy: .public)") }
         .onChange(of: phase) { _, p in
             if p == .active, store.online { Live.refreshAll(store, reason: "foreground") }
             if p == .active { Task { await Watcher.shared.check(reason: "foreground") } }
@@ -134,7 +134,7 @@ struct HereView: View {
         Task {
             try? await Task.sleep(for: .milliseconds(600))
             withAnimation { sv.scrollTo("person", anchor: .top) }
-            log.notice("[Flood] demo scrolled to water-vs-person")
+            flog.notice("[Flood] demo scrolled to water-vs-person")
         }
     }
 }
@@ -148,7 +148,7 @@ struct LocationCard: View {
             Text("Your location stays on this iPhone. Demo places below keep working either way.").font(.subheadline).foregroundStyle(.secondary)
             Button {
                 if store.locationAsked, let u = URL(string: UIApplication.openSettingsURLString) {
-                    log.notice("[Flood] location: opening Settings")
+                    flog.notice("[Flood] location: opening Settings")
                     UIApplication.shared.open(u)
                 } else { store.requestLocation() }
             } label: {
@@ -346,6 +346,9 @@ struct MapScreen: View {
                     HStack {
                         Text(r.summary).font(.subheadline.weight(.bold)).lineLimit(4)
                         Spacer()
+                        if store.online {
+                            Button { if let u = r.googleURL { UIApplication.shared.open(u) } } label: { Text("Google Maps").font(.headline) }
+                        }
                         Button { directions = true } label: { Text("Steps").font(.headline) }
                         Button { Router.shared.clear() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
                     }

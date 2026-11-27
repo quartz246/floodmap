@@ -71,7 +71,7 @@ final class Store {
         if let s = Pack.decode(ShelterFile.self, "shelters.json") { shelters = Fed(value: s, fetched: When.parse(s.fetched), origin: .pack) }
         if let n = Pack.decode(NationalFile.self, "national.json") { national = Fed(value: n, fetched: When.parse(n.fetched), origin: .pack) }
         states = (Pack.decode(StatesFile.self, "us_states.json")?.rings ?? []).map { $0.compactMap { $0.count >= 2 ? Pt(x: $0[0], y: $0[1]) : nil } }
-        log.notice("[Flood] pack manifest \(self.manifest?.files.count ?? 0) files \(self.manifest?.total_mb ?? 0, format: .fixed(precision: 1)) MB, \(self.manifest?.regions.count ?? 0) regions; gauges \(self.gauges?.value.gauges.count ?? 0) tides \(self.tides?.value.stations.count ?? 0) alerts \(self.alerts?.value.alerts.count ?? 0) shelters \(self.shelters?.value.shelters.count ?? 0) in \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] pack manifest \(self.manifest?.files.count ?? 0) files \(self.manifest?.total_mb ?? 0, format: .fixed(precision: 1)) MB, \(self.manifest?.regions.count ?? 0) regions; gauges \(self.gauges?.value.gauges.count ?? 0) tides \(self.tides?.value.stations.count ?? 0) alerts \(self.alerts?.value.alerts.count ?? 0) shelters \(self.shelters?.value.shelters.count ?? 0) in \(When.ms(since: t0)) ms")
         Live.loadCache(into: self)
         restoreSpot()
     }
@@ -86,7 +86,7 @@ final class Store {
                 let was = Store.shared.online
                 Store.shared.online = up
                 Store.shared.networkKnown = true
-                log.notice("[Flood] network \(up ? "ONLINE" : "OFFLINE", privacy: .public) via [\(how, privacy: .public)]")
+                flog.notice("[Flood] network \(up ? "ONLINE" : "OFFLINE", privacy: .public) via [\(how, privacy: .public)]")
                 if !up { Store.shared.logOfflineAges() }
                 if up && !was { Live.refreshAll(Store.shared, reason: "network back") }
             }
@@ -102,14 +102,14 @@ final class Store {
     private func startGPS() {
         guard gpsTask == nil else { return }
         let st = locator.authorizationStatus
-        log.notice("[Flood] location auth status \(st.rawValue)")
+        flog.notice("[Flood] location auth status \(st.rawValue)")
         if st == .notDetermined { locator.requestWhenInUseAuthorization() }
         gpsTask = Task { [weak self] in
             do {
                 for try await u in CLLocationUpdate.liveUpdates() {
                     guard let self else { return }
                     if u.authorizationDenied || u.authorizationDeniedGlobally {
-                        if !self.gpsDenied { log.notice("[Flood] location denied: use a demo place") }
+                        if !self.gpsDenied { flog.notice("[Flood] location denied: use a demo place") }
                         self.gpsDenied = true
                         continue
                     }
@@ -117,11 +117,11 @@ final class Store {
                     let first = self.gpsCoord == nil
                     self.gpsCoord = loc.coordinate
                     self.gpsDenied = false
-                    if first { log.notice("[Flood] gps fix \(loc.coordinate.latitude, format: .fixed(precision: 4)),\(loc.coordinate.longitude, format: .fixed(precision: 4)) ±\(Int(loc.horizontalAccuracy)) m") }
+                    if first { flog.notice("[Flood] gps fix \(loc.coordinate.latitude, format: .fixed(precision: 4)),\(loc.coordinate.longitude, format: .fixed(precision: 4)) ±\(Int(loc.horizontalAccuracy)) m") }
                     if self.spot == .gps { self.refreshReport(reason: "gps") }
                 }
             } catch {
-                log.error("[Flood] location updates failed: \(String(reflecting: error), privacy: .public)")
+                flog.error("[Flood] location updates failed: \(String(reflecting: error), privacy: .public)")
             }
         }
     }
@@ -228,7 +228,7 @@ final class Store {
         case .preset(let p): ud.set("preset:\(p.id)", forKey: "spot")
         case .pinned(let c): ud.set("pin:\(c.latitude),\(c.longitude)", forKey: "spot")
         }
-        log.notice("[Flood] spot = \(self.spotLabel, privacy: .public)")
+        flog.notice("[Flood] spot = \(self.spotLabel, privacy: .public)")
     }
 
     private func restoreSpot() {
@@ -288,7 +288,7 @@ final class Store {
     var locationOff: Bool { gpsDenied || [.denied, .restricted].contains(locationAuth) || (locationAuth == .notDetermined && gpsCoord == nil && isSimulated) }
     var locationAsked: Bool { gpsDenied || locationAuth != .notDetermined }
     func requestLocation() {
-        log.notice("[Flood] location request, status \(self.locator.authorizationStatus.rawValue)")
+        flog.notice("[Flood] location request, status \(self.locator.authorizationStatus.rawValue)")
         locator.requestWhenInUseAuthorization()
         spot = .gps
     }
@@ -296,7 +296,7 @@ final class Store {
     func logOfflineAges() {
         let now = Date()
         let parts = ages.map { "\($0.what)=\($0.date.map { When.age($0, now: now) } ?? "?")(\($0.origin))" }
-        log.notice("[Flood] offline: working from saved data; data ages \(parts.joined(separator: "; "), privacy: .public)")
+        flog.notice("[Flood] offline: working from saved data; data ages \(parts.joined(separator: "; "), privacy: .public)")
     }
 
     /// Oldest live-feed time (alerts, gauges) — what the banner leads with.

@@ -70,7 +70,7 @@ final class TileStats: @unchecked Sendable {
         let n = ms.count, f = fails
         let line: String? = (n + f) % 12 == 0 ? summaryLocked() : nil
         lock.unlock()
-        if let line { log.notice("[Flood] fema tiles \(line, privacy: .public)") }
+        if let line { flog.notice("[Flood] fema tiles \(line, privacy: .public)") }
         _ = n
     }
     private var hits = 0
@@ -200,7 +200,7 @@ struct FloodMapView: UIViewRepresentable {
         for id in ["g", "n", "s", "p"] { m.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: id) }
         m.addGestureRecognizer(UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.longPress(_:))))
         m.setRegion(Self.usa, animated: false)
-        log.notice("[Flood] map opened on USA")
+        flog.notice("[Flood] map opened on USA")
         return m
     }
 
@@ -255,7 +255,7 @@ struct FloodMapView: UIViewRepresentable {
                 m.addOverlays(list, level: .aboveRoads)
                 counts.zones = p.femaTiles ? -1 : p.regions.reduce(0) { $0 + $1.zones.count }
                 counts.alerts = alertPolys
-                log.notice("[Flood] map overlays regions=\(p.regions.count) fema_tiles=\(p.femaTiles) outline=\(p.showOutline) pack_zones=\(drawZones) road_graph=\(gkey, privacy: .public) alert_polygons=\(alertPolys) states=\(p.states.count) built in \(When.ms(since: t0)) ms")
+                flog.notice("[Flood] map overlays regions=\(p.regions.count) fema_tiles=\(p.femaTiles) outline=\(p.showOutline) pack_zones=\(drawZones) road_graph=\(gkey, privacy: .public) alert_polygons=\(alertPolys) states=\(p.states.count) built in \(When.ms(since: t0)) ms")
                 overlayKey = okey
                 markChanged()
             }
@@ -271,7 +271,7 @@ struct FloodMapView: UIViewRepresentable {
                     }
                     m.addOverlays(routeOverlays, level: .aboveLabels)
                     m.setVisibleMapRect(line.boundingMapRect, edgePadding: UIEdgeInsets(top: 160, left: 40, bottom: 200, right: 60), animated: true)
-                    log.notice("[Flood] map shows route to \(r.toName, privacy: .public) points=\(r.points.count) risky=\(r.riskySegments.count)")
+                    flog.notice("[Flood] map shows route to \(r.toName, privacy: .public) points=\(r.points.count) risky=\(r.riskySegments.count)")
                 }
                 routeId = p.route?.id
                 markChanged()
@@ -311,7 +311,7 @@ struct FloodMapView: UIViewRepresentable {
                 let moved = lastSpot.map { Geo.dist($0, sp) > 1 } ?? false
                 if moved || recenter != p.recenterToken {
                     m.setRegion(MKCoordinateRegion(center: sp, latitudinalMeters: 2500, longitudinalMeters: 2500), animated: true)
-                    log.notice("[Flood] map zoom to spot \(sp.latitude, format: .fixed(precision: 4)),\(sp.longitude, format: .fixed(precision: 4))")
+                    flog.notice("[Flood] map zoom to spot \(sp.latitude, format: .fixed(precision: 4)),\(sp.longitude, format: .fixed(precision: 4))")
                 }
                 lastSpot = sp
                 recenter = p.recenterToken
@@ -326,9 +326,9 @@ struct FloodMapView: UIViewRepresentable {
             let z = counts.zones < 0 ? "fema-tiles" : "\(counts.zones)"
             if parent.showOutline {
                 let st = OfflineTileOverlay.stats.snapshot()
-                log.notice("[Flood] offline map check: overlays drawn=\(mapView.overlays.count) renderers=\(self.renderers) tiles=\(st.tiles) roads=\(st.roads) zones=\(st.zones) water=\(st.water) route_points=\(self.parent.route?.points.count ?? 0) route_on_map=\(mapView.overlays.contains { ($0 as? MKPolyline)?.title == "route" })")
+                flog.notice("[Flood] offline map check: overlays drawn=\(mapView.overlays.count) renderers=\(self.renderers) tiles=\(st.tiles) roads=\(st.roads) zones=\(st.zones) water=\(st.water) route_points=\(self.parent.route?.points.count ?? 0) route_on_map=\(mapView.overlays.contains { ($0 as? MKPolyline)?.title == "route" })")
             }
-            log.notice("[Flood] map rendered zones=\(z, privacy: .public) alerts=\(self.counts.alerts) gauges=\(self.counts.gauges) shelters=\(self.counts.shelters) fully=\(fullyRendered) ms=\(When.ms(since: self.changedAt)) zoom=\(Self.zoom(mapView), format: .fixed(precision: 1))")
+            flog.notice("[Flood] map rendered zones=\(z, privacy: .public) alerts=\(self.counts.alerts) gauges=\(self.counts.gauges) shelters=\(self.counts.shelters) fully=\(fullyRendered) ms=\(When.ms(since: self.changedAt)) zoom=\(Self.zoom(mapView), format: .fixed(precision: 1))")
         }
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
@@ -441,7 +441,7 @@ struct FloodMapView: UIViewRepresentable {
         @objc func longPress(_ g: UILongPressGestureRecognizer) {
             guard g.state == .began, let m = g.view as? MKMapView else { return }
             let c = m.convert(g.location(in: m), toCoordinateFrom: m)
-            log.notice("[Flood] map long-press pin \(c.latitude, format: .fixed(precision: 5)),\(c.longitude, format: .fixed(precision: 5))")
+            flog.notice("[Flood] map long-press pin \(c.latitude, format: .fixed(precision: 5)),\(c.longitude, format: .fixed(precision: 5))")
             parent.onLongPress(c)
         }
     }
@@ -498,7 +498,7 @@ final class OfflineLayers: @unchecked Sendable {
                 for k in keys { roads[k, default: []].append((g.cls[e], shp)) }
             }
         }
-        log.notice("[Flood] offline layers built: zones=\(self.zones.count) water=\(self.water.count) road_cells=\(self.roads.count) states=\(states.count) in \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] offline layers built: zones=\(self.zones.count) water=\(self.water.count) road_cells=\(self.roads.count) states=\(states.count) in \(When.ms(since: t0)) ms")
     }
 }
 

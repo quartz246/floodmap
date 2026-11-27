@@ -94,9 +94,15 @@ struct RouteDetails: View {
             if !route.note.isEmpty { Label(route.note, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(.orange) }
             Text("Computed on this phone in \(route.ms) ms").font(.caption).foregroundStyle(.secondary)
             if online {
-                if let u = route.googleURL { Button { open(u) } label: { Label("Open in Google Maps (with safe-route waypoints)", systemImage: "arrow.up.forward.app") } }
-                if let u = route.appleURL { Button { open(u) } label: { Label("Open in Apple Maps (destination only)", systemImage: "arrow.up.forward.app") } }
-                Text("Their routing may still differ from this flood-avoiding route.").font(.caption).foregroundStyle(.secondary)
+                Button { if let u = route.googleURL { open(u) } } label: {
+                    Label("Open in Google Maps", systemImage: "arrow.up.forward.app.fill")
+                        .font(.title3.weight(.bold)).frame(maxWidth: .infinity).padding(14)
+                        .background(Color.blue, in: .rect(cornerRadius: 14)).foregroundStyle(.white)
+                }.buttonStyle(.plain)
+                Text(route.divergences > 0 ? "Google gets \(route.handoffWaypoints.count) waypoints where this route turns away from the direct way (\(route.divergences) detour\(route.divergences == 1 ? "" : "s")). Its routing may still differ between them." : "Google gets the safe route's streets as waypoints. Its routing may still differ.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Offline: follow the steps below. Google Maps hand-off needs a connection.").font(.caption).foregroundStyle(.secondary)
             }
         }
         Section("Turn by turn") {

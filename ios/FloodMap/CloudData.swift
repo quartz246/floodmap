@@ -53,9 +53,9 @@ enum RemoteSettings {
             let t0 = Date()
             do {
                 let st = try await rc.fetchAndActivate()
-                log.notice("[Flood] remote config \(st == .successFetchedFromRemote ? "fetched" : "cached", privacy: .public) in \(When.ms(since: t0)) ms")
+                flog.notice("[Flood] remote config \(st == .successFetchedFromRemote ? "fetched" : "cached", privacy: .public) in \(When.ms(since: t0)) ms")
                 apply(rc, from: "remote")
-            } catch { log.error("[Flood] remote config failed: \((error as NSError).localizedDescription, privacy: .public)") }
+            } catch { flog.error("[Flood] remote config failed: \((error as NSError).localizedDescription, privacy: .public)") }
         }
     }
 
@@ -73,7 +73,7 @@ enum RemoteSettings {
         if let d = rc["routing_penalties"].stringValue.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d) as? [String: NSNumber] {
             for (k, v) in o { routing[k] = v.doubleValue }
         }
-        log.notice("[Flood] settings from \(from, privacy: .public): model=\(Cloud.modelName, privacy: .public) bands=\(Depth.marks.count) counties=\(Counties.list.count) routing=\(routing.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: ","), privacy: .public)")
+        flog.notice("[Flood] settings from \(from, privacy: .public): model=\(Cloud.modelName, privacy: .public) bands=\(Depth.marks.count) counties=\(Counties.list.count) routing=\(routing.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: ","), privacy: .public)")
     }
 }
 
@@ -99,11 +99,11 @@ final class CloudStore {
         else if case .preset(let pr) = Store.shared.spot, let g = pr.ground_1m, Geo.dist(p, Pt(x: pr.lon, y: pr.lat)) < 5 { place.ground1m = g; place.groundAt = When.parse(pr.ground_at) }
         places.append(place)
         persist()
-        log.notice("[Flood] place saved \(name, privacy: .public) county=\(fips ?? "none", privacy: .public)")
+        flog.notice("[Flood] place saved \(name, privacy: .public) county=\(fips ?? "none", privacy: .public)")
         if let uid {
             Firestore.firestore().document("users/\(uid)/places/\(place.id)").setData([
                 "name": name, "lat": p.y, "lon": p.x, "fips": fips ?? "", "ground_1m": place.ground1m.map { $0 as Any } ?? NSNull(), "created_at": FieldValue.serverTimestamp()]) { err in
-                if let err { log.error("[Flood] place write failed: \((err as NSError).localizedDescription, privacy: .public)") }
+                if let err { flog.error("[Flood] place write failed: \((err as NSError).localizedDescription, privacy: .public)") }
             }
         }
         PackManager.shared.refresh(reason: "place saved")
@@ -116,7 +116,7 @@ final class CloudStore {
         places[i].ground1m = ft; places[i].groundAt = Date()
         persist()
         if let uid { Firestore.firestore().document("users/\(uid)/places/\(places[i].id)").setData(["ground_1m": ft], merge: true) }
-        log.notice("[Flood] place \(self.places[i].name, privacy: .public) ground pinned \(ft, format: .fixed(precision: 1)) ft (1 m lidar)")
+        flog.notice("[Flood] place \(self.places[i].name, privacy: .public) ground pinned \(ft, format: .fixed(precision: 1)) ft (1 m lidar)")
     }
 
     func place(at p: Pt) -> SavedPlace? { places.first { Geo.dist($0.point, p) < 5 } }
@@ -143,7 +143,7 @@ final class CloudStore {
                 for r in remote { byId[r.id] = r }
                 s.places = byId.values.sorted { $0.created < $1.created }
                 s.persist()
-                log.notice("[Flood] places synced n=\(s.places.count)")
+                flog.notice("[Flood] places synced n=\(s.places.count)")
             }
         }
     }
@@ -207,7 +207,7 @@ final class PackManager {
             installed[fips] = m
         }
         Pack.extraDirs = installed.values.map { Self.root.appendingPathComponent("\($0.fips)/v\($0.version)") }
-        if !installed.isEmpty { log.notice("[Flood] packs on phone: \(self.installed.values.map { "\($0.fips) v\($0.version) \($0.total_bytes / 1024) KB" }.joined(separator: ", "), privacy: .public)") }
+        if !installed.isEmpty { flog.notice("[Flood] packs on phone: \(self.installed.values.map { "\($0.fips) v\($0.version) \($0.total_bytes / 1024) KB" }.joined(separator: ", "), privacy: .public)") }
     }
 
     var regions: [Region] { installed.values.sorted { $0.fips < $1.fips }.map { Region(id: $0.rid, name: $0.name, bbox: $0.bbox, state: String($0.name.suffix(2))) } }
@@ -237,10 +237,10 @@ final class PackManager {
         if let c = index, Date().timeIntervalSince(c.1) < 300 { return c.0 }
         let t0 = Date()
         guard let d = await Live.get(Self.host + "packs/manifest.json", timeout: 15), let i = try? JSONDecoder().decode(HostedIndex.self, from: d) else {
-            log.error("[Flood] pack index unavailable from hosting"); return nil
+            flog.error("[Flood] pack index unavailable from hosting"); return nil
         }
         index = (i, Date())
-        log.notice("[Flood] pack index from hosting: \(i.packs.count) packs, updated \(i.updated, privacy: .public), \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] pack index from hosting: \(i.packs.count) packs, updated \(i.updated, privacy: .public), \(When.ms(since: t0)) ms")
         return i
     }
 
@@ -255,15 +255,15 @@ final class PackManager {
         do {
             guard let idx = await hostedIndex(), let m = idx.packs[fips], let base = m.base else {
                 lastNote = "No hosted pack for \(fips)"
-                log.notice("[Flood] pack \(fips, privacy: .public): not in hosted index (\(reason, privacy: .public))")
+                flog.notice("[Flood] pack \(fips, privacy: .public): not in hosted index (\(reason, privacy: .public))")
                 return false
             }
-            if let cur = installed[fips], cur.version >= m.version { log.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) already on phone"); return true }
+            if let cur = installed[fips], cur.version >= m.version { flog.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) already on phone"); return true }
             let dir = Self.root.appendingPathComponent("\(fips)/v\(m.version)", isDirectory: true)
             let tmp = Self.root.appendingPathComponent("\(fips)/.v\(m.version)-tmp", isDirectory: true)
             try? FileManager.default.removeItem(at: tmp)
             try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-            log.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) download start: \(m.files.count) files \(m.total_bytes / 1024) KB (\(reason, privacy: .public))")
+            flog.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) download start: \(m.files.count) files \(m.total_bytes / 1024) KB (\(reason, privacy: .public))")
             for (name, f) in m.files.sorted(by: { $0.key < $1.key }) {
                 guard let data = await Live.get(Self.host + base + name, timeout: 60) else { throw NSError(domain: "pack", code: 2, userInfo: [NSLocalizedDescriptionKey: "download failed: \(name)"]) }
                 let got = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -276,12 +276,12 @@ final class PackManager {
             installed[fips] = m
             Pack.extraDirs = installed.values.map { Self.root.appendingPathComponent("\($0.fips)/v\($0.version)") }
             lastNote = "\(m.name) pack v\(m.version) saved on this phone"
-            log.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) installed \(m.files.count) files \(m.total_bytes / 1024) KB in \(When.ms(since: t0)) ms")
+            flog.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) installed \(m.files.count) files \(m.total_bytes / 1024) KB in \(When.ms(since: t0)) ms")
             Store.shared.packInstalled(m)
             return true
         } catch {
             lastNote = "Pack \(fips) download failed"
-            log.error("[Flood] pack \(fips, privacy: .public) failed after \(When.ms(since: t0)) ms: \((error as NSError).localizedDescription, privacy: .public)")
+            flog.error("[Flood] pack \(fips, privacy: .public) failed after \(When.ms(since: t0)) ms: \((error as NSError).localizedDescription, privacy: .public)")
             return false
         }
     }
@@ -306,19 +306,19 @@ final class Watcher {
             nonisolated(unsafe) let t = task
             Task { @MainActor in
                 schedule()
-                t.expirationHandler = { log.notice("[Flood] bg refresh expired") }
+                t.expirationHandler = { flog.notice("[Flood] bg refresh expired") }
                 let ok = await Watcher.shared.check(reason: "background")
                 t.setTaskCompleted(success: ok)
             }
         }
-        log.notice("[Flood] bg refresh registered=\(ok)")
+        flog.notice("[Flood] bg refresh registered=\(ok)")
     }
 
     nonisolated static func schedule() {
         let r = BGAppRefreshTaskRequest(identifier: taskId)
         r.earliestBeginDate = Date(timeIntervalSinceNow: 20 * 60)
-        do { try BGTaskScheduler.shared.submit(r); log.notice("[Flood] bg refresh scheduled (earliest 20 min)") }
-        catch { log.error("[Flood] bg refresh schedule failed: \((error as NSError).localizedDescription, privacy: .public)") }
+        do { try BGTaskScheduler.shared.submit(r); flog.notice("[Flood] bg refresh scheduled (earliest 20 min)") }
+        catch { flog.error("[Flood] bg refresh schedule failed: \((error as NSError).localizedDescription, privacy: .public)") }
     }
 
     func dismissBanner() { banner = nil }
@@ -356,7 +356,7 @@ final class Watcher {
         }
         UserDefaults.standard.set(Array(seen.suffix(200)), forKey: "seenAlerts")
         if !lines.isEmpty { banner = lines.joined(separator: " ") }
-        log.notice("[Flood] bg refresh reason=\(reason, privacy: .public) source=\(source, privacy: .public) counties=\(byCounty.keys.sorted().joined(separator: ","), privacy: .public) warnings=\(warnings) new=\(lines.count) packs refreshed=[\(refreshed.joined(separator: ","), privacy: .public)] ms=\(When.ms(since: t0))")
+        flog.notice("[Flood] bg refresh reason=\(reason, privacy: .public) source=\(source, privacy: .public) counties=\(byCounty.keys.sorted().joined(separator: ","), privacy: .public) warnings=\(warnings) new=\(lines.count) packs refreshed=[\(refreshed.joined(separator: ","), privacy: .public)] ms=\(When.ms(since: t0))")
         return true
     }
 }

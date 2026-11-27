@@ -17,7 +17,7 @@ struct WaterCard: View {
             .pickerStyle(.segmented)
             .onChange(of: kind) { _, k in
                 let sc = report.scenario(k)
-                log.notice("[Flood] water scenario \(k.rawValue, privacy: .public) depth=\(sc?.depthFt.map { String(format: "%.2f", $0) } ?? "none", privacy: .public) water=\(sc?.waterNAVD.map { String(format: "%.2f", $0) } ?? "-", privacy: .public)")
+                flog.notice("[Flood] water scenario \(k.rawValue, privacy: .public) depth=\(sc?.depthFt.map { String(format: "%.2f", $0) } ?? "none", privacy: .public) water=\(sc?.waterNAVD.map { String(format: "%.2f", $0) } ?? "-", privacy: .public)")
             }
             Text(s?.title ?? "").font(.subheadline.weight(.semibold))
             if let d {

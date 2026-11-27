@@ -169,7 +169,7 @@ enum Flood {
         let r = FloodReport(point: p, label: label, region: data?.region, zone: zone, ground: ground, bfe: bfe, scenarios: sc,
                             gauges: Array(near.prefix(6)), zonesFetched: data?.zonesFetched, zonesSource: src)
         let base = r.scenario(.base)?.depthFt
-        log.notice("[Flood] report \(label, privacy: .public) \(String(format: "%.5f,%.5f", p.y, p.x), privacy: .public) region=\(data?.region.id ?? "none", privacy: .public) zone=\(zone?.zone ?? "none", privacy: .public) \(zone?.subtype ?? "", privacy: .public) ground=\(ground.map { String(format: "%.1f", $0.ft) } ?? "?", privacy: .public) [\(ground?.source ?? "-", privacy: .public)] bfe=\(bfe.map { String(format: "%.1f", $0.ft) } ?? "-", privacy: .public) depth100=\(base.map { String(format: "%.1f", $0) } ?? "-", privacy: .public) in \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] report \(label, privacy: .public) \(String(format: "%.5f,%.5f", p.y, p.x), privacy: .public) region=\(data?.region.id ?? "none", privacy: .public) zone=\(zone?.zone ?? "none", privacy: .public) \(zone?.subtype ?? "", privacy: .public) ground=\(ground.map { String(format: "%.1f", $0.ft) } ?? "?", privacy: .public) [\(ground?.source ?? "-", privacy: .public)] bfe=\(bfe.map { String(format: "%.1f", $0.ft) } ?? "-", privacy: .public) depth100=\(base.map { String(format: "%.1f", $0) } ?? "-", privacy: .public) in \(When.ms(since: t0)) ms")
         return r
     }
 }

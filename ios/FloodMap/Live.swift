@@ -34,7 +34,7 @@ enum Live {
 
     private static func save<T: Codable>(_ name: String, _ v: T, _ at: Date) {
         do { try JSONEncoder().encode(Saved(fetched: at, value: v)).write(to: dir.appendingPathComponent("\(name).json"), options: .atomic) }
-        catch { log.error("[Flood] cache write \(name, privacy: .public) failed: \(String(reflecting: error), privacy: .public)") }
+        catch { flog.error("[Flood] cache write \(name, privacy: .public) failed: \(String(reflecting: error), privacy: .public)") }
     }
 
     private static func load<T: Codable>(_ name: String, _ t: T.Type) -> (T, Date)? {
@@ -48,7 +48,7 @@ enum Live {
             guard let got = load(name, T.self) else { return cur }
             let (v, at) = got
             if let c = cur, let cf = c.fetched, cf >= at { return cur }
-            log.notice("[Flood] cache \(name, privacy: .public) from phone, fetched \(When.short(at), privacy: .public) (\(When.age(at), privacy: .public))")
+            flog.notice("[Flood] cache \(name, privacy: .public) from phone, fetched \(When.short(at), privacy: .public) (\(When.age(at), privacy: .public))")
             return Fed(value: v, fetched: at, origin: .cache)
         }
         s.alerts = pick("alerts", s.alerts)
@@ -68,7 +68,7 @@ enum Live {
         guard !refreshing else { return }
         refreshing = true
         let t0 = Date()
-        log.notice("[Flood] live refresh start (\(reason, privacy: .public))")
+        flog.notice("[Flood] live refresh start (\(reason, privacy: .public))")
         Task {
             async let a = fetchAlerts()
             async let g = fetchGauges(s.gauges?.value)
@@ -86,7 +86,7 @@ enum Live {
             if let p = s.point, s.spot == .gps { await fetchPointCodes(p) }
             lastRefresh = now
             lastResult = bad.isEmpty ? "All feeds updated" : "Updated: \(ok.joined(separator: ", ")). Failed: \(bad.joined(separator: ", "))"
-            log.notice("[Flood] live refresh done in \(When.ms(since: t0)) ms ok=[\(ok.joined(separator: "; "), privacy: .public)] failed=[\(bad.joined(separator: ","), privacy: .public)]")
+            flog.notice("[Flood] live refresh done in \(When.ms(since: t0)) ms ok=[\(ok.joined(separator: "; "), privacy: .public)] failed=[\(bad.joined(separator: ","), privacy: .public)]")
             refreshing = false
             s.refreshReport(reason: "live refresh", force: true)
         }
@@ -104,10 +104,10 @@ enum Live {
         do {
             let (d, resp) = try await URLSession.shared.data(for: r)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            guard code == 200 else { log.error("[Flood] http \(code) \(u.host ?? "", privacy: .public)\(u.path, privacy: .public)"); return nil }
+            guard code == 200 else { flog.error("[Flood] http \(code) \(u.host ?? "", privacy: .public)\(u.path, privacy: .public)"); return nil }
             return d
         } catch {
-            log.error("[Flood] fetch failed \(u.host ?? "", privacy: .public)\(u.path, privacy: .public): \((error as NSError).localizedDescription, privacy: .public)")
+            flog.error("[Flood] fetch failed \(u.host ?? "", privacy: .public)\(u.path, privacy: .public): \((error as NSError).localizedDescription, privacy: .public)")
             return nil
         }
     }
@@ -133,7 +133,7 @@ enum Live {
             }
         }
         let flood = out.filter(\.isFlood).count
-        log.notice("[Flood] alerts live: \(out.count) active NJ+PA, \(flood) flood-related, in \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] alerts live: \(out.count) active NJ+PA, \(flood) flood-related, in \(When.ms(since: t0)) ms")
         return AlertFile(fetched: ISO8601DateFormatter().string(from: Date()), source: "NWS api.weather.gov/alerts/active (live)", alerts: out)
     }
 
@@ -142,7 +142,7 @@ enum Live {
         let codes = ["forecastZone", "county", "fireWeatherZone"].compactMap { (pr[$0] as? String)?.split(separator: "/").last.map(String.init) }
         pointCodes = codes
         save("pointcodes", codes, Date())
-        log.notice("[Flood] nws point codes \(codes.joined(separator: ","), privacy: .public)")
+        flog.notice("[Flood] nws point codes \(codes.joined(separator: ","), privacy: .public)")
     }
 
     // MARK: NWPS gauges (observed + forecast; flood stages and impacts come from the pack)
@@ -172,7 +172,7 @@ enum Live {
         file.fetched = ISO8601DateFormatter().string(from: Date())
         file.source = "NOAA NWPS api.water.noaa.gov (live)"
         let worst = file.gauges.values.map { ($0.lid, $0.worst) }.filter { $0.1 >= .minor }.map { "\($0.0)=\($0.1.rawValue)" }
-        log.notice("[Flood] gauges live: \(n)/\(lids.count) updated in \(When.ms(since: t0)) ms; at/forecast minor+: \(worst.joined(separator: " "), privacy: .public)")
+        flog.notice("[Flood] gauges live: \(n)/\(lids.count) updated in \(When.ms(since: t0)) ms; at/forecast minor+: \(worst.joined(separator: " "), privacy: .public)")
         return (file, n)
     }
 
@@ -202,7 +202,7 @@ enum Live {
         guard n > 0 else { return nil }
         file.fetched = ISO8601DateFormatter().string(from: Date())
         file.source = "NOAA CO-OPS api.tidesandcurrents.noaa.gov (live)"
-        log.notice("[Flood] tides live: \(n)/\(file.stations.count) stations in \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] tides live: \(n)/\(file.stations.count) stations in \(When.ms(since: t0)) ms")
         return (file, n)
     }
 
@@ -239,7 +239,7 @@ enum Live {
         file.open_now = openIds.count
         file.fetched = ISO8601DateFormatter().string(from: Date())
         file.source = "FEMA ESF#6 Shelter System, open shelters layer (live)"
-        log.notice("[Flood] shelters live: \(openIds.count) open in NJ/PA demo areas (\(fs.count) features) in \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] shelters live: \(openIds.count) open in NJ/PA demo areas (\(fs.count) features) in \(When.ms(since: t0)) ms")
         return file
     }
 
@@ -277,7 +277,7 @@ enum Live {
                             obstime: a["obstime"] as? String, observed: num(a["observed"]), units: a["units"] as? String,
                             flood: num(a["flood"]), moderate: num(a["moderate"]), major: num(a["major"]), lat: y, lon: x)
         }
-        log.notice("[Flood] national live: \(alerts.count) flood alert polygons, \(gauges.count) gauges at action+ in \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] national live: \(alerts.count) flood alert polygons, \(gauges.count) gauges at action+ in \(When.ms(since: t0)) ms")
         return NationalFile(fetched: ISO8601DateFormatter().string(from: Date()), source: "NOAA NWS eventdriven map services (live)", alerts: alerts, gauges: gauges)
     }
 
@@ -292,11 +292,11 @@ enum Live {
             let d = json(await get("https://epqs.nationalmap.gov/v1/json", ["x": String(format: "%.6f", p.x), "y": String(format: "%.6f", p.y), "units": "Feet", "wkid": "4326"], timeout: 15))
             groundInFlight.remove(key)
             let v = (d?["value"] as? NSNumber)?.doubleValue ?? Double(d?["value"] as? String ?? "")
-            guard let v, v > -1000 else { log.error("[Flood] epqs no value for \(key, privacy: .public)"); return }
+            guard let v, v > -1000 else { flog.error("[Flood] epqs no value for \(key, privacy: .public)"); return }
             s.liveGround[key] = GroundElev(ft: v, source: "USGS 1 m lidar (EPQS, looked up online)", live: true, fetched: Date(), note: "point value from the 1 m 3DEP model")
             CloudStore.shared.pinGround(near: p, ft: v)
             save("ground", s.liveGround.compactMapValues { $0.live ? $0.ft : nil }, Date())
-            log.notice("[Flood] epqs ground \(key, privacy: .public) = \(v, format: .fixed(precision: 1)) ft in \(When.ms(since: t0)) ms")
+            flog.notice("[Flood] epqs ground \(key, privacy: .public) = \(v, format: .fixed(precision: 1)) ft in \(When.ms(since: t0)) ms")
             s.refreshReport(reason: "epqs", force: true)
         }
     }

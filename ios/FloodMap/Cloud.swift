@@ -13,7 +13,7 @@ enum Cloud {
 
     static func configure() {
         guard Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil else {
-            log.notice("[Flood] cloud off: no GoogleService-Info.plist (device-only build)")
+            flog.notice("[Flood] cloud off: no GoogleService-Info.plist (device-only build)")
             return
         }
         // Firebase AI Logic requires App Check. Debug tokens are accepted for the hackathon build.
@@ -24,16 +24,16 @@ enum Cloud {
         fs.cacheSettings = PersistentCacheSettings(sizeBytes: 100 * 1024 * 1024 as NSNumber)
         Firestore.firestore().settings = fs
         enabled = true
-        log.notice("[Flood] cloud configured project=\(FirebaseApp.app()?.options.projectID ?? "?", privacy: .public) model=\(modelName, privacy: .public)")
+        flog.notice("[Flood] cloud configured project=\(FirebaseApp.app()?.options.projectID ?? "?", privacy: .public) model=\(modelName, privacy: .public)")
         Task {
             let t0 = Date()
-            do { _ = try await Auth.auth().signInAnonymously(); log.notice("[Flood] anon auth ok in \(When.ms(since: t0)) ms") }
-            catch { log.error("[Flood] anon auth failed: \(String(reflecting: error), privacy: .public)") }
+            do { _ = try await Auth.auth().signInAnonymously(); flog.notice("[Flood] anon auth ok in \(When.ms(since: t0)) ms") }
+            catch { flog.error("[Flood] anon auth failed: \(String(reflecting: error), privacy: .public)") }
         }
         Task {
             let t0 = Date()
-            do { let t = try await AppCheck.appCheck().token(forcingRefresh: false); log.notice("[Flood] app check token ok in \(When.ms(since: t0)) ms, expires \(t.expirationDate, privacy: .public)") }
-            catch { log.error("[Flood] app check token failed: \(String(reflecting: error), privacy: .public)") }
+            do { let t = try await AppCheck.appCheck().token(forcingRefresh: false); flog.notice("[Flood] app check token ok in \(When.ms(since: t0)) ms, expires \(t.expirationDate, privacy: .public)") }
+            catch { flog.error("[Flood] app check token failed: \(String(reflecting: error), privacy: .public)") }
         }
     }
 
