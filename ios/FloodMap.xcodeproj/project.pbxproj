@@ -15,9 +15,12 @@
 		65A7514B5839CEFCD386888C /* Live.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8003360B9C4CD8983D1E6ACC /* Live.swift */; };
 		6C22AEC23E7BD25185352A66 /* FloodMapApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EEE6D57D13D158A67C88DD7 /* FloodMapApp.swift */; };
 		8340123BBB949C509D255DD4 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B3EAC60F20130F22A440C11 /* ContentView.swift */; };
+		AF161B7FBF243701B1443B43 /* Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D0158424F92FA5311A51E2 /* Assistant.swift */; };
+		B560A47273ABF939EB644550 /* LiveViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE20A45BA8DA8CAE9D3B47F6 /* LiveViews.swift */; };
 		D9F90491C71B6C5F7BED5941 /* Flood.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5060A61AF511D7AD8ABD6A30 /* Flood.swift */; };
 		ED68095E3B574BAC76CB9AD0 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = C19CC4C33161384F5C3C4886 /* FirebaseAuth */; };
 		EF62FF2921432EE6A572D48C /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 080BC41441DD5039DBD23732 /* MapView.swift */; };
+		F1B8AD72F988D253031B709A /* AskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBB4DC740D8A6457A5AE3013 /* AskView.swift */; };
 		F5E21F5E23F044999211E5F5 /* Pack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10AD3778ECB58F74DB018954 /* Pack.swift */; };
 		F7BF8EC4EC7F04D026E59ED1 /* FirebaseAILogic in Frameworks */ = {isa = PBXBuildFile; productRef = AC0815D1BC103DCFCFAC142F /* FirebaseAILogic */; };
 /* End PBXBuildFile section */
@@ -28,12 +31,15 @@
 		10AD3778ECB58F74DB018954 /* Pack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pack.swift; sourceTree = "<group>"; };
 		2B3EAC60F20130F22A440C11 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		5060A61AF511D7AD8ABD6A30 /* Flood.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flood.swift; sourceTree = "<group>"; };
+		68D0158424F92FA5311A51E2 /* Assistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Assistant.swift; sourceTree = "<group>"; };
 		7EEE6D57D13D158A67C88DD7 /* FloodMapApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloodMapApp.swift; sourceTree = "<group>"; };
 		8003360B9C4CD8983D1E6ACC /* Live.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Live.swift; sourceTree = "<group>"; };
 		A435781DAF88614E843CB479 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
 		A839400F265305049B8F305D /* pack */ = {isa = PBXFileReference; lastKnownFileType = folder; name = pack; path = FloodMap/Resources/pack; sourceTree = SOURCE_ROOT; };
+		EE20A45BA8DA8CAE9D3B47F6 /* LiveViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveViews.swift; sourceTree = "<group>"; };
 		F45ABDBD45A0AD4210946A9C /* Cloud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cloud.swift; sourceTree = "<group>"; };
 		FB010056BEB969F129BE8559 /* FloodMap.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FloodMap.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FBB4DC740D8A6457A5AE3013 /* AskView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -53,11 +59,14 @@
 		806C52EDBF2798E630F610E5 /* FloodMap */ = {
 			isa = PBXGroup;
 			children = (
+				FBB4DC740D8A6457A5AE3013 /* AskView.swift */,
+				68D0158424F92FA5311A51E2 /* Assistant.swift */,
 				F45ABDBD45A0AD4210946A9C /* Cloud.swift */,
 				2B3EAC60F20130F22A440C11 /* ContentView.swift */,
 				5060A61AF511D7AD8ABD6A30 /* Flood.swift */,
 				7EEE6D57D13D158A67C88DD7 /* FloodMapApp.swift */,
 				8003360B9C4CD8983D1E6ACC /* Live.swift */,
+				EE20A45BA8DA8CAE9D3B47F6 /* LiveViews.swift */,
 				080BC41441DD5039DBD23732 /* MapView.swift */,
 				10AD3778ECB58F74DB018954 /* Pack.swift */,
 				A435781DAF88614E843CB479 /* Store.swift */,
@@ -83,7 +92,7 @@
 			);
 			sourceTree = "<group>";
 		};
-		"TEMP_C22E6A2F-3800-4236-B485-D0536AA36599" /* Resources */ = {
+		"TEMP_0D2B9026-2F46-4453-8222-4FEC6C126CDB" /* Resources */ = {
 			isa = PBXGroup;
 			children = (
 			);
@@ -123,7 +132,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					029CAF695AE4AF22F140311A = {
 						ProvisioningStyle = Automatic;
@@ -190,11 +199,14 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F1B8AD72F988D253031B709A /* AskView.swift in Sources */,
+				AF161B7FBF243701B1443B43 /* Assistant.swift in Sources */,
 				1CF78D4DEA40E06F176F2AD1 /* Cloud.swift in Sources */,
 				8340123BBB949C509D255DD4 /* ContentView.swift in Sources */,
 				D9F90491C71B6C5F7BED5941 /* Flood.swift in Sources */,
 				6C22AEC23E7BD25185352A66 /* FloodMapApp.swift in Sources */,
 				65A7514B5839CEFCD386888C /* Live.swift in Sources */,
+				B560A47273ABF939EB644550 /* LiveViews.swift in Sources */,
 				EF62FF2921432EE6A572D48C /* MapView.swift in Sources */,
 				F5E21F5E23F044999211E5F5 /* Pack.swift in Sources */,
 				3EAB3C3843205A55D40E1B8A /* Store.swift in Sources */,
