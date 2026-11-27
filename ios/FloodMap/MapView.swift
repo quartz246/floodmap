@@ -532,7 +532,7 @@ final class OfflineTileOverlay: MKTileOverlay {
         let w = Double(path.x) / n * 360 - 180, e = Double(path.x + 1) / n * 360 - 180
         func lat(_ y: Double) -> Double { atan(sinh(.pi * (1 - 2 * y / n))) * 180 / .pi }
         let north = lat(Double(path.y)), south = lat(Double(path.y + 1))
-        func merc(_ la: Double) -> Double { log(tan(.pi / 4 + la * .pi / 360)) }
+        func merc(_ la: Double) -> Double { Foundation.log(tan(.pi / 4 + la * .pi / 360)) }
         let mN = merc(north), mS = merc(south)
         let S: CGFloat = 512
         func pt(_ q: Pt) -> CGPoint { CGPoint(x: (q.x - w) / (e - w) * S, y: (mN - merc(q.y)) / (mN - mS) * S) }
