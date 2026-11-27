@@ -1,0 +1,117 @@
+# Flood Map pack format (shared by iOS, web, Android)
+
+Packs are static files. Builders: `tools/*.py`. Hosting: Firebase Hosting (free Spark plan),
+`https://floodmap-ig67b1.web.app/`. Byte-range requests are supported (HTTP 206), so PMTiles can be read remotely.
+All coordinates are WGS84 `[lon, lat]`; all elevations are **feet NAVD88**; times are ISO 8601 UTC.
+Change this file in the same commit as any format change, and bump the pack `version`.
+
+## 1. Hosted county packs
+
+`GET /packs/manifest.json` (Cache-Control 300 s):
+
+```json
+{ "updated": "2026-11-27T08:27:41+00:00",
+  "packs": { "34017": { "fips": "34017", "rid": "c34017", "name": "Hudson County, NJ",
+                        "bbox": [w, s, e, n], "version": 1, "built_at": "...", "attribution": "...",
+                        "base": "packs/34017/v1/", "total_bytes": 6580000,
+                        "files": { "zones_c34017.json": { "bytes": 123, "sha256": "hex" }, ... } } } }
+```
+
+Files live at `/{base}{file}` (Cache-Control 7 days, immutable: a new build gets a new `v<n>`).
+Clients must check every file's sha256 before installing. Region id of a county pack = `c<fips>`.
+
+| File | What |
+|---|---|
+| `zones_<rid>.json` | FEMA NFHL flood zones (§3) |
+| `bfe_<rid>.json` | FEMA BFE lines (§4) |
+| `elev_<rid>.bin` + `elev_<rid>.json` | USGS 3DEP ground grid (§5) |
+| `outline_<rid>.json` | Census water / roads / county lines (§6) |
+| `gauges_<rid>.json` | NOAA NWPS gauges (§7) |
+| `shelters_<rid>.json` | FEMA ESF#6 shelters with flood check (§8) |
+| `county_<rid>.json` | `{fips, name, geometry}` county polygon (GeoJSON geometry, simplified) |
+| `roads_<rid>.bin` | OSM road graph (§9) |
+| `search_<rid>.json` | Offline search index (§10); address lists over 100k entries are omitted on Hosting |
+| `basemap_<rid>.pmtiles` | OSM vector basemap, Protomaps schema, z0-14 (§11) *(being added to the hosted packs)* |
+
+Demo regions bundled in the iOS app use region ids `philadelphia`, `hoboken`, `oceancity`, `manville`
+(small bboxes) with the same file formats, plus `manifest.json`, `places.json`, `alerts.json`, `tides.json`,
+`national.json`, `us_states.json`, `guidance.json`, `elev_check.json`.
+
+## 2. Demo places (`manifest.json` → `presets`)
+
+`{id, name, region, lon, lat, address, ground_1m, ground_at, fema_zone, bfe, sample_n, sample_depth_ft, zone, county}`.
+`ground_1m` is USGS EPQS 1 m lidar ground pinned at pick time: **use it unchanged online and offline**.
+`zone`/`county` are NWS UGC codes (alerts matching); `fema_zone` is the FEMA zone.
+Picked by `tools/pick_demo_places.py` (median-depth flood-zone address of a neighbourhood sample).
+
+## 3. Zones `zones_<rid>.json`
+
+`{region, name, bbox, fetched, source, zones: [ {z, s, k, b, d, v, r} ]}`
+- `z` FLD_ZONE (`AE`, `VE`, `A`, `AO`, `X`, `OPEN WATER`, …), `s` ZONE_SUBTY, `v` vertical datum (NAVD88)
+- `k` risk class: `high_coastal` (V*), `floodway`, `high` (A*), `moderate` (X 0.2%), `minimal` (X), `undetermined` (D), `water`
+- `b` static BFE ft or null; `d` AO depth ft or null
+- `r` rings `[[ [lon,lat], ... ], hole, ...]`, simplified ~2 m, 5 decimals
+Point lookup: when several polygons contain a point, the highest risk wins (water < minimal < undetermined < moderate < high < floodway < high_coastal).
+
+## 4. BFE lines `bfe_<rid>.json`
+
+`{lines: [ {e, u, v, c: [[lon,lat],...]} ]}`. Riverine AE zones carry no static BFE: interpolate between the two
+nearest lines with different `e` (second line within 800 m and within 3 ft of the first), else the nearest line within 1,500 m.
+
+## 5. Ground grid `elev_<rid>.bin` / `.json`
+
+Header `{w, h, bbox, res_m, scale: 0.1, unit: "ft", datum: "NAVD88", nodata: -32768, fetched, source}`.
+`bbox` is the extent the server actually rendered (square degree pixels). Binary: int16 little-endian,
+row 0 = north, value × 0.1 = ft. Sample bilinearly at pixel centres. Measured error vs 1 m lidar: `elev_check.json`.
+
+## 6. Outline `outline_<rid>.json`
+
+`{water: [rings], roads: [{k: "p"|"s"|"l", c: [[lon,lat],...]}], county: [[[lon,lat],...]]}` (Census TIGERweb).
+
+## 7. Gauges `gauges_<rid>.json` (and bundled `gauges.json`)
+
+`{fetched, source, regions: {rid: [lid]}, gauges: {lid: {lid, name, lat, lon, unit, categories: {action, minor, moderate, major},
+navd88_offset, datum_method, tidal, impacts: [{stage, text}], crests: [{time, stage}], observed: {issued, data: [[t, v]]},
+forecast: {issued, data: [[t, v]]}, obs_category, fcst_category}}}`.
+Stage → water surface ft NAVD88 = stage + `navd88_offset` (null = cannot be tied to ground).
+
+## 8. Shelters `shelters_<rid>.json` (and bundled `shelters.json`)
+
+`{fetched, source, open_now, flood_checked, shelters: [ {id, name, address, city, state, zip, lat, lon, open, status,
+capacity, ada, wheelchair, pets, generator, fp100, fp500, surge, org, region,
+fld_zone, zone_sub, zone_risk, ground_1m, bfe, depth100} ]}`
+- `open` = FEMA open-shelter layer at fetch time; otherwise a designated site, *not reported open*.
+- Flood check (`tools/annotate_shelters.py`): `fld_zone`/`zone_sub`/`zone_risk` from §3 point-in-polygon (null = no zone data, not checked),
+  `ground_1m` EPQS 1 m, `bfe` (§4 rule), `depth100 = bfe - ground_1m`.
+- No point-of-contact names, phones or emails are stored.
+
+## 9. Road graph `roads_<rid>.bin` (© OpenStreetMap contributors, ODbL)
+
+Little-endian. Header `"FMRG"`, u16 version=1, u16 0, u32 nNodes, u32 nEdges, u32 nGeom.
+Nodes: nNodes × (i32 lat·1e6, i32 lon·1e6). Edges: nEdges × 32 bytes:
+`u32 a, u32 b, f32 meters, u8 flags, u8 cls, u8 zone, u8 0, i16 minGround (0.1 ft, -32768 unknown), u16 0, u32 nameIdx, u32 geomStart, u16 geomCount, u16 0`.
+Geometry: nGeom × (i32 lat·1e6, i32 lon·1e6), interior shape points of each edge (a→b order).
+- flags: 1 drive, 2 walk, 4 one-way a→b only (drive), 8 one-way b→a only (drive), 16 bridge (no flood penalties)
+- cls: 0 motorway, 1 trunk, 2 primary, 3 secondary, 4 tertiary, 5 residential/unclassified, 6 service, 7 living street, 8 footway/path/steps/cycleway, 9 track, 10 link
+- zone bits: 1 SFHA (A*/V*), 2 floodway, 4 coastal V, 8 0.2% (500-yr)
+- nameIdx indexes `names` in §10. Only each mode's largest connected component keeps its mode bit.
+- Packs overlap at county edges; join graphs on identical node coordinates.
+Routing cost used by the apps: time × penalty; SFHA ×6, floodway ×20; blocked (×1000) for SFHA under an active flood
+warning, within 2 km of a gauge at/forecast ≥ minor, or ground below the gauge water level; bridges exempt (Remote Config `routing_penalties`).
+
+## 10. Search index `search_<rid>.json`
+
+`{fips, attribution, names: [street names by nameIdx], streets: [[name, lat, lon]], pois: [[name, kind, lat, lon]],
+addresses: [[housenumber, street, lat, lon]], addresses_omitted?: n}`.
+
+## 11. Basemap PMTiles
+
+PMTiles v3, MVT tiles gzip-compressed, **directories uncompressed (internal_compression = none)** because of a MapLibre
+Native issue with gzip directories. Protomaps basemap schema (build 20261126). County: pack bbox z0-14.
+National: `basemap_us.pmtiles` z0-7 (CONUS, Alaska, Hawaii). Style: Protomaps "dark" layers (`tools/basemap_style`),
+glyphs Noto Sans Regular/Medium/Italic (OFL), sprite Protomaps dark (MIT). Attribution: "© OpenStreetMap contributors, Protomaps".
+
+## 12. National layer `national.json`
+
+`{fetched, source, alerts: [{event, sig: "W"|"Y"|"A", wfo, ends, issued, rings}], gauges: [{lid, status, name, state, obstime,
+observed, units, flood, moderate, major, lat, lon}]}` from NOAA eventdriven map services (live in the apps).

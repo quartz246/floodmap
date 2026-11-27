@@ -150,7 +150,7 @@ if __name__ == "__main__":
     print(f"source {a.build}: spec v{src.header.get('version', '?')} tile_type={src.header['tile_type']} tile_compression={src.header['tile_compression']} "
           f"internal={src.header['internal_compression']} z{src.header['min_zoom']}-{src.header['max_zoom']}", flush=True)
     for f in a.fips:
-        m = json.load(open(os.path.join(ROOT, "data", "packs", f, "v1", "manifest.json")))
+        m = json.load(open(sorted(__import__("glob").glob(os.path.join(ROOT, "data", "packs", f, "v*", "manifest.json")))[-1]))
         extract(src, [tuple(m["bbox"])], 0, a.maxzoom, os.path.join(OUT, f"basemap_c{f}.pmtiles"), f"Flood Map basemap {m['name']}")
     if a.national:
         us = [(-125.0, 24.0, -66.5, 49.5), (-170.0, 51.0, -129.0, 71.5), (-161.0, 18.5, -154.5, 22.5)]  # CONUS, Alaska, Hawaii

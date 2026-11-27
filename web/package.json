@@ -1,0 +1,23 @@
+{
+  "name": "floodmap-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/sync-data.mjs && vite build",
+    "stage": "node scripts/stage-hosting.mjs",
+    "serve": "node scripts/serve-hosting.mjs",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "firebase": "^13.4.0",
+    "maplibre-gl": "^6.19.0",
+    "pmtiles": "^4.5.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^25.19.0",
+    "vite": "^8.4.0"
+  }
+}

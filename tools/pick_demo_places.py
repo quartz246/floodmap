@@ -40,7 +40,7 @@ for hid, label, reg, fips, (w, s, e, n) in HOODS:
     zones = json.load(open(f"{PACK}/zones_{reg}.json"))["zones"]
     polys = [(Polygon(z["r"][0], z["r"][1:]), z) for z in zones if z["z"].startswith(("A", "V")) and z["k"] != "floodway"]
     lines = json.load(open(f"{PACK}/bfe_{reg}.json"))["lines"]
-    addrs = json.load(open(f"{ROOT}/data/packs/{fips}/v1/search_c{fips}.json"))["addresses"]
+    addrs = json.load(open(f"{ROOT}/data/packs/{fips}/v2/search_c{fips}.json"))["addresses"]
     cand = []
     for hn, st, la, lo in addrs:
         if w <= lo <= e and s <= la <= n:
