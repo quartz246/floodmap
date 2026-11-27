@@ -39,9 +39,16 @@ enum Palette {
     static let tan = UIColor(red: 0.824, green: 0.706, blue: 0.549, alpha: 1)       // #D2B48C  0.2% (500-yr)
     static let forecastBlue = UIColor(red: 0.118, green: 0.565, blue: 1.0, alpha: 1) // #1E90FF  NOAA forecast water
 
-    /// 16x16 fill patterns, drawn in code (work offline): diagonal hatch, cross-hatch, sparse dots.
+    /// Hatch line spacing in points (docs/STYLE.md: 8). Denser = 6, sparser = 12. FLOOD_DEMO_HATCH=6|8|12 to compare.
+    nonisolated(unsafe) static var hatchSpacing: CGFloat = {
+        if let v = ProcessInfo.processInfo.environment["FLOOD_DEMO_HATCH"].flatMap(Double.init), v >= 4, v <= 20 { return CGFloat(v) }
+        return 8
+    }()
+
+    /// Fill patterns drawn in code (work offline): diagonal hatch, cross-hatch, sparse dots. Tile = 2 x spacing.
     static func pattern(_ kind: String, _ c: UIColor) -> UIImage {
-        let s: CGFloat = 16
+        let step = hatchSpacing
+        let s: CGFloat = step * 2
         let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 2; fmt.opaque = false
         return UIGraphicsImageRenderer(size: CGSize(width: s, height: s), format: fmt).image { ctx in
             let g = ctx.cgContext
@@ -49,16 +56,16 @@ enum Palette {
             switch kind {
             case "cross":
                 g.setLineWidth(2)
-                for o in stride(from: -s, through: s, by: 8) {
+                for o in stride(from: -s, through: s, by: step) {
                     g.move(to: CGPoint(x: o, y: s)); g.addLine(to: CGPoint(x: o + s, y: 0))
                     g.move(to: CGPoint(x: o, y: 0)); g.addLine(to: CGPoint(x: o + s, y: s))
                 }
                 g.strokePath()
             case "dots":
-                g.fillEllipse(in: CGRect(x: 2, y: 2, width: 3, height: 3)); g.fillEllipse(in: CGRect(x: 10, y: 10, width: 3, height: 3))
+                g.fillEllipse(in: CGRect(x: s * 0.125, y: s * 0.125, width: 3, height: 3)); g.fillEllipse(in: CGRect(x: s * 0.625, y: s * 0.625, width: 3, height: 3))
             default:   // diagonal hatch
                 g.setLineWidth(2.5)
-                for o in stride(from: -s, through: s, by: 8) { g.move(to: CGPoint(x: o, y: s)); g.addLine(to: CGPoint(x: o + s, y: 0)) }
+                for o in stride(from: -s, through: s, by: step) { g.move(to: CGPoint(x: o, y: s)); g.addLine(to: CGPoint(x: o + s, y: 0)) }
                 g.strokePath()
             }
         }

@@ -1,0 +1,42 @@
+# Flood Map iOS: Mac test steps (main ≥ 51e71c1)
+
+Build: `cd ios && xcodegen generate && xcodebuild -project FloodMap.xcodeproj -scheme FloodMap -destination 'generic/platform=iOS' build`
+(Team YOUR_TEAM_ID set locally; GoogleService-Info.plist in ios/FloodMap/ for cloud answers). Install on the iPhone.
+Logs: `log stream --device --predicate 'subsystem == "com.viabox.floodmap"' | grep '\[Flood\]'` (or devicectl syslog).
+Launch flags go through `devicectl device process launch --environment-variables '{...}'`.
+
+Numbers below marked *measured* come from tools/*.py on 2026-11-27 against the same packs; live gauge values move,
+so inundation levels and underwater counts can change with the tide/forecast. *expected* = reasoned, not yet seen.
+
+## A. Online
+
+| # | Flags | Look for | Expected |
+|---|---|---|---|
+| A1 | none (fresh launch) | `[Flood] pack manifest 51 files 35.0 MB`, `shelter zone check n=567 in_zone=26 source=bundled`, `live refresh done … ok=[alerts …; gauges …; tides …; US alerts …; shelters …]` | measured: 567 / 26 |
+| A2 | `FLOOD_DEMO_PLACE=hoboken FLOOD_DEMO_TAB=here` | `report … ground=4.5 [USGS 1 m lidar (EPQS), pinned …] bfe=9.0 depth100=4.5` | Here: "4.5 ft · chest to shoulder-deep"; ground card "pinned · same value online and offline" |
+| A3 | `FLOOD_DEMO_PLACE=hoboken FLOOD_DEMO_ROUTE=1 FLOOD_DEMO_MAP=osm` | `shelters ranked … skipped_closer_in_zone=1 first=St. Peter & Paul Church`; `route to St. Peter & Paul Church … (chosen) mi=0.88`; `inundation source=slr gauge=BATN6 … level=…`; `route fit zoom=`; `offline map check (route drawn): overlays drawn=n route_features>0 route_points>0` | measured 0.88 mi, 0 underwater at the 2 ft level; card "St. Peter & Paul Church · 0.88 mi · 2 min · none forecast underwater"; legend chip collapsed (`legend shown collapsed`, no `legend opened`) |
+| A4 | `FLOOD_DEMO_PLACE=eastwick FLOOD_DEMO_ROUTE_TO="Colwyn Elementary School" FLOOD_DEMO_MAP=osm` | `route to … mi=2.21 … underwater_used=7` | measured 2.21 mi (old rule 12.21); card "⚠ 7 segments forecast underwater (no dry way)" when PHBP1 maps to the 4 ft level |
+| A5 | `FLOOD_DEMO_PLACE=manayunk FLOOD_DEMO_ROUTE_TO="Belmont Hills Elementary" FLOOD_DEMO_MAP=osm` | `inundation: no library …` for the Schuylkill side or a covered level | measured 1.46 mi (old rule 8.49) |
+| A6 | Map tab, Directions, To: `1 Castle Point Terrace, Hoboken` | `search offline q=… tier=street` | resolves to Castle Point Terrace (no house number 1 in OSM) |
+| A7 | `FLOOD_DEMO_ASKS="Am I in a flood zone?|How deep could it get here?|Where's the nearest shelter?|How do I get there safely?" FLOOD_DEMO_PLACE=hoboken` | `ask q=… source=cloud tools=[my_zone] …` etc. | answers are the `say` sentences: zone AE + BFE 9 ft; "100-year flood: about 4.5 ft … chest to shoulder-deep"; shelter with straight line + road miles + "call 211"; route with "forecast underwater" wording |
+| A8 | Map → layers → Show / hide layers: hide Gauges, then relaunch | `layer gauges visible=false`; after relaunch gauges still hidden; "Show all" logs `visible=true` | display only: the route and shelter choice don't change |
+| A9 | `FLOOD_DEMO_HIDE="alerts,gauges" FLOOD_DEMO_MAP=osm` | `layers hidden by FLOOD_DEMO_HIDE: alerts,gauges` | no alert outlines, no gauge dots |
+| A10 | `FLOOD_DEMO_HATCH=6` vs `=12` (OSM map, Hoboken z15) | visual | pick the hatch spacing that keeps street names readable; default 8 |
+| A11 | Live tab → "Update packs now" | `packs wanted (button): 34017=demo spot …`, `pack 34017 v4 installed 23 files … ms` | packs on Hosting are v4 (measured: Hudson 14.4 MB raw, ~2–3 s on the Mac's earlier test for v2) |
+
+## B. Airplane Mode (after A11 so the v4 pack is on the phone)
+
+Turn on Airplane Mode, force-quit, relaunch with the flags.
+
+| # | Flags | Look for | Expected |
+|---|---|---|---|
+| B1 | `FLOOD_DEMO_PLACE=hoboken FLOOD_DEMO_ROUTE=1 FLOOD_DEMO_MAP=osm` | `network OFFLINE`, `offline: working from saved data; data ages …`, `basemap source=pmtiles(c34017)`, `inundation source=slr gauge=BATN6 water=… level=…` (from the saved gauge reading), `offline map check (route drawn): … route_features>0` | same route and card as A3; amber hatch (AE) under the cyan route; blue only where the forecast puts water |
+| B2 | `FLOOD_DEMO_PLACE=hoboken FLOOD_DEMO_TAB=here` | `report … ground=4.5 [USGS 1 m lidar (EPQS), pinned …]` | 4.5 ft exactly as online (no "Updated online" line) |
+| B3 | `FLOOD_DEMO_ASK="How deep could it get here?" FLOOD_DEMO_PLACE=hoboken` | `ask … source=on-device` (or data-only without Apple Intelligence) | same sentence as A7 |
+| B4 | Map at z4 → z11 → z15 | footer "Base: OpenStreetMap (national overview)" below z6, "(offline pack c34017)" above; `basemap source=national` / `pmtiles(c34017)` | no blank map |
+| B5 | Directions → `Castle Point Terrace` | `search offline … tier=full` or `street` | offline results labelled "Offline results from saved area" |
+
+## Known limits to note, not bugs
+- NOAA's 3 ft coastal layer is broken at the source; water between 2 and 4 ft above MHHW uses the 4 ft map (conservative).
+- Schuylkill (Manayunk) and river reaches outside MNVN4/BDKN4/BKWN4/MILN4 have no inundation library: FEMA-zone rule, said in the route sentence.
+- Apple Maps engine (default) does not have layer toggles or the forecast layer; use `FLOOD_DEMO_MAP=osm`.

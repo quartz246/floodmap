@@ -457,13 +457,14 @@ struct LegendChip: View {
     @State private var open = false
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button { open.toggle() } label: {
+            Button { open.toggle(); flog.notice("[Flood] legend \(open ? "opened" : "closed", privacy: .public) by tap") } label: {
                 Label("Legend", systemImage: open ? "chevron.up" : "list.bullet").font(.caption.weight(.bold))
                     .padding(.horizontal, 10).padding(.vertical, 6).background(.ultraThinMaterial, in: .capsule)
             }.buttonStyle(.plain)
             if open { Legend(fema: fema) }
         }
-        .onAppear { open = false }   // always starts collapsed
+        .onAppear { open = false; flog.notice("[Flood] legend shown collapsed") }   // always starts collapsed
+        .onChange(of: Router.shared.current?.id) { _, _ in open = false }   // a new route never opens it
     }
 }
 
