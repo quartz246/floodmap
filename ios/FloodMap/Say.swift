@@ -106,11 +106,17 @@ enum Say {
                       underwaterAvoided: Int = 0, underwaterUsed: Int = 0, inund: String = "") -> String {
         var s = "\(to): \(mi(meters)) by road, \(minutes(seconds)) \(mode == "walk" ? "walking" : "driving")"
         if !inund.isEmpty {
-            // inundation map in use: only streets the map puts under water count as flooded
-            if underwaterAvoided > 0 { s += ", avoids \(underwaterAvoided) street segment\(underwaterAvoided == 1 ? "" : "s") forecast to be underwater at the crest (\(inund))" }
-            else { s += ", no street on the direct way is forecast underwater (\(inund))" }
-            if underwaterUsed > 0 { s += "; still crosses \(underwaterUsed) forecast underwater (no dry way exists)" }
-            else if zone > 0 { s += "; \(zone) segment\(zone == 1 ? "" : "s") in a FEMA flood zone but not forecast underwater" }
+            // inundation map in use: only streets the map puts under water count as flooded.
+            // Anything still under water on the chosen route is said first and plainly.
+            if underwaterUsed > 0 {
+                s += ". ⚠ It crosses \(underwaterUsed) street segment\(underwaterUsed == 1 ? "" : "s") forecast to be underwater at the crest; no dry way exists (\(inund))"
+                if underwaterAvoided > 0 { s += ". It avoids \(underwaterAvoided) other\(underwaterAvoided == 1 ? "" : "s")" }
+            } else if underwaterAvoided > 0 {
+                s += ", avoids \(underwaterAvoided) street segment\(underwaterAvoided == 1 ? "" : "s") forecast to be underwater at the crest (\(inund))"
+            } else {
+                s += ", no street on this route is forecast underwater (\(inund))"
+            }
+            if underwaterUsed == 0 && zone > 0 { s += "; \(zone) segment\(zone == 1 ? "" : "s") in a FEMA flood zone but not forecast underwater" }
             return s + "." + (why.isEmpty ? "" : " \(why)")
         }
         if blocked > 0 {
