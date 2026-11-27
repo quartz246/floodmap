@@ -13,6 +13,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
     let route: RouteResult?
     let recenterToken: Int
     var inund: [(rid: String, state: InundState)] = []
+    var hiddenLayers: Set<String> = []
     var zoom: Double?
     var onLongPress: (CLLocationCoordinate2D) -> Void
     var onSelectGauge: (Gauge) -> Void
@@ -310,6 +311,29 @@ struct MapLibreFloodMap: UIViewRepresentable {
                 }
                 lastSpot = s; recenter = p.recenterToken
             }
+            // layer toggles (display only)
+            let vkey = "\(p.hiddenLayers.sorted())|\(style.layers.count)"
+            if changedKey("vis", vkey) {
+                let h = p.hiddenLayers
+                func show(_ id: String, _ on: Bool) { style.layer(withIdentifier: id)?.isVisible = on }
+                for l in style.layers where l.identifier.hasPrefix("inund-") { l.isVisible = !h.contains("forecast") }
+                let sigs = [("W", "alerts.warning"), ("Y", "alerts.advisory"), ("A", "alerts.watch")].filter { !h.contains($0.1) }.map(\.0)
+                for id in ["alerts-fill", "alerts-line"] {
+                    if let l = style.layer(withIdentifier: id) as? MLNVectorStyleLayer {
+                        l.isVisible = !h.contains("alerts") && !sigs.isEmpty
+                        l.predicate = NSPredicate(format: "sig IN %@", sigs)
+                    }
+                }
+                show("gauges", !h.contains("gauges"))
+                for (key, ids) in [("fema.ae", ["zones-ae", "zones-ae-line"]), ("fema.ve", ["zones-ve", "zones-ve-line"]),
+                                   ("fema.floodway", ["zones-fw", "zones-fw-line"]), ("fema.x02", ["zones-fill", "zones-fill-line"])] {
+                    for id in ids { show(id, !h.contains(key)) }
+                }
+                let anyFema = ["fema.ae", "fema.ve", "fema.floodway", "fema.x02"].contains { !h.contains($0) }
+                for z in [11, 12, 13, 14] { show("fema\(z)", anyFema) }
+                for id in ["shelters", "shelters-open"] { show(id, !h.contains("shelters")) }
+                for id in ["route-casing", "route-line", "route-risky"] { show(id, !h.contains("route")) }
+            }
             if When.ms(since: t0) > 30 { flog.notice("[Flood] maplibre overlays synced in \(When.ms(since: t0)) ms") }
             changed = Date()
         }
@@ -373,5 +397,43 @@ struct MapLibreFloodMap: UIViewRepresentable {
             flog.notice("[Flood] map long-press pin \(c.latitude, format: .fixed(precision: 5)),\(c.longitude, format: .fixed(precision: 5))")
             parent.onLongPress(c)
         }
+    }
+}
+
+
+/// Map layer visibility (display only: routing and shelter ranking never read this). docs/STYLE.md layer ids.
+@MainActor
+@Observable
+final class LayerPrefs {
+    static let shared = LayerPrefs()
+    static let all: [(id: String, label: String)] = [
+        ("forecast", "NOAA forecast water"), ("alerts", "NWS alerts"), ("alerts.warning", "Warnings"), ("alerts.advisory", "Advisories"),
+        ("alerts.watch", "Watches"), ("gauges", "Gauges"), ("fema.ae", "FEMA 1% (A/AE)"), ("fema.ve", "FEMA VE coastal"),
+        ("fema.floodway", "FEMA floodway"), ("fema.x02", "FEMA 0.2% (500-yr)"), ("shelters", "Shelters"), ("route", "Route")]
+    private(set) var hidden: Set<String>
+
+    init() {
+        var h = Set(UserDefaults.standard.stringArray(forKey: "hiddenLayers") ?? [])
+        if let flag = ProcessInfo.processInfo.environment["FLOOD_DEMO_HIDE"], !flag.isEmpty {
+            h = Set(flag.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+            flog.notice("[Flood] layers hidden by FLOOD_DEMO_HIDE: \(h.sorted().joined(separator: ","), privacy: .public)")
+        }
+        hidden = h
+    }
+
+    func isOn(_ id: String) -> Bool { !hidden.contains(id) }
+
+    func toggle(_ id: String) { set(id, visible: hidden.contains(id)) }
+
+    func set(_ id: String, visible: Bool) {
+        if visible { hidden.remove(id) } else { hidden.insert(id) }
+        UserDefaults.standard.set(Array(hidden), forKey: "hiddenLayers")
+        flog.notice("[Flood] layer \(id, privacy: .public) visible=\(visible)")
+    }
+
+    func showAll() {
+        for id in hidden { flog.notice("[Flood] layer \(id, privacy: .public) visible=true") }
+        hidden = []
+        UserDefaults.standard.set([String](), forKey: "hiddenLayers")
     }
 }

@@ -338,7 +338,8 @@ struct MapScreen: View {
         ZStack(alignment: .top) {
             if engine == "osm" {
                 MapLibreFloodMap(regions: loaded, femaTiles: fema, national: store.national?.value, spot: store.report?.coord,
-                                 gauges: gs, shelters: sh, route: Router.shared.current, recenterToken: recenter, inund: Router.shared.inundStates(), zoom: Demo.zoom,
+                                 gauges: gs, shelters: sh, route: Router.shared.current, recenterToken: recenter, inund: Router.shared.inundStates(),
+                                 hiddenLayers: LayerPrefs.shared.hidden, zoom: Demo.zoom,
                                  onLongPress: { c in store.spot = .pinned(c) },
                                  onSelectGauge: { gauge = $0 }, onSelectShelter: { shelter = $0 },
                                  onZoom: { z in if abs(z - zoom) > 0.25 { zoom = z } })
@@ -364,6 +365,14 @@ struct MapScreen: View {
                         Menu {
                             Picker("Flood zones", selection: $zoneRaw) { ForEach(ZoneMode.allCases) { Text($0.label).tag($0.rawValue) } }
                             Picker("Base map", selection: $baseRaw) { ForEach(BaseMode.allCases) { Text($0.label).tag($0.rawValue) } }
+                            Menu("Show / hide layers") {
+                                Button("Show all") { LayerPrefs.shared.showAll() }
+                                ForEach(LayerPrefs.all, id: \.id) { l in
+                                    Button { LayerPrefs.shared.toggle(l.id) } label: {
+                                        Label(l.label, systemImage: LayerPrefs.shared.isOn(l.id) ? "eye" : "eye.slash")
+                                    }
+                                }
+                            }
                             Picker("Map engine", selection: $engine) {
                                 Text("Apple Maps (current)").tag("apple")
                                 Text("OpenStreetMap (MapLibre)").tag("osm")
@@ -495,32 +504,58 @@ struct RouteCard: View {
 
 struct Legend: View {
     let fema: Bool
+    @State private var prefs = LayerPrefs.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("WATER FORECAST NOW (NOAA)").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
-            HStack(spacing: 6) { RoundedRectangle(cornerRadius: 3).fill(Color(uiColor: Palette.forecastBlue).opacity(0.6)).frame(width: 18, height: 12)
-                Text(Router.shared.inundNote.isEmpty ? "where an inundation map exists" : Router.shared.inundNote) }
-            Text("FLOOD RISK ZONES (FEMA, long-term)").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).padding(.top, 2)
-            pattern("hatch", Palette.amber, "A / AE: 1%-a-year (hatched)")
-            pattern("hatch", Palette.magenta, "VE: coastal waves (hatched)")
-            pattern("cross", Palette.redOrange, "Floodway (cross-hatched)")
-            pattern("dots", Palette.tan, "0.2% / 500-yr (dots, dashed edge)")
-            if fema { Text("FEMA raster online: its colours rotated away from blue").font(.caption2).foregroundStyle(.secondary) }
-            Text("NWS ALERTS · GAUGES").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).padding(.top, 2)
-            HStack(spacing: 6) { RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "W")), lineWidth: 2).frame(width: 18, height: 12); Text("warning outline") }
-            HStack(spacing: 6) {
-                ForEach([FloodCategory.action, .minor, .moderate, .major], id: \.self) { c in Circle().fill(Color(uiColor: Palette.category(c))).frame(width: 10, height: 10) }
-                Text("gauge: action → major")
+            HStack {
+                Text("Tap a row to show / hide").font(.caption2).foregroundStyle(.secondary)
+                Spacer()
+                if !prefs.hidden.isEmpty { Button("Show all") { prefs.showAll() }.font(.caption2.weight(.bold)) }
             }
+            Text("WATER FORECAST NOW (NOAA)").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
+            row("forecast") {
+                RoundedRectangle(cornerRadius: 3).fill(Color(uiColor: Palette.forecastBlue).opacity(0.6)).frame(width: 18, height: 12)
+                Text(Router.shared.inundNote.isEmpty ? "where an inundation map exists" : Router.shared.inundNote)
+            }
+            Text("FLOOD RISK ZONES (FEMA, long-term)").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).padding(.top, 2)
+            row("fema.ae") { swatch("hatch", Palette.amber); Text("A / AE: 1%-a-year (hatched)") }
+            row("fema.ve") { swatch("hatch", Palette.magenta); Text("VE: coastal waves (hatched)") }
+            row("fema.floodway") { swatch("cross", Palette.redOrange); Text("Floodway (cross-hatched)") }
+            row("fema.x02") { swatch("dots", Palette.tan); Text("0.2% / 500-yr (dots, dashed edge)") }
+            if fema { Text("FEMA raster online: its colours rotated away from blue").font(.caption2).foregroundStyle(.secondary) }
+            Text("NWS ALERTS · GAUGES · SHELTERS · ROUTE").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).padding(.top, 2)
+            row("alerts") { RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "W")), lineWidth: 2).frame(width: 18, height: 12); Text("NWS alerts (all)") }
+            row("alerts.warning", indent: true) { Text("warnings") }
+            row("alerts.advisory", indent: true) { Text("advisories") }
+            row("alerts.watch", indent: true) { Text("watches") }
+            row("gauges") {
+                ForEach([FloodCategory.action, .minor, .moderate, .major], id: \.self) { c in Circle().fill(Color(uiColor: Palette.category(c))).frame(width: 9, height: 9) }
+                Text("gauges: action → major")
+            }
+            row("shelters") { Circle().fill(Color(uiColor: UIColor(red: 0.1, green: 0.75, blue: 0.35, alpha: 1))).frame(width: 10, height: 10); Text("shelters (green = open)") }
+            row("route") { Capsule().fill(Color(uiColor: UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 1))).frame(width: 18, height: 5); Text("route") }
         }
         .font(.caption.weight(.semibold)).padding(8).background(.ultraThinMaterial, in: .rect(cornerRadius: 10))
     }
-    func pattern(_ kind: String, _ c: UIColor, _ t: String) -> some View {
-        HStack(spacing: 6) {
-            Image(uiImage: Palette.pattern(kind, c)).resizable(resizingMode: .tile).frame(width: 18, height: 12)
-                .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color(uiColor: c), lineWidth: 1))
-            Text(t)
+
+    func row<C: View>(_ id: String, indent: Bool = false, @ViewBuilder _ content: () -> C) -> some View {
+        let on = prefs.isOn(id)
+        return Button { prefs.toggle(id) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: on ? "eye" : "eye.slash").font(.caption2).frame(width: 14)
+                content()
+            }
+            .padding(.leading, indent ? 18 : 0)
+            .opacity(on ? 1 : 0.4)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(LayerPrefs.all.first { $0.id == id }?.label ?? id), \(on ? "shown" : "hidden")")
+    }
+
+    func swatch(_ kind: String, _ c: UIColor) -> some View {
+        Image(uiImage: Palette.pattern(kind, c)).resizable(resizingMode: .tile).frame(width: 18, height: 12)
+            .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color(uiColor: c), lineWidth: 1))
     }
 }
 
