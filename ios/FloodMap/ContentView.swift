@@ -307,7 +307,7 @@ struct PlacePicker: View {
                     Section("Saved places") {
                         ForEach(CloudStore.shared.places) { sp in
                             Button {
-                                store.spot = .pinned(.init(latitude: sp.lat, longitude: sp.lon)); dismiss()
+                                store.pinName = sp.name; store.spot = .pinned(.init(latitude: sp.lat, longitude: sp.lon)); dismiss()
                             } label: { Label(sp.name, systemImage: "star.fill").font(.title3) }
                             .swipeActions { Button("Remove", role: .destructive) { CloudStore.shared.remove(sp) } }
                         }
@@ -376,7 +376,7 @@ struct MapScreen: View {
                 MapLibreFloodMap(regions: loaded, femaTiles: fema, national: store.national?.value, spot: store.report?.coord,
                                  gauges: gs, shelters: sh, route: Router.shared.current, recenterToken: recenter, inund: Router.shared.inundStates(),
                                  hiddenLayers: LayerPrefs.shared.hidden, zoom: Demo.zoom,
-                                 onLongPress: { c in store.spot = .pinned(c) },
+                                 onLongPress: { c in store.pinName = nil; store.spot = .pinned(c) },
                                  onSelectGauge: { gauge = $0 }, onSelectShelter: { shelter = $0 },
                                  onZoom: { z in if abs(z - zoom) > 0.25 { zoom = z } })
                     .ignoresSafeArea(edges: .horizontal)
@@ -388,7 +388,7 @@ struct MapScreen: View {
             FloodMapView(regions: loaded, showOutline: outline, femaTiles: fema, states: store.states, national: store.national?.value,
                          spot: store.report?.coord, simulated: store.isSimulated, gauges: gs, shelters: sh, recenterToken: recenter,
                          route: Router.shared.current, roads: roads,
-                         onLongPress: { c in store.spot = .pinned(c) },
+                         onLongPress: { c in store.pinName = nil; store.spot = .pinned(c) },
                          onSelectGauge: { gauge = $0 }, onSelectShelter: { shelter = $0 },
                          onZoom: { z in if abs(z - zoom) > 0.25 { zoom = z } })
                 .ignoresSafeArea(edges: .horizontal)

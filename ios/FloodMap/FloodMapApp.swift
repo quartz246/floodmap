@@ -71,15 +71,18 @@ enum Demo {
     /// FLOOD_DEMO_MAP=osm opens the Map tab on the MapLibre / OSM basemap preview.
     static var osmMap: Bool { env["FLOOD_DEMO_MAP"]?.lowercased() == "osm" }
     /// FLOOD_DEMO_SAFETY_PAIR="cobbs" (built in) or "lat,lon>destination text": the safety scene's route.
-    /// cobbs: Beverly Blvd at Cobbs Creek, Philadelphia -> East Lansdowne Elementary. Measured 2026-11-27 with the
-    /// bundled graph: shortest 1.39 mi crosses 26 FEMA-zone + 16 floodway segments; safe 2.20 mi, 3 zone, 0 floodway.
-    static var safetyPair: (from: Pt, to: String)? {
+    /// cobbs: the junction Beverly Blvd & Garrett Rd (Upper Darby side of Cobbs Creek) -> East Lansdowne Elementary.
+    /// Measured 2026-11-27 with the bundled graph: shortest 1.49 mi crosses 20 FEMA-zone + 10 floodway segments;
+    /// safe 2.04 mi, 2 zone, 0 floodway (+0.55 mi). A named junction, so Google geocodes the origin text to it.
+    static var safetyPair: (from: Pt, to: String, name: String, originText: String?)? {
         guard let v = env["FLOOD_DEMO_SAFETY_PAIR"], !v.isEmpty else { return nil }
-        if v.lowercased() == "cobbs" { return (Pt(x: -75.272398, y: 39.953266), "East Lansdowne Elementary") }
+        if v.lowercased() == "cobbs" {
+            return (Pt(x: -75.273712, y: 39.955389), "East Lansdowne Elementary", "Beverly Blvd & Garrett Rd (Cobbs Creek)", "Beverly Blvd & Garrett Rd, Upper Darby, PA 19082")
+        }
         let parts = v.split(separator: ">", maxSplits: 1).map(String.init)
         let ll = parts.first?.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) } ?? []
         guard parts.count == 2, ll.count == 2 else { return nil }
-        return (Pt(x: ll[1], y: ll[0]), parts[1])
+        return (Pt(x: ll[1], y: ll[0]), parts[1], "Start", nil)
     }
     static var bgRefresh: Bool { env["FLOOD_DEMO_BGREFRESH"] == "1" }
     static var routeShelter: Bool { env["FLOOD_DEMO_ROUTE"] == "1" }
@@ -158,28 +161,30 @@ enum Demo {
         try? await Task.sleep(for: .seconds(1))
         if let c = store.report?.coord { MapCamera.shared.flyIn(to: c) }      // top-down -> z16.5, pitch 58, bearing 25
         await wait("map")
-        // 3. Get me to safety: route skipping the in-zone shelter, then the Google Maps button
-        scene(3, "safety"); setTab(1)
+        // 3. The same Hoboken spot, asked ONLINE: Gemini through Firebase AI Logic (4.5 ft, voice)
+        scene(3, "ask-cloud"); setTab(2)
+        flog.notice("[Flood] script device model: \(Assistant.modelStatus(), privacy: .public)")
+        await AskModel.shared.ask("How deep could it get here?", store: store, mode: .auto, speak: speak)
+        await wait("ask")
+        // 4. Safety: another neighbourhood where the shortest way crosses flood-zone streets
+        scene(4, "safety"); setTab(1)
         if let pair = safetyPair {
-            // A route where the shortest way crosses FEMA flood-zone/floodway streets and the safe one goes around
-            // (found by tools/find_safety_pair.py). Start pinned there so the map shows both lines.
+            DemoPrompt.shared.text = "Another neighborhood: Cobbs Creek, Philadelphia"
+            store.pinName = pair.name
             store.spot = .pinned(.init(latitude: pair.from.y, longitude: pair.from.x))
+            LayerPrefs.shared.setTemporarily("alerts", visible: false)          // display only, for this scene
             try? await Task.sleep(for: .seconds(1))
             if let dest = await Router.shared.resolve(pair.to) {
-                await Router.shared.route(from: pair.from, fromName: "Start", to: dest.p, toName: dest.name, mode: .drive)
+                await Router.shared.route(from: pair.from, fromName: pair.name, to: dest.p, toName: dest.name, mode: .drive, originText: pair.originText)
             } else { flog.error("[Flood] safety pair destination '\(pair.to, privacy: .public)' not found") }
         } else {
             await Safety.go(store)
         }
         try? await Task.sleep(for: .seconds(1.5))
-        if let r = Router.shared.current { MapCamera.shared.tiltRoute(r) }      // tilted route, both pins above the card
-        if let r = Router.shared.current { flog.notice("[Flood] scene 3 route \(r.toName, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) google_button=\(store.online)") }
+        if let r = Router.shared.current { MapCamera.shared.tiltRoute(r) }      // both lines, tilted, above the card
+        if let r = Router.shared.current { flog.notice("[Flood] scene 4 route \(r.toName, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) shortest_mi=\(r.plainMeters / 1609.344, format: .fixed(precision: 2)) google_button=\(store.online)") }
+        try? await Task.sleep(for: .seconds(3)); DemoPrompt.shared.text = nil
         await wait("safety")
-        // 4. Same question ONLINE: Gemini through Firebase AI Logic (badge shows the source)
-        scene(4, "ask-cloud"); setTab(2)
-        flog.notice("[Flood] script device model: \(Assistant.modelStatus(), privacy: .public)")
-        await AskModel.shared.ask("How deep could it get here?", store: store, mode: .auto, speak: speak)
-        await wait("ask")
         // FLOOD_DEMO_ONLINE_ONLY=1: end with the Google Maps hand-off (same URL as the button) instead of the offline half
         if env["FLOOD_DEMO_ONLINE_ONLY"] == "1" {
             setTab(1); try? await Task.sleep(for: .seconds(3))      // the route card with its Google Maps button
@@ -206,11 +211,13 @@ enum Demo {
             DemoPrompt.shared.text = nil
             try? await Task.sleep(for: .seconds(2))                  // let the OFFLINE banner settle
         }
-        // 5. Offline: map + route, then depth
+        // 6. Offline: the Cobbs Creek map + route still there, then back to Hoboken for the depth
         scene(6, "offline"); setTab(1)
         try? await Task.sleep(for: .seconds(1))
         MapCamera.shared.alive()                                            // short tilt move: the map is live offline
         try? await Task.sleep(for: .seconds(max(1, (t["offline"] ?? 12) / 2 - 1)))
+        LayerPrefs.shared.setTemporarily("alerts", visible: true)
+        if let p = store.presets.first(where: { $0.id == "hoboken" }) { store.spot = .preset(p) }   // same numbers as scene 1
         setTab(0); try? await Task.sleep(for: .seconds((t["offline"] ?? 12) / 2))
         // 6. Ask on device (spoken when FLOOD_DEMO_SPEAK=1)
         scene(7, "ask-device"); setTab(2)

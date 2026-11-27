@@ -36,6 +36,8 @@ final class Store {
     var regions: [Region] { PackManager.shared.regions + (manifest?.regions ?? []) }
     var presets: [Preset] { manifest?.presets ?? [] }
 
+    /// Name for a pinned spot (e.g. the safety demo start), shown instead of "Dropped pin".
+    var pinName: String?
     var spot: Spot = .gps { didSet { persistSpot(); refreshReport(reason: "spot") } }
     private(set) var gpsCoord: CLLocationCoordinate2D?
     private(set) var gpsDenied = false
@@ -141,7 +143,7 @@ final class Store {
         switch spot {
         case .gps: gpsCoord == nil ? (gpsDenied ? "Location off" : "Finding you…") : "My location"
         case .preset(let p): p.name
-        case .pinned: "Dropped pin"
+        case .pinned: pinName ?? "Dropped pin"
         }
     }
 

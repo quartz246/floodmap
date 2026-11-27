@@ -295,17 +295,19 @@ struct MapLibreFloodMap: UIViewRepresentable {
                 let ps = setShape(style, "route-plain", MLNShapeCollectionFeature(shapes: plainShapes))
                 if style.layer(withIdentifier: "route-plain-line") == nil {
                     let dash = MLNLineStyleLayer(identifier: "route-plain-line", source: ps)
-                    dash.lineColor = Self.color(UIColor(red: 0.95, green: 0.42, blue: 0.42, alpha: 1))
-                    dash.lineWidth = NSExpression(forConstantValue: 5)
-                    dash.lineOpacity = NSExpression(forConstantValue: 0.9)
+                    dash.lineColor = Self.color(UIColor(red: 1, green: 0.27, blue: 0.27, alpha: 1))
+                    dash.lineWidth = NSExpression(forConstantValue: 5.5)
+                    dash.lineOpacity = NSExpression(forConstantValue: 1)
                     dash.lineDashPattern = NSExpression(forConstantValue: [1.6, 1.2])
                     // above zones and buildings, below the safe route
-                    if let casing = style.layer(withIdentifier: "route-casing") { style.insertLayer(dash, below: casing) } else { style.addLayer(dash) }
+                    // just below the cyan line (above its casing, zones, buildings and anything inserted below the route)
+                    if let line = style.layer(withIdentifier: "route-line") { style.insertLayer(dash, below: line) } else { style.addLayer(dash) }
                     let pl = MLNSymbolStyleLayer(identifier: "route-plain-label", source: ps)
                     pl.text = NSExpression(forKeyPath: "label"); pl.symbolPlacement = NSExpression(forConstantValue: "line")
                     pl.textFontNames = NSExpression(forConstantValue: ["NotoSans-Medium"]); pl.textFontSize = NSExpression(forConstantValue: 14)
                     pl.textColor = Self.color(UIColor(red: 1, green: 0.6, blue: 0.6, alpha: 1)); pl.textHaloColor = Self.color(.black); pl.textHaloWidth = NSExpression(forConstantValue: 2)
-                    pl.symbolSpacing = NSExpression(forConstantValue: 400)
+                    pl.symbolSpacing = NSExpression(forConstantValue: 300)
+                    pl.textAllowsOverlap = NSExpression(forConstantValue: true)
                     style.addLayer(pl)
                 }
                 let rs = setShape(style, "route", MLNShapeCollectionFeature(shapes: shapes))
@@ -323,7 +325,8 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     sl.text = NSExpression(forKeyPath: "label"); sl.symbolPlacement = NSExpression(forConstantValue: "line")
                     sl.textFontNames = NSExpression(forConstantValue: ["NotoSans-Medium"]); sl.textFontSize = NSExpression(forConstantValue: 15)
                     sl.textColor = Self.color(UIColor(red: 0.6, green: 1, blue: 1, alpha: 1)); sl.textHaloColor = Self.color(.black); sl.textHaloWidth = NSExpression(forConstantValue: 2)
-                    sl.symbolSpacing = NSExpression(forConstantValue: 400)
+                    sl.symbolSpacing = NSExpression(forConstantValue: 300)
+                    sl.textAllowsOverlap = NSExpression(forConstantValue: true)
                     style.addLayer(sl)
                     let rl = MLNLineStyleLayer(identifier: "route-risky", source: rk)
                     rl.lineColor = Self.color(UIColor(red: 1, green: 0.45, blue: 0.1, alpha: 1)); rl.lineWidth = NSExpression(forConstantValue: 7)
@@ -545,6 +548,12 @@ final class LayerPrefs {
         if visible { hidden.remove(id) } else { hidden.insert(id) }
         UserDefaults.standard.set(Array(hidden), forKey: "hiddenLayers")
         flog.notice("[Flood] layer \(id, privacy: .public) visible=\(visible)")
+    }
+
+    /// Hide layers for one demo scene without saving (display only).
+    func setTemporarily(_ id: String, visible: Bool) {
+        if visible { hidden.remove(id) } else { hidden.insert(id) }
+        flog.notice("[Flood] layer \(id, privacy: .public) visible=\(visible) (temporary, not saved)")
     }
 
     func showAll() {

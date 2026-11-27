@@ -262,6 +262,10 @@ struct RouteResult: Sendable, Identifiable {
     /// Hand-off check: detours our plain router still takes when forced through the waypoints, and the max gap.
     var handoffAfter = 0
     var handoffGap = 0.0
+    /// Text the Google URL uses for the ends ("Beverly Boulevard & Cobbs Creek Parkway, Philadelphia, PA";
+    /// "East Lansdowne Elementary School, 2 Lexington Ave, East Lansdowne, PA"); empty = coordinates.
+    var fromText = ""
+    var toText = ""
 
     /// True when the plain shortest path differs and crosses something the safe route avoids.
     var showsAlternative: Bool { plainPoints.count >= 2 && divergences > 0 && (plainZone + plainUnderwater) > (zoneUsed + underwaterUsed) }
@@ -288,8 +292,8 @@ struct RouteResult: Sendable, Identifiable {
     var googleURL: URL? {
         var c = URLComponents(string: "https://www.google.com/maps/dir/")!
         var items = [URLQueryItem(name: "api", value: "1"),
-                     URLQueryItem(name: "origin", value: String(format: "%.6f,%.6f", from.y, from.x)),
-                     URLQueryItem(name: "destination", value: String(format: "%.6f,%.6f", to.y, to.x)),
+                     URLQueryItem(name: "origin", value: fromText.isEmpty ? String(format: "%.6f,%.6f", from.y, from.x) : fromText),
+                     URLQueryItem(name: "destination", value: toText.isEmpty ? String(format: "%.6f,%.6f", to.y, to.x) : toText),
                      URLQueryItem(name: "travelmode", value: mode == .drive ? "driving" : "walking")]
         if !handoffWaypoints.isEmpty {
             items.append(URLQueryItem(name: "waypoints", value: handoffWaypoints.map { String(format: "%.6f,%.6f", $0.y, $0.x) }.joined(separator: "|")))
@@ -465,7 +469,7 @@ final class Router {
 
     /// Route from A to B avoiding flooding. Logs one [Flood] route line.
     @discardableResult
-    func route(from: Pt, fromName: String, to: Pt, toName: String, mode: RouteMode, setCurrent: Bool = true) async -> RouteResult? {
+    func route(from: Pt, fromName: String, to: Pt, toName: String, mode: RouteMode, setCurrent: Bool = true, originText: String? = nil) async -> RouteResult? {
         busy = true; lastError = nil
         defer { busy = false }
         let t0 = Date()
@@ -494,6 +498,13 @@ final class Router {
         if !hazard.isEmpty { r.why = hazard + (r.why.isEmpty ? "" : " " + r.why) }
         // The inundation wording applies only when a library covers this route; otherwise say so plainly.
         if r.coveredEdges > 0 { r.inundNote = inundNote }
+        // Google ends as text: shelter name + address (a building Google geocodes to the same door), and the start's
+        // intersection only when the start is within 40 m of a junction of two named streets; otherwise coordinates.
+        if let sh = (Store.shared.shelters?.value.shelters ?? []).first(where: { Geo.dist(Pt(x: $0.lon, y: $0.lat), to) < 40 }) {
+            r.toText = "\(sh.title), \(sh.addressLine)"
+        }
+        r.fromText = originText ?? Self.intersectionText(g, from)
+        flog.notice("[Flood] google ends origin='\(r.fromText.isEmpty ? "coords" : r.fromText, privacy: .public)' destination='\(r.toText.isEmpty ? "coords" : r.toText, privacy: .public)'")
         else if !inundNote.isEmpty || !rules.inund.isEmpty { r.why = (r.why.isEmpty ? "" : r.why + " ") + "No inundation map for this area: FEMA flood-zone rule used." }
         if setCurrent { current = r }
         if setCurrent && r.divergences > 0 {
@@ -602,6 +613,23 @@ final class Router {
         }
         let points = picks.sorted { $0.start < $1.start }.map(midSegment)
         return (points, before.count, after, gap)
+    }
+
+    /// "Beverly Boulevard & Cobbs Creek Parkway, Philadelphia, PA" when `p` is within 40 m of a junction of two
+    /// differently named streets; "" otherwise (the URL then uses coordinates).
+    nonisolated static func intersectionText(_ g: RoadGraph, _ p: Pt) -> String {
+        guard let n = g.nearest(p, mode: .drive, maxMeters: 40) else { return "" }
+        var names: [String] = []
+        for j in g.adjStart[Int(n)]..<g.adjStart[Int(n) + 1] {
+            let e = Int(g.adj[Int(j)])
+            let ni = Int(g.name[e])
+            guard g.names.indices.contains(ni) else { continue }
+            let nm = g.names[ni]
+            if !nm.isEmpty && !names.contains(nm) { names.append(nm) }
+        }
+        guard names.count >= 2, let c = Counties.at(p) else { return "" }
+        let place = c.name.replacingOccurrences(of: " County", with: "")
+        return "\(names[0]) & \(names[1]), \(place)"
     }
 
     nonisolated static func steps(_ g: RoadGraph, _ path: [(Int, Int32)], mode: RouteMode, toName: String) -> [RouteStep] {

@@ -9,6 +9,8 @@ final class MapCamera {
     static let shared = MapCamera()
     weak var view: MLNMapView?
     private(set) var animating = false
+    /// A scripted view (tilted route) keeps its pitch: pitch-follows-zoom pauses until this time.
+    var holdPitchUntil = Date.distantPast
 
     /// Pitch for a zoom level: 0° at z12 or below, 60° at z16 and above (overlays stay readable).
     static func pitch(forZoom z: Double) -> CGFloat { CGFloat(min(60, max(0, (z - 12) / 4 * 60))) }
@@ -37,15 +39,22 @@ final class MapCamera {
         move(camera(center: c, zoom: zoom, pitch: pitch, heading: bearing, in: m), m, seconds: seconds, label: "fly-in")
     }
 
-    /// The whole route, tilted ~45°, both pins above the bottom card.
-    func tiltRoute(_ r: RouteResult, pitch: CGFloat = 45, seconds: Double = 2.5) {
+    /// Both routes (safe + shortest), tilted ~45°, heading along the trip (start at the bottom, destination up),
+    /// all of it above the bottom card. The pitch is held (pitch-follows-zoom pauses) for the scene.
+    func tiltRoute(_ r: RouteResult, pitch: CGFloat = 45, seconds: Double = 2.5, hold: TimeInterval = 120) {
         guard let m = view, r.points.count >= 2 else { return }
-        let lats = r.points.map(\.y), lons = r.points.map(\.x)
+        let all = r.points + (r.showsAlternative ? r.plainPoints : [])
+        let lats = all.map(\.y), lons = all.map(\.x)
         let b = MLNCoordinateBounds(sw: .init(latitude: lats.min()!, longitude: lons.min()!), ne: .init(latitude: lats.max()!, longitude: lons.max()!))
-        let fit = m.cameraThatFitsCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 170, left: 70, bottom: 400, right: 100))
+        // padding: top buttons ~110, bottom route card + status ~330 (the tilt adds room at the top)
+        let fit = m.cameraThatFitsCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 110, left: 40, bottom: 330, right: 40))
+        let k = cos(r.from.y * .pi / 180)
+        let heading = atan2((r.to.x - r.from.x) * k, r.to.y - r.from.y) * 180 / .pi
+        fit.heading = (heading + 360).truncatingRemainder(dividingBy: 360)
         fit.pitch = pitch
-        fit.heading = 20
-        move(fit, m, seconds: seconds, label: "route")
+        fit.altitude *= 1.15   // a little room for the perspective
+        holdPitchUntil = Date().addingTimeInterval(hold)
+        move(fit, m, seconds: seconds, label: "route both lines")
     }
 
     /// A short tilt-and-turn and back, to show the offline map is live.
@@ -63,7 +72,7 @@ final class MapCamera {
 
     /// After any zoom change (including a pinch), ease the pitch toward the zoom's pitch.
     func followZoom(_ m: MLNMapView) {
-        guard !animating else { return }
+        guard !animating, Date() > holdPitchUntil else { return }
         let target = Self.pitch(forZoom: m.zoomLevel)
         guard abs(m.camera.pitch - target) > 4, let cam = m.camera.copy() as? MLNMapCamera else { return }
         cam.pitch = target

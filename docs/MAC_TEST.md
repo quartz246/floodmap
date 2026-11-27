@@ -63,7 +63,7 @@ without an active warning the in-zone shelter still counts triple time, so the p
 
 | # | From → to | Shortest: mi / min / zone / floodway | Safe: mi / min / zone / floodway | Extra | Google waypoints (after check) |
 |---|---|---|---|---|---|
-| 1 (picked) | Beverly Blvd at Cobbs Creek, Philadelphia (39.953266,-75.272398) → East Lansdowne Elementary | 1.39 / 3.3 / 26 / 16 | 2.20 / 4.5 / 3 / 0 | +0.81 mi | 1 (0 detours left, 0 m gap) |
+| 1 (picked) | Beverly Blvd & Garrett Rd, Upper Darby, by Cobbs Creek (39.955389,-75.273712; a named junction so Google geocodes the origin) → East Lansdowne Elementary School, 401 Emerson Ave | 1.49 / – / 20 / 10 | 2.04 / – / 2 / 0 | +0.55 mi | first search point 260 m away gave 1.39 vs 2.20 mi, 1 waypoint, 0 detours left |
 | 2 | Mountain Ave, Somerset (40.624984,-74.43362) → North Plainfield Vermeule | 1.69 / 4.0 / 25 / 4 | 2.10 / 4.9 / 6 / 0 | +0.41 mi | 2 (0 left) |
 | 3 | North Bergen, Hudson (40.792121,-74.055868) → Secaucus Library | 0.68 / 1.5 / 26 / 0 | 1.11 / 2.4 / 4 / 0 | +0.43 mi | 3 (0 left) |
 
