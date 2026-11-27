@@ -61,8 +61,8 @@ struct AskView: View {
                             if lines.isEmpty {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Image(systemName: "water.waves").font(.system(size: 44)).foregroundStyle(.cyan)
-                                    Text("Ask about flooding where you are.").font(.title2.bold())
-                                    Text("Every number comes from the flood data saved on this phone, so it works with no signal.")
+                                    Text("Ask about flooding here").font(.title2.bold())
+                                    Text("Answers use the data on this phone.")
                                         .font(.body).foregroundStyle(.secondary)
                                 }
                                 .padding(.vertical, 12)

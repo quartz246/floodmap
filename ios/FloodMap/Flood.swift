@@ -63,7 +63,7 @@ struct FloodReport: Sendable {
 }
 
 enum Flood {
-    static let disclaimer = "Estimates for awareness, not an official forecast. Follow evacuation orders from local officials."
+    static let disclaimer = "Estimate, not an official forecast. Follow local evacuation orders."
 
     static func zoneMeaning(_ z: Zone?) -> String {
         guard let z else { return "No FEMA flood zone data here." }

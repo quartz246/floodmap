@@ -11,7 +11,7 @@ struct LiveView: View {
             List {
                 Section {
                     Button { Live.refreshAll(store, reason: "button") } label: {
-                        Label(store.online ? "Refresh live data now" : "Offline: showing saved data", systemImage: store.online ? "arrow.clockwise" : "wifi.slash")
+                        Label(store.online ? "Refresh now" : "Offline · saved data", systemImage: store.online ? "arrow.clockwise" : "wifi.slash")
                             .font(.headline)
                     }
                     .disabled(!store.online)
@@ -20,25 +20,25 @@ struct LiveView: View {
 
                 Section {
                     Button { DemoPrompt.shared.showSaved = true } label: {
-                        Label("Saved for offline: what is on this phone", systemImage: "internaldrive").font(.headline)
+                        Label("Saved for offline", systemImage: "internaldrive").font(.headline)
                     }
                 }
 
                 Section("Offline county packs") {
                     let pm = PackManager.shared
-                    if pm.installed.isEmpty { Text("No extra county packs downloaded. The 4 built-in areas and their road maps work offline.").font(.subheadline) }
+                    if pm.installed.isEmpty { Text("No packs downloaded. Built-in areas work offline.").font(.subheadline) }
                     ForEach(pm.installed.values.sorted { $0.fips < $1.fips }, id: \.fips) { m in
                         Text("\(m.name) · v\(m.version) · \(m.total_bytes / 1024) KB · built \(String(m.built_at.prefix(10)))").font(.subheadline)
                     }
                     if !pm.downloading.isEmpty { ProgressView("Downloading \(pm.downloading.sorted().joined(separator: ", "))…") }
                     if !pm.lastNote.isEmpty { Text(pm.lastNote).font(.caption).foregroundStyle(.secondary) }
-                    Button("Update packs now (home, saved places, warned counties)") { pm.refresh(reason: "button", force: true) }.disabled(!store.online)
-                    Button("Check saved places for flood warnings now") { Task { await Watcher.shared.check(reason: "button") } }
+                    Button("Update packs now") { pm.refresh(reason: "button", force: true) }.disabled(!store.online)
+                    Button("Check saved places for warnings") { Task { await Watcher.shared.check(reason: "button") } }
                 }
 
                 Section("NWS alerts · NJ + PA") {
                     let all = store.activeAlerts.sorted { ($0.isFlood ? 0 : 1, $0.event) < ($1.isFlood ? 0 : 1, $1.event) }
-                    if all.isEmpty { Text("No active alerts in the saved data.").font(.body) }
+                    if all.isEmpty { Text("No active alerts.").font(.body) }
                     ForEach(all) { a in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(a.event).font(.headline).foregroundStyle(a.isFlood ? Color.warn : .primary)

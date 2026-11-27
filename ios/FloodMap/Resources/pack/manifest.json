@@ -44,6 +44,17 @@
     40.56
    ],
    "state": "NJ"
+  },
+  {
+   "id": "manhattan",
+   "name": "Manhattan, NY",
+   "bbox": [
+    -74.0472,
+    40.6795,
+    -73.9071,
+    40.8822
+   ],
+   "state": "NY"
   }
  ],
  "presets": [
@@ -146,6 +157,26 @@
    "fema_zone": "AE",
    "zone": "PAZ071",
    "county": "PAC101"
+  },
+  {
+   "id": "manhattan",
+   "name": "Lower Manhattan NY: 161 Front Street",
+   "region": "manhattan",
+   "lon": -74.005049,
+   "lat": 40.70598,
+   "address": "161 Front Street",
+   "ground_1m": 5.81,
+   "ground_at": "2026-11-27T23:20:15+00:00",
+   "bfe": 11,
+   "sample_n": 40,
+   "sample_depth_ft": [
+    -0.9,
+    5.2,
+    8.5
+   ],
+   "fema_zone": "AE",
+   "zone": "NYZ072",
+   "county": "NYC061"
   }
  ],
  "files": {
@@ -158,6 +189,11 @@
    "fetched": "2026-11-27T06:19:14+00:00",
    "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34003C, 34017C, 360497)",
    "bytes": 228
+  },
+  "bfe_manhattan.json": {
+   "fetched": "2026-11-27T23:10:54+00:00",
+   "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34003C, 34017C, 360497)",
+   "bytes": 8407
   },
   "bfe_manville.json": {
    "fetched": "2026-11-27T06:19:16+00:00",
@@ -174,6 +210,16 @@
    "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34005C, 34007C, 34015C, 42017C, 42045C, 420757, 42091C)",
    "bytes": 140013
   },
+  "county_c34017.json": {
+   "fetched": null,
+   "source": null,
+   "bytes": 1495
+  },
+  "county_c36061.json": {
+   "fetched": null,
+   "source": null,
+   "bytes": 1048
+  },
   "elev_check.json": {
    "fetched": "2026-11-27T06:25:41+00:00",
    "source": null,
@@ -183,6 +229,11 @@
    "fetched": "2026-11-27T06:24:14+00:00",
    "source": "USGS 3D Elevation Program (3DEP) DEM, https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage, resampled to ~15 m",
    "bytes": 412
+  },
+  "elev_manhattan.json": {
+   "fetched": "2026-11-27T23:11:04+00:00",
+   "source": "USGS 3D Elevation Program (3DEP) DEM, https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage, resampled to ~30 m",
+   "bytes": 369
   },
   "elev_manville.json": {
    "fetched": "2026-11-27T06:24:31+00:00",
@@ -202,7 +253,7 @@
   "gauges.json": {
    "fetched": "2026-11-27T06:58:52+00:00",
    "source": "NOAA National Water Prediction Service api.water.noaa.gov/nwps/v1",
-   "bytes": 85081
+   "bytes": 93932
   },
   "guidance.json": {
    "fetched": "2026-11-27T06:40:00+00:00",
@@ -224,6 +275,11 @@
    "source": null,
    "bytes": 6161
   },
+  "inund_c36061.json": {
+   "fetched": null,
+   "source": null,
+   "bytes": 1313
+  },
   "inund_c42101.json": {
    "fetched": null,
    "source": null,
@@ -238,6 +294,11 @@
    "fetched": "2026-11-27T06:32:53+00:00",
    "source": "US Census Bureau TIGERweb (Hydro 1, Transportation 2/6/8, State_County 1)",
    "bytes": 42255
+  },
+  "outline_manhattan.json": {
+   "fetched": "2026-11-27T23:11:04+00:00",
+   "source": "US Census Bureau TIGERweb (Hydro 1, Transportation 2/6/8, State_County 1)",
+   "bytes": 253216
   },
   "outline_manville.json": {
    "fetched": "2026-11-27T06:32:59+00:00",
@@ -257,7 +318,7 @@
   "places.json": {
    "fetched": "2026-11-27T08:43:21+00:00",
    "source": "NWS api.weather.gov/points",
-   "bytes": 1870
+   "bytes": 2854
   },
   "search_c34009.json": {
    "fetched": null,
@@ -274,6 +335,11 @@
    "source": null,
    "bytes": 2803978
   },
+  "search_c36061.json": {
+   "fetched": null,
+   "source": null,
+   "bytes": 3049407
+  },
   "search_c42101.json": {
    "fetched": null,
    "source": null,
@@ -282,7 +348,7 @@
   "shelters.json": {
    "fetched": "2026-11-27T06:59:10+00:00",
    "source": "FEMA ESF#6 Shelter System (formerly National Shelter System), gis.fema.gov NSS/FEMA_NSS layers 0 (open) + 5 (all locations)",
-   "bytes": 709550
+   "bytes": 713341
   },
   "tides.json": {
    "fetched": "2026-11-27T06:59:04+00:00",
@@ -298,6 +364,11 @@
    "fetched": "2026-11-27T06:19:14+00:00",
    "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34003C, 34017C, 360497)",
    "bytes": 82027
+  },
+  "zones_manhattan.json": {
+   "fetched": "2026-11-27T23:10:54+00:00",
+   "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34003C, 34017C, 360497)",
+   "bytes": 1122038
   },
   "zones_manville.json": {
    "fetched": "2026-11-27T06:19:16+00:00",
@@ -316,6 +387,9 @@
   },
   "elev_hoboken.bin": {
    "bytes": 116230
+  },
+  "elev_manhattan.bin": {
+   "bytes": 588636
   },
   "elev_manville.bin": {
    "bytes": 106150
@@ -350,6 +424,12 @@
   "inund_c34035_mnvn4.bin": {
    "bytes": 104718
   },
+  "inund_c36061_slr.bin": {
+   "bytes": 73864
+  },
+  "inund_c36061_slr_low.bin": {
+   "bytes": 73864
+  },
   "inund_c42101_slr.bin": {
    "bytes": 161768
   },
@@ -365,9 +445,12 @@
   "roads_c34035.bin": {
    "bytes": 4784852
   },
+  "roads_c36061.bin": {
+   "bytes": 2988428
+  },
   "roads_c42101.bin": {
    "bytes": 6699964
   }
  },
- "total_mb": 35.02
+ "total_mb": 43.2
 }

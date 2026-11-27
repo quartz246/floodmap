@@ -20,7 +20,7 @@ import fetch_fema, fetch_elev, fetch_outline, fetch_live
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT = os.path.join(ROOT, "data", "packs")
-COUNTIES = {"42101": "Philadelphia County, PA", "34017": "Hudson County, NJ", "34009": "Cape May County, NJ", "34035": "Somerset County, NJ"}
+COUNTIES = {"42101": "Philadelphia County, PA", "34017": "Hudson County, NJ", "34009": "Cape May County, NJ", "34035": "Somerset County, NJ", "36061": "New York County, NY"}
 
 
 def county(fips):

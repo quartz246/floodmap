@@ -41,7 +41,7 @@ struct RouteSheet: View {
                 if let err = router.lastError { Section { Text(err).foregroundStyle(.orange) } }
                 if let r = router.current { RouteDetails(route: r, online: store.online, open: { openURL($0) }) }
                 Section {
-                    Text("Road map © OpenStreetMap contributors, ODbL. Routes avoid FEMA flood zones and roads below the latest gauge water level; they cannot see closures, debris or water that no gauge reports. Never drive into water.")
+                    Text("Routes can't see closures or debris. Never drive into water. Road map © OpenStreetMap contributors, ODbL.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -147,7 +147,7 @@ struct ShelterPicker: View {
                 ForEach(rows) { r in
                     Button { onPick(r.shelter) } label: { ShelterPickRow(row: r) }.buttonStyle(.plain)
                 }
-                Section { Text("Order: open shelters first, then designated sites, then full ones; then safe-route time. Sites in a FEMA flood zone are skipped under an active warning when another is reachable. Not reported open = call 211 to confirm before you go.").font(.caption).foregroundStyle(.secondary) }
+                Section { Text("Open shelters first, then nearest by safe route. Not reported open: call 211 first.").font(.caption).foregroundStyle(.secondary) }
             }
             .navigationTitle("Choose a shelter")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
@@ -208,7 +208,7 @@ struct RouteDetails: View {
                 Text(route.divergences > 0 ? "Google gets \(route.handoffWaypoints.count) waypoints where this route turns away from the direct way (\(route.divergences) detour\(route.divergences == 1 ? "" : "s")). Its routing may still differ between them." : "Google gets the safe route's streets as waypoints. Its routing may still differ.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                Text("Offline: follow the steps below. Google Maps hand-off needs a connection.").font(.caption).foregroundStyle(.secondary)
+                Text("Offline · Google Maps needs a connection").font(.caption).foregroundStyle(.secondary)
             }
         }
         Section("Turn by turn") {

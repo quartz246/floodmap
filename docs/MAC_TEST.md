@@ -85,9 +85,10 @@ Scene lengths: `FLOOD_DEMO_SCENES="zonehold=3.5,follow=14,overview=6,saved=6,rou
 | Flyover Philadelphia | `FLOOD_DEMO_FLYOVER=philly` | 13 s: Center City → Schuylkill (30th St, Grays Ferry, Bartram's) → Eastwick → Cobbs Creek, pitch 58-60, z15+, 3D buildings. |
 | Flyover Hoboken | `FLOOD_DEMO_FLYOVER=hoboken` | 13 s: Hoboken → Jersey City (Newport, Exchange Place) → Liberty State Park → the Hudson looking north. |
 | Long route | `FLOOD_DEMO_ROUTE_SHOT=1 FLOOD_DEMO_SAFETY_PAIR=hoboken-long` | Camera rides the safe route (pitch 50), then both lines tilted, then Google Maps (online). `schuylkill` is the alternative pair. |
+| NYC layers | `FLOOD_DEMO_LAYERS=nyc` | Manhattan preset (161 Front St, AE, BFE 11, ground 5.81 ft, 5.2 ft deep). Legend open; one layer at a time, 2.5 s each (`layerhold=`): forecast water (or the 1 ft what-if, labelled) → AE (Seaport, BFE 11) → VE (Battery, BFE 14) → floodway ("none in Manhattan": no floodway polygon inside the county) → 0.2% (Tribeca) → NWS alerts → The Battery gauge → shelters → safe route → all. Log: `[Flood] layer step <id> caption=…` |
 | Full script | `FLOOD_DEMO_SCRIPT=1 FLOOD_DEMO_SAFETY_PAIR=hoboken-long FLOOD_DEMO_SPEAK=1` | As C, the safety scene now rides the long route; the offline half runs back to back: zones → saved → route → depth → Ask, with "Airplane Mode · no network" under the OFFLINE banner. |
 
-The Map tab always shows the date pill bottom-left: "Nov 27, 2026 · live data as of 2:19 PM ET" (offline: "saved data as of").
+Tabs: Map (launch default) · Depth · Ask · Live; `FLOOD_DEMO_TAB=map|depth|ask|live` (`here` = depth). The Map footer line reads "Hoboken NJ · Zone AE · Nov 27 · data 2:19 PM" (offline "saved 2:19 PM"). Tap outside the legend closes it.
 
 ### Long pairs (tools/find_safety_pair.py --min-mi 5 --max-mi 15, live gauges + alerts 2026-11-27 ~23:00 UTC)
 

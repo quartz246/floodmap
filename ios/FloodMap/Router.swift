@@ -591,9 +591,8 @@ final class Router {
             }
             return out
         }
-        /// Middle of the safe-route edge at the centre of a detour.
-        func midSegment(_ d: (start: Int, end: Int)) -> Pt {
-            let k = min(safe.count - 1, max(0, (d.start + d.end) / 2))
+        /// Middle of safe-route edge k (the waypoint Google gets: on one road, not at a junction).
+        func mid(_ k: Int) -> Pt {
             let shp = g.shape(safe[k].0, from: safe[k].1)
             if shp.count >= 3 { return shp[shp.count / 2] }
             return Pt(x: (shp[0].x + shp[shp.count - 1].x) / 2, y: (shp[0].y + shp[shp.count - 1].y) / 2)
@@ -601,26 +600,42 @@ final class Router {
         let sn = nodes(safe)
         let before = detours(sn, vs: Set(nodes(plain)))
         guard !before.isEmpty, let s = sn.first, let t = sn.last else { return ([], 0, 0, 0) }
-        var picks: [(start: Int, end: Int)] = []
-        var remaining = before
-        var after = before.count, gap = 0.0
-        while picks.count < 3, let next = remaining.max(by: { ($0.end - $0.start) < ($1.end - $1.start) }) {
-            if picks.contains(where: { $0.start == next.start && $0.end == next.end }) { break }
-            picks.append(next)
-            // our plain router through the waypoints in route order
-            let wps = picks.sorted { $0.start < $1.start }.map(midSegment)
-            var stops: [Int32] = [s] + wps.compactMap { g.nearest($0, mode: mode) } + [t]
+        /// Our plain router through the picked safe-route edges, in route order. Each waypoint is modelled as
+        /// driving that exact edge (its two end nodes), the way Google passes a mid-road waypoint. No snapping.
+        func evaluate(_ ks: [Int]) -> (after: [(start: Int, end: Int)], gap: Double) {
+            var stops: [Int32] = [s]
+            for k in ks.sorted() { stops.append(sn[k]); stops.append(sn[k + 1]) }
+            stops.append(t)
             stops = stops.enumerated().filter { $0.offset == 0 || $0.element != stops[$0.offset - 1] }.map(\.element)
             var forced: [(Int, Int32)] = []
             for (a, b) in zip(stops, stops.dropFirst()) { forced += AStar.run(g, from: a, to: b, mode: mode, rules: nil) ?? [] }
             let fn = nodes(forced)
-            remaining = detours(sn, vs: Set(fn))
-            after = remaining.count
             let fpts = fn.map(g.pt)
-            gap = sn.map { n in fpts.map { Geo.dist(g.pt(n), $0) }.min() ?? 0 }.max() ?? 0
+            let gap = sn.map { n in fpts.map { Geo.dist(g.pt(n), $0) }.min() ?? 0 }.max() ?? 0
+            return (detours(sn, vs: Set(fn)), gap)
+        }
+        var picks: [Int] = []
+        var remaining = before
+        var after = before.count, gap = 0.0
+        // Greedy, up to 3 (Google's mobile URL limit): take the longest detour still left and try the edge at
+        // 1/2, 1/3 and 2/3 of it; keep whichever leaves the fewest detours (then the smallest gap).
+        while picks.count < 3, let next = remaining.max(by: { ($0.end - $0.start) < ($1.end - $1.start) }) {
+            var best: (k: Int, after: [(start: Int, end: Int)], gap: Double)?
+            for f in [0.5, 1.0 / 3, 2.0 / 3] {
+                let k = min(safe.count - 1, max(0, next.start + Int(Double(next.end - next.start) * f)))
+                guard k + 1 < sn.count, !picks.contains(k) else { continue }
+                let e = evaluate(picks + [k])
+                if best == nil || e.after.count < best!.after.count || (e.after.count == best!.after.count && e.gap < best!.gap) { best = (k, e.after, e.gap) }
+            }
+            guard let b = best else { break }
+            picks.append(b.k); remaining = b.after; after = b.after.count; gap = b.gap
             if remaining.isEmpty || gap <= 50 { break }
         }
-        let points = picks.sorted { $0.start < $1.start }.map(midSegment)
+        let points = picks.sorted().map(mid)
+        for (i, p) in points.enumerated() {
+            let k = picks.sorted()[i], ni = Int(g.name[safe[k].0])
+            flog.notice("[Flood] google waypoint \(i + 1)/\(points.count) \(p.y, format: .fixed(precision: 6)),\(p.x, format: .fixed(precision: 6)) on \(g.names.indices.contains(ni) ? g.names[ni] : "?", privacy: .public)")
+        }
         return (points, before.count, after, gap)
     }
 
@@ -849,7 +864,7 @@ enum SearchNorm {
         "north": "n", "south": "s", "east": "e", "west": "w", "saint": "st", "mount": "mt", "route": "rt", "expressway": "expy", "turnpike": "tpke"]
     static let streetTypes: Set<String> = ["st", "ave", "ter", "rd", "blvd", "dr", "pl", "ln", "ct", "hwy", "pkwy", "sq", "cir", "n", "s", "e", "w", "rt"]
     static let places: Set<String> = ["hoboken", "philadelphia", "philly", "manville", "jersey", "city", "union", "weehawken", "ocean", "cape", "may",
-                                      "somerset", "nj", "pa", "ny", "new", "usa", "us", "county"]
+                                      "somerset", "nj", "pa", "ny", "new", "york", "manhattan", "usa", "us", "county"]
 
     static func words(_ s: String) -> [String] {
         let cleaned = s.lowercased().map { $0.isLetter || $0.isNumber ? $0 : " " }

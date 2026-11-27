@@ -31,6 +31,7 @@ PLAN = {
     "34009": {"coastal": {"gauge": "ONCN4", "station": "Great Egg Harbor Bay at Ocean City", "coops": "8534720", "levels": list(range(1, 11))}},
     "42101": {"coastal": {"gauge": "PHBP1", "station": "8545240 Philadelphia (Delaware River)", "coops": "8545240", "levels": list(range(1, 11))}},
     "34035": {"riverine": ["MNVN4", "BDKN4", "BKWN4", "MILN4"]},
+    "36061": {"coastal": {"gauge": "BATN6", "station": "8518750 The Battery", "coops": "8518750", "levels": list(range(1, 11))}},
 }
 
 

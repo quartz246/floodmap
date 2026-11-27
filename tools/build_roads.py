@@ -233,5 +233,5 @@ if __name__ == "__main__":
     ap.add_argument("--version", type=int, default=1)
     a = ap.parse_args()
     for f in a.fips:
-        pbf = os.path.join(ROOT, "data", "osm", ("pennsylvania" if f.startswith("42") else "new-jersey") + "-latest.osm.pbf")
+        pbf = os.path.join(ROOT, "data", "osm", {"42": "pennsylvania", "36": "new-york"}.get(f[:2], "new-jersey") + "-latest.osm.pbf")
         build(f, a.version, pbf)

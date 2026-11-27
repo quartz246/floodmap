@@ -24,8 +24,8 @@ struct ContentView: View {
                 .padding(12).foregroundStyle(.white).background(Color.warn)
             }
             TabView(selection: $tab) {
-                Tab("Here", systemImage: "figure.stand", value: 0) { HereView(store: store, picking: $picking, goMap: { tab = 1 }) }
-                Tab("Map", systemImage: "map.fill", value: 1) { MapScreen(store: store, picking: $picking) }
+                Tab("Map", systemImage: "map.fill", value: 0) { MapScreen(store: store, picking: $picking) }
+                Tab("Depth", systemImage: "water.waves", value: 1) { HereView(store: store, picking: $picking, goMap: { tab = 0 }) }
                 Tab("Ask", systemImage: "bubble.left.and.text.bubble.right.fill", value: 2) { AskView(store: store) }
                 Tab("Live", systemImage: "dot.radiowaves.left.and.right", value: 3) { LiveView(store: store) }
             }
@@ -38,7 +38,7 @@ struct ContentView: View {
             store.start()
             await Demo.run(store: store, tab: { tab = $0 })
         }
-        .onChange(of: tab) { _, t in flog.notice("[Flood] tab \(["here", "map", "ask", "live"][t], privacy: .public)") }
+        .onChange(of: tab) { _, t in flog.notice("[Flood] tab \(["map", "depth", "ask", "live"][t], privacy: .public)") }
         .onChange(of: phase) { _, p in
             if p == .active, store.online { Live.refreshAll(store, reason: "foreground") }
             if p == .active { Task { await Watcher.shared.check(reason: "foreground") } }
@@ -84,27 +84,17 @@ struct DemoOverlay: View {
     }
 }
 
-/// "Nov 27, 2026 · live data as of 2:19 PM ET" on the map (offline: "saved data as of").
-struct MapDateTag: View {
-    let store: Store
+/// "Nov 27 · data 2:19 PM" (offline: "Nov 27 · saved 2:19 PM"; older data adds its day). Eastern time.
+enum MapDate {
     nonisolated static let et = TimeZone(identifier: "America/New_York") ?? .current
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 30)) { ctx in
-            Text(Self.text(now: ctx.date, asOf: store.feedsAsOf, online: store.online))
-                .font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(.black.opacity(0.55), in: .capsule)
-        }
-        .allowsHitTesting(false)
-    }
-    static func text(now: Date, asOf: Date?, online: Bool) -> String {
+    static func line(now: Date, asOf: Date?, online: Bool) -> String {
         let day = DateFormatter(), time = DateFormatter()
         for f in [day, time] { f.timeZone = et; f.locale = Locale(identifier: "en_US_POSIX") }
-        day.dateFormat = "MMM d, yyyy"; time.dateFormat = "h:mm a"
+        day.dateFormat = "MMM d"; time.dateFormat = "h:mm a"
         let today = day.string(from: now)
-        guard let a = asOf else { return "\(today) · no live data yet" }
+        guard let a = asOf else { return "\(today) · no data yet" }
         let when = day.string(from: a) == today ? time.string(from: a) : "\(day.string(from: a)) \(time.string(from: a))"
-        return "\(today) · \(online ? "live" : "saved") data as of \(when) ET"
+        return "\(today) · \(online ? "data" : "saved") \(when)"
     }
 }
 
@@ -121,7 +111,6 @@ struct StatusBanner: View {
                     Text(subtitle(ctx.date)).font(store.online ? .caption.weight(.semibold) : .subheadline.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7)
                 }
                 Spacer()
-                if store.isSimulated { Text("SIMULATED\nLOCATION").font(.caption2.weight(.heavy)).multilineTextAlignment(.trailing) }
             }
             .padding(.horizontal, 16).padding(.vertical, store.online ? 8 : 12)
             .foregroundStyle(store.online ? Color.white : Color.black)
@@ -129,9 +118,8 @@ struct StatusBanner: View {
         }
     }
     func subtitle(_ now: Date) -> String {
-        guard let d = store.feedsAsOf else { return "No live data yet" }
-        let src = store.online ? "Data" : "Working from data saved on this phone"
-        return "\(src) · as of \(When.short(d)) (\(When.age(d, now: now)))"
+        guard let d = store.feedsAsOf else { return "No data yet" }
+        return "\(store.online ? "Data" : "Saved data") \(When.short(d)) · \(When.age(d, now: now))"
     }
 }
 
@@ -166,7 +154,7 @@ struct HereView: View {
                         }.buttonStyle(.plain)
                         if zoneOpen { ZoneCard(report: r) }
                         if let d = store.feedsAsOf {
-                            Text("Data as of \(When.short(d)) (\(When.age(d)))\(store.online ? "" : " · saved on this phone")").font(.subheadline).foregroundStyle(.secondary)
+                            Text("\(store.online ? "Data" : "Saved data") \(When.short(d)) · \(When.age(d))").font(.subheadline).foregroundStyle(.secondary)
                         }
                         if let p = store.point, !CloudStore.shared.places.contains(where: { Geo.dist($0.point, p) < 30 }) {
                             SecondButton(title: "Save this place", icon: "star") { CloudStore.shared.save(name: store.spotLabel, at: p) }
@@ -324,7 +312,7 @@ struct ShelterRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Image(systemName: "house.fill").foregroundStyle(shelter.open ? .green : .gray)
-                Text(shelter.open ? "OPEN SHELTER" : "DESIGNATED SHELTER · NOT REPORTED OPEN").font(.caption.weight(.heavy)).foregroundStyle(shelter.open ? .green : .secondary)
+                Text(shelter.open ? "OPEN SHELTER" : "SHELTER · NOT REPORTED OPEN").font(.caption.weight(.heavy)).foregroundStyle(shelter.open ? .green : .secondary)
             }
             Text(shelter.title).font(.title3.weight(.bold))
             Text("\(Geo.miles(meters)) away (straight line) \(Geo.bearing(from: from, to: Pt(x: shelter.lon, y: shelter.lat))) · \(shelter.addressLine)").font(.subheadline)
@@ -362,7 +350,7 @@ struct PlacePicker: View {
                         }
                     }
                 }
-                Section("Demo places (simulated location)") {
+                Section("Demo places") {
                     ForEach(store.presets) { p in
                         Button { store.spot = .preset(p); dismiss() } label: {
                             HStack {
@@ -373,7 +361,7 @@ struct PlacePicker: View {
                         }
                     }
                 }
-                Section { Text("Tip: long-press anywhere on the Map to check that spot.").font(.callout).foregroundStyle(.secondary) }
+                Section { Text("Long-press the map to check a spot.").font(.callout).foregroundStyle(.secondary) }
             }
             .navigationTitle("Check a place")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -408,12 +396,11 @@ struct MapScreen: View {
         return store.online && !covered
     }
 
-    /// "Hoboken NJ … · Zone AE · as of 8:41"
+    /// "Hoboken NJ · Zone AE · Nov 27 · data 2:19 PM" (offline: "saved 2:19 PM")
     var statusText: String {
         let place = store.spotLabel.components(separatedBy: ":").first ?? store.spotLabel
-        let zone = store.report?.zone.map { "Zone \($0.zone)" } ?? "No zone data"
-        let age = store.feedsAsOf.map { "as of \(When.short($0))" } ?? "no live data"
-        return "\(place) · \(zone) · \(age)"
+        let zone = store.report?.zone.map { "Zone \($0.zone)" } ?? "No zone"
+        return "\(place) · \(zone) · \(MapDate.line(now: Date(), asOf: store.feedsAsOf, online: store.online))"
     }
 
     var body: some View {
@@ -429,9 +416,10 @@ struct MapScreen: View {
                                  onSelectGauge: { gauge = $0 }, onSelectShelter: { shelter = $0 },
                                  onZoom: { z in if abs(z - zoom) > 0.25 { zoom = z } })
                     .ignoresSafeArea(edges: .horizontal)
-                    .overlay(alignment: .bottomLeading) {
-                        Text(Basemap.attribution).font(.caption2.weight(.semibold)).padding(6)
-                            .background(.ultraThinMaterial, in: .rect(cornerRadius: 6)).padding(.leading, 8).padding(.bottom, 200)
+                    .overlay(alignment: .bottomTrailing) {
+                        // licence credit: required, kept small and plain
+                        Text(Basemap.attribution).font(.system(size: 9)).foregroundStyle(.white.opacity(0.6))
+                            .padding(.trailing, 8).padding(.bottom, 4).allowsHitTesting(false)
                     }
             } else {
             FloodMapView(regions: loaded, showOutline: outline, femaTiles: fema, states: store.states, national: store.national?.value,
@@ -441,6 +429,11 @@ struct MapScreen: View {
                          onSelectGauge: { gauge = $0 }, onSelectShelter: { shelter = $0 },
                          onZoom: { z in if abs(z - zoom) > 0.25 { zoom = z } })
                 .ignoresSafeArea(edges: .horizontal)
+            }
+            if MapUI.shared.legendOpen {
+                // tap anywhere outside the legend closes it
+                Color.black.opacity(0.001).ignoresSafeArea()
+                    .onTapGesture { MapUI.shared.legendOpen = false; flog.notice("[Flood] legend closed by outside tap") }
             }
             VStack(spacing: 8) {
                 HStack(alignment: .top) {
@@ -471,11 +464,11 @@ struct MapScreen: View {
                     }
                 }
                 if fema && zoom < 10.5 && Router.shared.current == nil && !TileStats.shared.recentlyDrawn {
-                    Text("Zoom in to a city to see FEMA flood zones").font(.headline).padding(10).background(.ultraThinMaterial, in: .capsule)
+                    Text("Zoom in to see flood zones").font(.subheadline.weight(.semibold)).padding(10).background(.ultraThinMaterial, in: .capsule)
                 } else if !fema && zoom < 9 && Router.shared.current == nil {
-                    Text("Saved flood zones: Philadelphia, Hoboken, Ocean City, Manville. Zoom in.").font(.headline).multilineTextAlignment(.center).padding(10).background(.ultraThinMaterial, in: .rect(cornerRadius: 14))
+                    Text("Zoom in to see flood zones").font(.subheadline.weight(.semibold)).multilineTextAlignment(.center).padding(10).background(.ultraThinMaterial, in: .rect(cornerRadius: 14))
                 }
-                if !store.loading.isEmpty { ProgressView("Loading saved flood zones…").padding(10).background(.ultraThinMaterial, in: .capsule) }
+                if !store.loading.isEmpty { ProgressView("Loading zones…").padding(10).background(.ultraThinMaterial, in: .capsule) }
             }
             .padding(12)
         }
@@ -483,7 +476,6 @@ struct MapScreen: View {
             VStack(spacing: 8) {
                 if let r = Router.shared.current { RouteCard(route: r, online: store.online, steps: { directions = true }) }
                 else if store.report != nil { SafetyActions(store: store) }
-                HStack { MapDateTag(store: store); Spacer() }
                 StatusLine(text: statusText) {
                     MapFooter(store: store, fema: fema, outline: outline, osm: engine == "osm", zoom: zoom)
                 }
@@ -546,18 +538,24 @@ struct MapFooter: View {
 /// Small "Legend" chip; tap to open the full legend.
 struct LegendChip: View {
     let fema: Bool
-    @State private var open = false
     var body: some View {
+        let ui = MapUI.shared
         VStack(alignment: .leading, spacing: 6) {
-            Button { open.toggle(); flog.notice("[Flood] legend \(open ? "opened" : "closed", privacy: .public) by tap") } label: {
-                Label("Legend", systemImage: open ? "chevron.up" : "list.bullet").font(.caption.weight(.bold))
+            Button { ui.legendOpen.toggle(); flog.notice("[Flood] legend \(ui.legendOpen ? "opened" : "closed", privacy: .public) by tap") } label: {
+                Label("Legend", systemImage: ui.legendOpen ? "chevron.up" : "list.bullet").font(.caption.weight(.bold))
                     .padding(.horizontal, 10).padding(.vertical, 6).background(.ultraThinMaterial, in: .capsule)
             }.buttonStyle(.plain)
-            if open { Legend(fema: fema) }
+            if ui.legendOpen { Legend(fema: fema) }
         }
-        .onAppear { open = false; flog.notice("[Flood] legend shown collapsed") }   // always starts collapsed
-        .onChange(of: Router.shared.current?.id) { _, _ in open = false }   // a new route never opens it
+        .onAppear { if !Demo.layersShotRunning { ui.legendOpen = false } }      // starts collapsed
+        .onChange(of: Router.shared.current?.id) { _, _ in if !Demo.layersShotRunning { ui.legendOpen = false } }   // a new route never opens it
     }
+}
+
+/// Map-tab UI state shared with the demo shots (legend open/closed).
+@MainActor @Observable final class MapUI {
+    static let shared = MapUI()
+    var legendOpen = false
 }
 
 /// Two-line route card above the status card; tap to expand the explanation.
@@ -599,11 +597,11 @@ struct RouteCard: View {
             if online {
                 BigButton(title: "Open in Google Maps", icon: "arrow.up.forward.app.fill") { if let u = route.googleURL { UIApplication.shared.open(u) } }
             } else {
-                Text("Offline: follow the steps; Google Maps needs a connection.").font(.subheadline.weight(.semibold))
+                Text("Offline · use Steps").font(.subheadline.weight(.semibold))
             }
             HStack(spacing: 10) {
                 SecondButton(title: "Steps", icon: "list.number") { steps() }
-                SecondButton(title: expanded ? "Less" : "Why this route", icon: expanded ? "chevron.down" : "info.circle") { expanded.toggle() }
+                SecondButton(title: expanded ? "Less" : "Why", icon: expanded ? "chevron.down" : "info.circle") { expanded.toggle() }
             }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 16))
@@ -616,32 +614,32 @@ struct Legend: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Tap a row to show / hide").font(.caption2).foregroundStyle(.secondary)
+                Text("Tap to show / hide").font(.caption2).foregroundStyle(.secondary)
                 Spacer()
                 if !prefs.hidden.isEmpty { Button("Show all") { prefs.showAll() }.font(.caption2.weight(.bold)) }
             }
-            Text("WATER FORECAST NOW (NOAA)").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
+            Text("FORECAST (NOAA)").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
             row("forecast") {
                 RoundedRectangle(cornerRadius: 3).fill(Color(uiColor: Palette.forecastBlue).opacity(0.6)).frame(width: 18, height: 12)
-                Text(Router.shared.inundNote.isEmpty ? "where an inundation map exists" : Router.shared.inundNote)
+                Text("Forecast water")
             }
-            Text("FLOOD RISK ZONES (FEMA, long-term)").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).padding(.top, 2)
-            row("fema.ae") { swatch("hatch", Palette.amber); Text("A / AE: 1%-a-year (hatched)") }
-            row("fema.ve") { swatch("hatch", Palette.magenta); Text("VE: coastal waves (hatched)") }
-            row("fema.floodway") { swatch("cross", Palette.redOrange); Text("Floodway (cross-hatched)") }
-            row("fema.x02") { swatch("dots", Palette.tan); Text("0.2% / 500-yr (dots, dashed edge)") }
-            if fema { Text("FEMA raster online: its colours rotated away from blue").font(.caption2).foregroundStyle(.secondary) }
-            Text("NWS ALERTS · GAUGES · SHELTERS · ROUTE").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).padding(.top, 2)
-            row("alerts") { RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "W")), lineWidth: 2).frame(width: 18, height: 12); Text("NWS alerts (all)") }
-            row("alerts.warning", indent: true) { Text("warnings") }
-            row("alerts.advisory", indent: true) { Text("advisories") }
-            row("alerts.watch", indent: true) { Text("watches") }
+            Text("FEMA ZONES").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).padding(.top, 2)
+            row("fema.ae") { swatch("hatch", Palette.amber); Text("AE · 1% a year") }
+            row("fema.ve") { swatch("hatch", Palette.magenta); Text("VE · coastal waves") }
+            row("fema.floodway") { swatch("cross", Palette.redOrange); Text("Floodway") }
+            row("fema.x02") { swatch("dots", Palette.tan); Text("0.2% · 500-year") }
+            if fema { Text("FEMA online map").font(.caption2).foregroundStyle(.secondary) }
+            Text("LIVE").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).padding(.top, 2)
+            row("alerts") { RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "W")), lineWidth: 2).frame(width: 18, height: 12); Text("NWS alerts") }
+            row("alerts.warning", indent: true) { Text("Warnings") }
+            row("alerts.advisory", indent: true) { Text("Advisories") }
+            row("alerts.watch", indent: true) { Text("Watches") }
             row("gauges") {
                 ForEach([FloodCategory.action, .minor, .moderate, .major], id: \.self) { c in Circle().fill(Color(uiColor: Palette.category(c))).frame(width: 9, height: 9) }
-                Text("gauges: action → major")
+                Text("Gauges")
             }
-            row("shelters") { Circle().fill(Color(uiColor: UIColor(red: 0.1, green: 0.75, blue: 0.35, alpha: 1))).frame(width: 10, height: 10); Text("shelters (green = open)") }
-            row("route") { Capsule().fill(Color(uiColor: UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 1))).frame(width: 18, height: 5); Text("route") }
+            row("shelters") { Circle().fill(Color(uiColor: UIColor(red: 0.1, green: 0.75, blue: 0.35, alpha: 1))).frame(width: 10, height: 10); Text("Shelters") }
+            row("route") { Capsule().fill(Color(uiColor: UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 1))).frame(width: 18, height: 5); Text("Route") }
         }
         .font(.caption.weight(.semibold)).padding(8).background(.ultraThinMaterial, in: .rect(cornerRadius: 10))
     }

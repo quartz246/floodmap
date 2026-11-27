@@ -54,7 +54,7 @@ enum When {
 
 enum Demo {
     static let env = ProcessInfo.processInfo.environment
-    static var tab: Int? { ["here": 0, "map": 1, "ask": 2, "live": 3][(env["FLOOD_DEMO_TAB"] ?? "").lowercased()] }
+    static var tab: Int? { ["map": 0, "depth": 1, "here": 1, "ask": 2, "live": 3][(env["FLOOD_DEMO_TAB"] ?? "").lowercased()] }
     static var place: String? { env["FLOOD_DEMO_PLACE"].flatMap { $0.isEmpty ? nil : $0.lowercased() } }
     static var asks: [String] {
         if let many = env["FLOOD_DEMO_ASKS"], !many.isEmpty { return many.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
@@ -116,7 +116,7 @@ enum Demo {
             Task { @MainActor in await script(store: store, tab: { tabSetter($0) }) }
             return
         }
-        if zonesShot || flyoverName != nil || offlineStory || routeShot {
+        if zonesShot || flyoverName != nil || offlineStory || routeShot || layersShot != nil {
             nonisolated(unsafe) let tabSetter = setTab
             Task { @MainActor in _ = await shots(store: store, tab: { tabSetter($0) }) }
             return
@@ -130,7 +130,7 @@ enum Demo {
         if refresh { Live.refreshAll(store, reason: "demo flag") }
         if bgRefresh { Task { await Watcher.shared.check(reason: "demo flag") } }
         if routeShelter || routeTo != nil {
-            if tab == nil { setTab(1) }
+            if tab == nil { setTab(0) }
             try? await Task.sleep(for: .seconds(1.5))
             let mode = env["FLOOD_DEMO_ROUTE_MODE"].flatMap { RouteMode(rawValue: $0.lowercased()) } ?? RouteMode.preferred
             var start: SearchItem? = store.point.map { SearchItem(name: store.spotLabel, kind: "spot", p: $0) }
@@ -177,9 +177,9 @@ enum Demo {
         if store.online { Live.refreshAll(store, reason: "script start") }   // online scenes show fresh data
         try? await Task.sleep(for: .seconds(4))                    // let the region, pack and live refresh land
         // 1. Here: depth + person
-        scene(1, "here"); setTab(0); await wait("here")
+        scene(1, "here"); setTab(1); await wait("here")
         // 2. Map: NOAA forecast water (blue) vs FEMA risk zones (hatched)
-        scene(2, "map"); setTab(1)
+        scene(2, "map"); setTab(0)
         try? await Task.sleep(for: .seconds(1))
         if let c = store.report?.coord { MapCamera.shared.flyIn(to: c) }      // top-down -> z16.5, pitch 58, bearing 25
         await wait("map")
@@ -189,9 +189,9 @@ enum Demo {
         await AskModel.shared.ask("How deep could it get here?", store: store, mode: .auto, speak: speak)
         await wait("ask")
         // 4. Safety: another neighbourhood where the shortest way crosses flood-zone streets
-        scene(4, "safety"); setTab(1)
+        scene(4, "safety"); setTab(0)
         if let pair = safetyPair {
-            DemoPrompt.shared.caption = "Another neighborhood\n\(pair.name)"
+            DemoPrompt.shared.caption = pair.name
             // long pairs (over 3 mi): the camera rides the safe route first, then both lines
             if let r = await routePair(store), r.meters > 4800 { DemoPrompt.shared.caption = nil; await Tour.followRoute(r, seconds: t["follow"] ?? 14) }
         } else {
@@ -204,7 +204,7 @@ enum Demo {
         await wait("safety")
         // FLOOD_DEMO_ONLINE_ONLY=1: end with the Google Maps hand-off (same URL as the button) instead of the offline half
         if env["FLOOD_DEMO_ONLINE_ONLY"] == "1" {
-            setTab(1); try? await Task.sleep(for: .seconds(3))      // the route card with its Google Maps button
+            setTab(0); try? await Task.sleep(for: .seconds(3))      // the route card with its Google Maps button
             let url = Router.shared.current?.googleURL
             var opened = false
             if let url { opened = await UIApplication.shared.open(url) }
@@ -214,7 +214,7 @@ enum Demo {
         }
         // 5. Airplane Mode: a small strip at the top while the app keeps running (route on the map), then the
         //    offline scenes back to back with no pause: zone close-ups, what is saved, route, depth, on-device Ask.
-        scene(5, "airplane"); setTab(1)
+        scene(5, "airplane"); setTab(0)
         _ = await waitOffline()
         await offlineHalf(store: store, tab: setTab, savedFirst: false, firstScene: 6)
     }

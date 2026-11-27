@@ -16,7 +16,26 @@ struct CountyInfo: Codable, Sendable, Hashable, Identifiable {
     var id: String { fips }
     func contains(_ p: Pt) -> Bool { p.x >= bbox[0] && p.x <= bbox[2] && p.y >= bbox[1] && p.y <= bbox[3] }
     /// NWS county UGC code, e.g. NJC017.
-    var ugc: String { (fips.hasPrefix("34") ? "NJC" : fips.hasPrefix("42") ? "PAC" : "??C") + fips.suffix(3) }
+    var ugc: String { (["34": "NJC", "42": "PAC", "36": "NYC"][String(fips.prefix(2))] ?? "??C") + fips.suffix(3) }
+}
+
+/// County polygons bundled as county_c<fips>.json (GeoJSON geometry, Census TIGERweb, simplified ~100 m):
+/// used only where two county boxes overlap (Hudson County NJ and Manhattan across the Hudson).
+enum CountyShapes {
+    nonisolated(unsafe) private static var cache: [String: [[Pt]]] = [:]
+    static func rings(_ fips: String) -> [[Pt]]? {
+        if let r = cache[fips] { return r.isEmpty ? nil : r }
+        var out: [[Pt]] = []
+        if let u = Pack.url("county_c\(fips).json"), let d = try? Data(contentsOf: u),
+           let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let g = j["geometry"] as? [String: Any] {
+            func ring(_ a: Any) -> [Pt] { (a as? [[Double]] ?? []).compactMap { $0.count >= 2 ? Pt(x: $0[0], y: $0[1]) : nil } }
+            if g["type"] as? String == "Polygon", let c = g["coordinates"] as? [Any], let outer = c.first { out = [ring(outer)] }
+            if g["type"] as? String == "MultiPolygon", let c = g["coordinates"] as? [[Any]] { out = c.compactMap { $0.first }.map(ring) }
+        }
+        cache[fips] = out
+        return out.isEmpty ? nil : out
+    }
+    static func contains(_ fips: String, _ p: Pt) -> Bool? { rings(fips).map { $0.contains { Geo.inRing(p, $0) } } }
 }
 
 enum Counties {
@@ -25,11 +44,17 @@ enum Counties {
         CountyInfo(fips: "42101", name: "Philadelphia County, PA", bbox: [-75.2803, 39.867, -74.9558, 40.1379]),
         CountyInfo(fips: "34009", name: "Cape May County, NJ", bbox: [-75.06, 38.85, -74.54, 39.33]),
         CountyInfo(fips: "34035", name: "Somerset County, NJ", bbox: [-74.80, 40.40, -74.46, 40.78]),
+        CountyInfo(fips: "36061", name: "New York County, NY", bbox: [-74.0472, 40.6795, -73.9071, 40.8822]),
     ]
-    static func at(_ p: Pt) -> CountyInfo? { list.first { $0.contains(p) } }
+    /// Box first; where boxes overlap, the county polygon decides.
+    static func at(_ p: Pt) -> CountyInfo? {
+        let hits = list.filter { $0.contains(p) }
+        if hits.count <= 1 { return hits.first }
+        return hits.first { CountyShapes.contains($0.fips, p) == true } ?? hits.first
+    }
     static func named(_ fips: String) -> CountyInfo? { list.first { $0.fips == fips } }
     /// Bundled demo region -> county.
-    static let regionFips = ["philadelphia": "42101", "hoboken": "34017", "oceancity": "34009", "manville": "34035"]
+    static let regionFips = ["philadelphia": "42101", "hoboken": "34017", "oceancity": "34009", "manville": "34035", "manhattan": "36061"]
 }
 
 // MARK: - Remote Config
@@ -69,7 +94,10 @@ enum RemoteSettings {
             }
             if marks.count >= 3 { Depth.marks = marks }
         }
-        if let d = rc["pack_list"].stringValue.data(using: .utf8), !d.isEmpty, let l = try? JSONDecoder().decode([CountyInfo].self, from: d), !l.isEmpty { Counties.list = l }
+        // a remote list adds or updates counties; built-in ones it does not name stay (their data ships in the app)
+        if let d = rc["pack_list"].stringValue.data(using: .utf8), !d.isEmpty, let l = try? JSONDecoder().decode([CountyInfo].self, from: d), !l.isEmpty {
+            Counties.list = l + Counties.list.filter { c in !l.contains { $0.fips == c.fips } }
+        }
         if let d = rc["routing_penalties"].stringValue.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d) as? [String: NSNumber] {
             for (k, v) in o { routing[k] = v.doubleValue }
         }

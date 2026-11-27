@@ -64,7 +64,8 @@ enum SavedInventory {
     }
 
     static let basemapNames = ["us": "USA overview (z0-7)", "c42101": "Philadelphia County", "c34017": "Hudson County (Hoboken)",
-                               "c34009": "Cape May County (Ocean City)", "c34035": "Somerset County (Manville)"]
+                               "c34009": "Cape May County (Ocean City)", "c34035": "Somerset County (Manville)",
+                               "c36061": "New York County (Manhattan)"]
 
     static func basemap() -> [SavedRow] {
         let all = files(Basemap.dir)
@@ -82,8 +83,8 @@ enum SavedInventory {
             let dir = PackManager.root.appendingPathComponent("\(m.fips)/v\(m.version)")
             let fs = files(dir)
             let got = (try? dir.appendingPathComponent("manifest.json").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-            let when = got.map { "downloaded \(When.short($0)) (\(When.age($0)))" } ?? "download time unknown"
-            return SavedRow(id: "pack-\(m.fips)", title: "\(m.name) · pack v\(m.version)", detail: "\(when) · built \(m.built_at.prefix(10)) · sha256 checked",
+            let when = got.map { "downloaded \(When.short($0))" } ?? "download time unknown"
+            return SavedRow(id: "pack-\(m.fips)", title: "\(m.name) · pack v\(m.version)", detail: "\(when) · sha256 checked",
                             bytes: fs.map(size).reduce(0, +), files: fs.count)
         }
     }
@@ -106,18 +107,18 @@ struct SavedOfflineView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(SavedInventory.mb(total)) saved on this phone").font(.title2.weight(.heavy))
-                        Text("Saved while online. Served from the phone's storage when the power, the network or Wi-Fi is out: no server, no signal needed.")
+                        Text("Saved while online. Works with no network.")
                             .font(.subheadline)
-                        Label(store.online ? "Online now" : "Offline now: everything below still works", systemImage: store.online ? "wifi" : "wifi.slash")
+                        Label(store.online ? "Online" : "Offline · all of this still works", systemImage: store.online ? "wifi" : "wifi.slash")
                             .font(.subheadline.weight(.bold)).foregroundStyle(store.online ? Color.primary : Color.warn)
                     }
                 }
                 Section("County packs downloaded (Firebase Hosting)") {
-                    if packs.isEmpty { Text("None downloaded yet. The 4 built-in areas below work offline.").font(.subheadline) }
+                    if packs.isEmpty { Text("None yet. Built-in areas work offline.").font(.subheadline) }
                     ForEach(packs) { row($0) }
                     if !pm.downloading.isEmpty { ProgressView("Downloading \(pm.downloading.sorted().joined(separator: ", "))… checking sha256") }
                     if !pm.lastNote.isEmpty { Text(pm.lastNote).font(.subheadline.weight(.semibold)).foregroundStyle(.green) }
-                    Button("Update packs now (download again + sha256 check)") {
+                    Button("Update packs now") {
                         let f = store.point.flatMap { Counties.at($0)?.fips }
                         let all = Set(pm.wanted().keys).union(f.map { [$0] } ?? [])
                         for fips in all.sorted() { Task { await pm.ensure(fips, reason: "saved screen", reinstall: true) } }
@@ -129,11 +130,11 @@ struct SavedOfflineView: View {
                 Section("Live feeds (stop updating offline)") {
                     feed("NWS flood alerts", store.alerts?.fetched, store.alerts?.origin.rawValue)
                     feed("River + tide gauges", store.gauges?.fetched, store.gauges?.origin.rawValue)
-                    Text("Offline, the app shows the last saved copy and its age. It never shows saved data as live.").font(.caption).foregroundStyle(.secondary)
+                    Text("Offline: last saved copy, with its age.").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Firestore offline cache") {
-                    Text("Saved places on this phone: \(CloudStore.shared.places.count)").font(.subheadline)
-                    if let c = cacheCount { Text("Firestore cache (read with no server): \(c) place\(c == 1 ? "" : "s")").font(.subheadline) }
+                    Text("Saved places: \(CloudStore.shared.places.count)").font(.subheadline)
+                    if let c = cacheCount { Text("In Firestore cache: \(c)").font(.subheadline) }
                     if !cacheNote.isEmpty { Text(cacheNote).font(.caption).foregroundStyle(.secondary) }
                 }
             }
@@ -172,9 +173,9 @@ struct SavedOfflineView: View {
         if Cloud.enabled, let uid = CloudStore.shared.uid {
             do {
                 let snap = try await Firestore.firestore().collection("users/\(uid)/places").getDocuments(source: .cache)
-                cacheCount = snap.documents.count; cacheNote = "Persistent cache on, up to 100 MB"
+                cacheCount = snap.documents.count; cacheNote = "Cache up to 100 MB"
             } catch { cacheCount = nil; cacheNote = "Cache read failed: \((error as NSError).localizedDescription)" }
-        } else { cacheNote = Cloud.enabled ? "Not signed in yet: places are kept in this phone's settings" : "Cloud off in this build: places are kept in this phone's settings" }
+        } else { cacheNote = Cloud.enabled ? "Not signed in yet · kept on phone" : "Cloud off · kept on phone" }
         let packs = SavedInventory.downloaded()
         flog.notice("[Flood] saved-for-offline online=\(store.online) app=\(SavedInventory.mb(b.map(\.bytes).reduce(0, +)), privacy: .public) (\(b.map(\.files).reduce(0, +)) files) map=\(SavedInventory.mb(m.map(\.bytes).reduce(0, +)), privacy: .public) packs=[\(packs.map { "\($0.title) \(SavedInventory.mb($0.bytes)) \($0.files) files" }.joined(separator: "; "), privacy: .public)] places=\(CloudStore.shared.places.count) cache=\(cacheCount ?? -1) ms=\(When.ms(since: t0))")
         for r in b + m { flog.notice("[Flood] saved \(r.title, privacy: .public): \(SavedInventory.mb(r.bytes), privacy: .public), \(r.files) files, \(r.detail, privacy: .public)") }

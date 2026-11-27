@@ -85,11 +85,11 @@ struct DepthHero: View {
             }
             Text(shortTitle(kind)).font(.title3.weight(.semibold)).foregroundStyle(.secondary)
             WaterFigure(depth: max(0, d ?? 0), known: d != nil)
-                .frame(height: 230)
+                .frame(height: 260)
                 .animation(.easeInOut(duration: 0.8), value: d ?? 0)
                 .accessibilityHidden(true)
             Button { details.toggle() } label: {
-                Label(details ? "Hide details" : "Details: other floods, how it's worked out", systemImage: details ? "chevron.up" : "chevron.down")
+                Label(details ? "Hide details" : "Details", systemImage: details ? "chevron.up" : "chevron.down")
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain)
             if details { WaterCard(report: report, kind: $kind) }
@@ -99,10 +99,10 @@ struct DepthHero: View {
     }
     func shortTitle(_ k: ScenarioKind) -> String {
         switch k {
-        case .base: "in a 100-year flood, at this spot"
-        case .forecast: "at the forecast crest, at this spot"
-        case .now: "with the water level now, at this spot"
-        case .record: "if the record flood came back"
+        case .base: "100-year flood"
+        case .forecast: "Forecast crest"
+        case .now: "Water level now"
+        case .record: "Record flood"
         }
     }
 }
@@ -116,11 +116,11 @@ struct StatusLine<Detail: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             Button { open.toggle() } label: {
                 HStack {
-                    Text(text).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(text).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer()
-                    Image(systemName: open ? "chevron.down" : "chevron.up")
+                    Image(systemName: open ? "chevron.down" : "chevron.up").font(.footnote).foregroundStyle(.secondary)
                 }
-                .frame(minHeight: 44).contentShape(Rectangle())
+                .frame(minHeight: 34).contentShape(Rectangle())
             }.buttonStyle(.plain)
             if open { detail() }
         }

@@ -155,24 +155,28 @@ def run():
                     dd3 = (lat - la_) ** 2 + ((lon - lo_) * k) ** 2
                     return next(int(i) for i in np.argsort(dd3)[:200] if any(E["fl"][e] & 1 for e in adj[i]))
                 before = detours(nodes(plain)); picks = []; remaining = before; after = len(before); gap = 0.0
-                while len(picks) < 3 and remaining:
-                    nxt = max(remaining, key=lambda d: d[1] - d[0])
-                    if nxt in picks: break
-                    picks.append(nxt)
-                    wps = []
-                    for d in sorted(picks):
-                        e = safe[min(len(safe) - 1, (d[0] + d[1]) // 2)]
-                        wps.append(((lat[E["a"][e]] + lat[E["b"][e]]) / 2, (lon[E["a"][e]] + lon[E["b"][e]]) / 2))
-                    stops = [sn] + [nearest_node(a_, b_) for a_, b_ in wps] + [tn]
+                def evaluate(ks):
+                    stops = [sn]
+                    for kk in sorted(ks): stops += [sn_nodes[kk], sn_nodes[kk + 1]]
+                    stops.append(tn)
                     forced = []
                     for a_, b_ in zip(stops, stops[1:]):
                         if a_ != b_: forced += astar(a_, b_, None) or []
                     fn = [sn]
                     for e in forced:
                         a_, b_ = int(E["a"][e]), int(E["b"][e]); fn.append(b_ if a_ == fn[-1] else a_)
-                    remaining = detours(fn); after = len(remaining)
                     fl_, fo_ = lat[fn], lon[fn]
-                    gap = max(float(np.min(np.hypot((fo_ - lon[n]) * 111320 * k, (fl_ - lat[n]) * 110540))) for n in sn_nodes)
+                    g_ = max(float(np.min(np.hypot((fo_ - lon[n]) * 111320 * k, (fl_ - lat[n]) * 110540))) for n in sn_nodes)
+                    return detours(fn), g_
+                while len(picks) < 3 and remaining:
+                    nxt = max(remaining, key=lambda d: d[1] - d[0]); best = None
+                    for f in (0.5, 1 / 3, 2 / 3):
+                        kk = min(len(safe) - 1, max(0, nxt[0] + int((nxt[1] - nxt[0]) * f)))
+                        if kk + 1 >= len(sn_nodes) or kk in picks: continue
+                        r_, g_ = evaluate(picks + [kk])
+                        if best is None or (len(r_), g_) < (len(best[1]), best[2]): best = (kk, r_, g_)
+                    if best is None: break
+                    picks.append(best[0]); remaining = best[1]; after = len(remaining); gap = best[2]
                     if not remaining or gap <= 50: break
                 hand = {"waypoints": len(picks), "divergences_before": len(before), "divergences_after": after, "max_gap_m": round(gap)}
                 out.append({"county": cname, "handoff": hand, "fips": fips, "score": round(score, 1),

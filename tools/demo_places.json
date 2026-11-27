@@ -88,5 +88,23 @@
    11.1
   ],
   "fema_zone": "AE"
+ },
+ {
+  "id": "manhattan",
+  "name": "Lower Manhattan NY: 161 Front Street",
+  "region": "manhattan",
+  "lon": -74.005049,
+  "lat": 40.70598,
+  "address": "161 Front Street",
+  "ground_1m": 5.81,
+  "ground_at": "2026-11-27T23:20:15+00:00",
+  "bfe": 11,
+  "sample_n": 40,
+  "sample_depth_ft": [
+   -0.9,
+   5.2,
+   8.5
+  ],
+  "fema_zone": "AE"
  }
 ]
