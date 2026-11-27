@@ -1,0 +1,63 @@
+{
+ "rid": "c34017",
+ "fips": "34017",
+ "built_at": "2026-11-27T10:17:33+00:00",
+ "edges": 50492,
+ "sources": [
+  {
+   "id": "slr",
+   "kind": "coastal",
+   "name": "NOAA OCM coastal inundation (sea level rise viewer), connected areas",
+   "url": "https://coast.noaa.gov/arcgis/rest/services/dc_slr",
+   "gauge": "BATN6",
+   "station": "8518750 The Battery",
+   "level_unit": "ft above MHHW",
+   "mhhw_stage": 5.05,
+   "levels": [
+    1,
+    2,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "missing_levels": [
+    3
+   ],
+   "edges_file": "inund_c34017_slr.bin",
+   "lowlying_file": "inund_c34017_slr_low.bin",
+   "images": {
+    "1": "inund_c34017_slr_1.png",
+    "2": "inund_c34017_slr_2.png",
+    "4": "inund_c34017_slr_4.png",
+    "5": "inund_c34017_slr_5.png",
+    "6": "inund_c34017_slr_6.png",
+    "7": "inund_c34017_slr_7.png",
+    "8": "inund_c34017_slr_8.png",
+    "9": "inund_c34017_slr_9.png",
+    "10": "inund_c34017_slr_10.png"
+   },
+   "image_bbox": [
+    -74.1661,
+    40.642,
+    -73.9847,
+    40.8233
+   ],
+   "fetched": "2026-11-27T10:17:33+00:00",
+   "flooded_edges_by_level": [
+    509,
+    759,
+    3661,
+    7561,
+    10872,
+    13823,
+    16727,
+    18788,
+    19953
+   ]
+  }
+ ]
+}

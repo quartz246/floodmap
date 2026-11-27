@@ -209,6 +209,26 @@
    "source": "Adapted from NWS Turn Around Don't Drown (weather.gov/safety/flood-turn-around-dont-drown), NWS flood safety (weather.gov/safety/flood) and Ready.gov Floods (ready.gov/floods). Static text written into the pack; not live.",
    "bytes": 1809
   },
+  "inund_c34009.json": {
+   "fetched": null,
+   "source": null,
+   "bytes": 1232
+  },
+  "inund_c34017.json": {
+   "fetched": null,
+   "source": null,
+   "bytes": 1216
+  },
+  "inund_c34035.json": {
+   "fetched": null,
+   "source": null,
+   "bytes": 6161
+  },
+  "inund_c42101.json": {
+   "fetched": null,
+   "source": null,
+   "bytes": 1230
+  },
   "national.json": {
    "fetched": "2026-11-27T07:18:47+00:00",
    "source": "NOAA NWS eventdriven map services (WWA watches/warnings/advisories; NWPS river gauges)",
@@ -262,7 +282,7 @@
   "shelters.json": {
    "fetched": "2026-11-27T06:59:10+00:00",
    "source": "FEMA ESF#6 Shelter System (formerly National Shelter System), gis.fema.gov NSS/FEMA_NSS layers 0 (open) + 5 (all locations)",
-   "bytes": 547260
+   "bytes": 709550
   },
   "tides.json": {
    "fetched": "2026-11-27T06:59:04+00:00",
@@ -306,6 +326,36 @@
   "elev_philadelphia.bin": {
    "bytes": 1840312
   },
+  "inund_c34009_slr.bin": {
+   "bytes": 26322
+  },
+  "inund_c34009_slr_low.bin": {
+   "bytes": 26322
+  },
+  "inund_c34017_slr.bin": {
+   "bytes": 50492
+  },
+  "inund_c34017_slr_low.bin": {
+   "bytes": 50492
+  },
+  "inund_c34035_bdkn4.bin": {
+   "bytes": 104718
+  },
+  "inund_c34035_bkwn4.bin": {
+   "bytes": 104718
+  },
+  "inund_c34035_miln4.bin": {
+   "bytes": 104718
+  },
+  "inund_c34035_mnvn4.bin": {
+   "bytes": 104718
+  },
+  "inund_c42101_slr.bin": {
+   "bytes": 161768
+  },
+  "inund_c42101_slr_low.bin": {
+   "bytes": 161768
+  },
   "roads_c34009.bin": {
    "bytes": 1139004
   },
@@ -319,5 +369,5 @@
    "bytes": 6699964
   }
  },
- "total_mb": 33.95
+ "total_mb": 35.02
 }

@@ -331,7 +331,7 @@ struct MapScreen: View {
         ZStack(alignment: .top) {
             if engine == "osm" {
                 MapLibreFloodMap(regions: loaded, femaTiles: fema, national: store.national?.value, spot: store.report?.coord,
-                                 gauges: gs, shelters: sh, route: Router.shared.current, recenterToken: recenter, zoom: Demo.zoom,
+                                 gauges: gs, shelters: sh, route: Router.shared.current, recenterToken: recenter, inund: Router.shared.inundStates(), zoom: Demo.zoom,
                                  onLongPress: { c in store.spot = .pinned(c) },
                                  onSelectGauge: { gauge = $0 }, onSelectShelter: { shelter = $0 },
                                  onZoom: { z in if abs(z - zoom) > 0.25 { zoom = z } })
@@ -455,8 +455,14 @@ struct RouteCard: View {
     var steps: () -> Void
     @State private var expanded = false
     var short: String {
-        let risk = route.blockedUsed > 0 ? "⚠ \(route.blockedUsed) risky segment\(route.blockedUsed == 1 ? "" : "s")"
-            : route.avoided > 0 ? "avoids \(route.avoided) flooded" : route.zoneUsed > 0 ? "\(route.zoneUsed) in flood zone" : "no flooded segments"
+        let risk: String
+        if !route.inundNote.isEmpty {
+            risk = route.underwaterUsed > 0 ? "⚠ \(route.underwaterUsed) forecast underwater"
+                : route.underwaterAvoided > 0 ? "avoids \(route.underwaterAvoided) underwater" : "none forecast underwater"
+        } else {
+            risk = route.blockedUsed > 0 ? "⚠ \(route.blockedUsed) risky segment\(route.blockedUsed == 1 ? "" : "s")"
+                : route.avoided > 0 ? "avoids \(route.avoided) flooded" : route.zoneUsed > 0 ? "\(route.zoneUsed) in flood zone" : "no flooded segments"
+        }
         let name = route.toName.components(separatedBy: " (").first ?? route.toName
         return "\(name) · \(Say.mi(route.meters)) · \(Say.minutes(route.seconds).replacingOccurrences(of: "about ", with: "")) · \(risk)"
     }
@@ -481,6 +487,8 @@ struct Legend: View {
     let fema: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            Text("Forecast flooding").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
+            swatch(UIColor(red: 40 / 255, green: 120 / 255, blue: 1, alpha: 1), Router.shared.inundNote.isEmpty ? "inundation map (where available)" : Router.shared.inundNote)
             Text("NWS flood alerts").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
             swatch(Palette.alert(sig: "W"), "Warning")
             swatch(Palette.alert(sig: "Y"), "Advisory")

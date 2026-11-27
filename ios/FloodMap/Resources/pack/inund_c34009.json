@@ -1,0 +1,63 @@
+{
+ "rid": "c34009",
+ "fips": "34009",
+ "built_at": "2026-11-27T10:20:46+00:00",
+ "edges": 26322,
+ "sources": [
+  {
+   "id": "slr",
+   "kind": "coastal",
+   "name": "NOAA OCM coastal inundation (sea level rise viewer), connected areas",
+   "url": "https://coast.noaa.gov/arcgis/rest/services/dc_slr",
+   "gauge": "ONCN4",
+   "station": "Great Egg Harbor Bay at Ocean City",
+   "level_unit": "ft above MHHW",
+   "mhhw_stage": 4.3,
+   "levels": [
+    1,
+    2,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "missing_levels": [
+    3
+   ],
+   "edges_file": "inund_c34009_slr.bin",
+   "lowlying_file": "inund_c34009_slr_low.bin",
+   "images": {
+    "1": "inund_c34009_slr_1.png",
+    "2": "inund_c34009_slr_2.png",
+    "4": "inund_c34009_slr_4.png",
+    "5": "inund_c34009_slr_5.png",
+    "6": "inund_c34009_slr_6.png",
+    "7": "inund_c34009_slr_7.png",
+    "8": "inund_c34009_slr_8.png",
+    "9": "inund_c34009_slr_9.png",
+    "10": "inund_c34009_slr_10.png"
+   },
+   "image_bbox": [
+    -75.1685,
+    38.7887,
+    -74.4649,
+    39.3244
+   ],
+   "fetched": "2026-11-27T10:20:46+00:00",
+   "flooded_edges_by_level": [
+    707,
+    2341,
+    6928,
+    9342,
+    11206,
+    12369,
+    13322,
+    14548,
+    15415
+   ]
+  }
+ ]
+}

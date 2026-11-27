@@ -12,6 +12,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
     let shelters: [Shelter]
     let route: RouteResult?
     let recenterToken: Int
+    var inund: [(rid: String, state: InundState)] = []
     var zoom: Double?
     var onLongPress: (CLLocationCoordinate2D) -> Void
     var onSelectGauge: (Gauge) -> Void
@@ -129,6 +130,30 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     style.addLayer(line)
                 }
                 flog.notice("[Flood] maplibre zones polygons=\(feats.count)")
+            }
+
+            // "Forecast flooding": the inundation map image for the current/forecast level (blue), per library
+            let ikey = p.inund.map { "\($0.rid)-\($0.state.source.id)-\($0.state.index)" }.joined(separator: ",")
+            if changedKey("inund", ikey) {
+                for l in style.layers where l.identifier.hasPrefix("inund-") { style.removeLayer(l) }
+                for s in style.sources where s.identifier.hasPrefix("inund-") { style.removeSource(s) }
+                var shown = 0
+                for (rid, st) in p.inund where st.index >= 0 && st.source.imageBbox.count == 4 {
+                    let lvl = st.source.levels[st.index]
+                    let key = st.source.kind == "coastal" ? String(Int(lvl)) : String(st.index)
+                    guard let file = st.source.images[key], let url = Pack.url(file) else { continue }
+                    let b = st.source.imageBbox
+                    let quad = MLNCoordinateQuad(topLeft: .init(latitude: b[3], longitude: b[0]), bottomLeft: .init(latitude: b[1], longitude: b[0]),
+                                                 bottomRight: .init(latitude: b[1], longitude: b[2]), topRight: .init(latitude: b[3], longitude: b[2]))
+                    let id = "inund-\(rid)-\(st.source.id)"
+                    let src = MLNImageSource(identifier: id, coordinateQuad: quad, url: url)
+                    style.addSource(src)
+                    let layer = MLNRasterStyleLayer(identifier: id, source: src)
+                    layer.rasterOpacity = NSExpression(forConstantValue: 0.75)
+                    if let below = style.layer(withIdentifier: "alerts-fill") { style.insertLayer(layer, below: below) } else { style.addLayer(layer) }
+                    shown += 1
+                }
+                flog.notice("[Flood] maplibre forecast flooding layers=\(shown) [\(p.inund.map { "\($0.state.source.id)@\($0.state.levelText)" }.joined(separator: ", "), privacy: .public)]")
             }
 
             // NWS alert polygons

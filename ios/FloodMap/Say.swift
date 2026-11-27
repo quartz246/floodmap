@@ -102,8 +102,17 @@ enum Say {
     }
 
     /// Route card summary and the route tool's sentence (same logic, so the card never contradicts the counts).
-    static func route(to: String, meters: Double, seconds: Double, mode: String, blocked: Int, zone: Int, avoided: Int, why: String) -> String {
+    static func route(to: String, meters: Double, seconds: Double, mode: String, blocked: Int, zone: Int, avoided: Int, why: String,
+                      underwaterAvoided: Int = 0, underwaterUsed: Int = 0, inund: String = "") -> String {
         var s = "\(to): \(mi(meters)) by road, \(minutes(seconds)) \(mode == "walk" ? "walking" : "driving")"
+        if !inund.isEmpty {
+            // inundation map in use: only streets the map puts under water count as flooded
+            if underwaterAvoided > 0 { s += ", avoids \(underwaterAvoided) street segment\(underwaterAvoided == 1 ? "" : "s") forecast to be underwater at the crest (\(inund))" }
+            else { s += ", no street on the direct way is forecast underwater (\(inund))" }
+            if underwaterUsed > 0 { s += "; still crosses \(underwaterUsed) forecast underwater (no dry way exists)" }
+            else if zone > 0 { s += "; \(zone) segment\(zone == 1 ? "" : "s") in a FEMA flood zone but not forecast underwater" }
+            return s + "." + (why.isEmpty ? "" : " \(why)")
+        }
         if blocked > 0 {
             s += avoided > 0 ? ", avoids \(avoided) flooded road segment\(avoided == 1 ? "" : "s") but still passes \(blocked) that may be flooded (no fully dry way exists)"
                              : ", passes \(blocked) road segment\(blocked == 1 ? "" : "s") that may be flooded (no fully dry way exists)"
