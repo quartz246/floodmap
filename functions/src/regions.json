@@ -1,6 +1,123 @@
 [
- {"fips": "34017", "name": "Hudson County, NJ", "state": "NJ", "bbox": [-74.166, 40.643, -73.984, 40.823], "gauges": ["BATN6"], "tides": ["8518750"]},
- {"fips": "42101", "name": "Philadelphia County, PA", "state": "PA", "bbox": [-75.2803, 39.867, -74.9558, 40.1379], "gauges": ["PHBP1", "PADP1", "PHDP1", "DRCP1"], "tides": ["8545240"]},
- {"fips": "34009", "name": "Cape May County, NJ", "state": "NJ", "bbox": [-75.05, 38.85, -74.54, 39.33], "gauges": ["ONCN4", "SICN4", "AVLN4"], "tides": ["8534720", "8536110"]},
- {"fips": "34035", "name": "Somerset County, NJ", "state": "NJ", "bbox": [-74.80, 40.40, -74.46, 40.78], "gauges": ["MNVN4", "WETN4", "BDKN4", "MITN4"], "tides": []}
+ {
+  "fips": "34009",
+  "name": "Cape May County, NJ",
+  "state": "NJ",
+  "bbox": [
+   -75.1685,
+   38.7887,
+   -74.4649,
+   39.3244
+  ],
+  "gauges": [
+   "ALCN4",
+   "AVLN4",
+   "BVVN4",
+   "CAPN4",
+   "CMAN4",
+   "LWSD1",
+   "MGTN4",
+   "ONCN4",
+   "SDNN4",
+   "SHBN4",
+   "SICN4",
+   "TUKN4"
+  ],
+  "tides": [
+   "8534720",
+   "8536110"
+  ]
+ },
+ {
+  "fips": "34017",
+  "name": "Hudson County, NJ",
+  "state": "NJ",
+  "bbox": [
+   -74.1661,
+   40.642,
+   -73.9847,
+   40.8233
+  ],
+  "gauges": [
+   "BATN6",
+   "BGNN6",
+   "NWKN4",
+   "THRN4"
+  ],
+  "tides": [
+   "8518750"
+  ]
+ },
+ {
+  "fips": "34035",
+  "name": "Somerset County, NJ",
+  "state": "NJ",
+  "bbox": [
+   -74.7979,
+   40.3737,
+   -74.4018,
+   40.7583
+  ],
+  "gauges": [
+   "BDBN4",
+   "BDKN4",
+   "BKWN4",
+   "BMDN4",
+   "BTMN4",
+   "CAMN4",
+   "FARN4",
+   "GBKN4",
+   "GRBN4",
+   "GTNN4",
+   "HAMN4",
+   "LABN4",
+   "MDBN4",
+   "MDSN4",
+   "MILN4",
+   "MITN4",
+   "MNVN4",
+   "MRTN4",
+   "NBAN4",
+   "NSNN4",
+   "PTVN4",
+   "REAN4",
+   "RRTN4",
+   "SBNN4",
+   "SBRN4",
+   "SMVN4",
+   "SPTN4",
+   "STBN4",
+   "WETN4",
+   "WHTN4",
+   "WTCN4"
+  ],
+  "tides": []
+ },
+ {
+  "fips": "42101",
+  "name": "Philadelphia County, PA",
+  "state": "PA",
+  "bbox": [
+   -75.2803,
+   39.8675,
+   -74.9558,
+   40.138
+  ],
+  "gauges": [
+   "BDSP1",
+   "CHRN4",
+   "CMMP1",
+   "DRCP1",
+   "FCRP1",
+   "HDDN4",
+   "LNGP1",
+   "PADP1",
+   "PHBP1",
+   "PHDP1",
+   "PLLP1"
+  ],
+  "tides": [
+   "8545240"
+  ]
+ }
 ]

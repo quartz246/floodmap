@@ -13,7 +13,7 @@ import regions from "./regions.json";
     console.log(`${r.fips} ${r.name}: alerts=${sum.alerts.length} [${sum.alerts.map((a) => a.event).join("; ")}] gauges=${Object.keys(sum.gauges).length} tides=${Object.keys(sum.tides).length} open_shelters=${sum.shelters_open.length} errors=${JSON.stringify(sum.errors)} doc=${(bytes / 1024).toFixed(1)} KB ${Date.now() - t} ms`);
     const fresh = newWarnings([], sum.alerts);
     const again = newWarnings(sum.alerts, sum.alerts);
-    console.log(`   push test: first run would push ${fresh.length}, second run ${again.length}`);
+    console.log(`   new-warning test: first run ${fresh.length}, second run ${again.length} (dedupe)`);
   }
   console.log(`total ${Date.now() - t0} ms`);
 })();

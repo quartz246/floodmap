@@ -17,20 +17,16 @@ targets:
           - "Resources/pack/**"
           - "GoogleService-Info.plist"
           - "Info.plist"
-          - "FloodMap.entitlements"
       # Offline data pack as a folder reference: new pack files need no project edits.
       - path: FloodMap/Resources/pack
         type: folder
         buildPhase: resources
-    # Push (FCM) needs the aps-environment entitlement and the remote-notification background mode.
-    entitlements:
-      path: FloodMap/FloodMap.entitlements
-      properties:
-        aps-environment: development
+    # Silent background refresh (BGAppRefreshTask). No push, no entitlements: works on a free Apple team.
     info:
       path: FloodMap/Info.plist
       properties:
-        UIBackgroundModes: [remote-notification, fetch]
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.viabox.floodmap.ig67b1.refresh]
     postBuildScripts:
       # GoogleService-Info.plist is gitignored. If it is present on the Mac it is copied into the app;
       # without it the app runs device-only (Apple's on-device model), which is also how CI builds it.
@@ -71,8 +67,6 @@ targets:
         product: FirebaseAuth
       - package: Firebase
         product: FirebaseFirestore
-      - package: Firebase
-        product: FirebaseMessaging
       - package: Firebase
         product: FirebaseRemoteConfig
       - package: Firebase

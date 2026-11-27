@@ -1,13 +1,12 @@
 // Flood Map cloud side (Firebase, Blaze). Runs as the functions' runtime service account: no keys anywhere.
 //  liveFetch  every 5 min: NWS alerts, NWPS gauges, CO-OPS tides, FEMA open shelters -> regions/{fips}/live/summary;
-//             FCM push to topic county_<fips> for each new flood warning.
+//             new flood warnings are logged (no push: the app polls on open / background refresh).
 //  packIndex  when tools/upload_packs.py uploads packs/<fips>/v<n>/manifest.json to Storage -> Firestore packs/{fips}.
 import { setGlobalOptions, logger } from "firebase-functions/v2";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onObjectFinalized } from "firebase-functions/v2/storage";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { getMessaging } from "firebase-admin/messaging";
 import { getStorage } from "firebase-admin/storage";
 import { summarize, stateAlerts, newWarnings, LiveSummary, RegionCfg } from "./live";
 import regions from "./regions.json";
@@ -28,20 +27,8 @@ export const liveFetch = onSchedule({ schedule: "every 5 minutes", maxInstances:
     const prev = (await ref.get()).data() as LiveSummary | undefined;
     const sum = await summarize(r, byState[r.state] ?? null);
     await ref.set(sum);
+    // No push (user decision): new warnings are only logged; the app checks on open and in background refresh.
     const fresh = newWarnings(prev?.alerts, sum.alerts);
-    for (const a of fresh) {
-      try {
-        const id = await getMessaging().send({
-          topic: `county_${r.fips}`,
-          notification: { title: `Flood warning for ${r.name}`, body: a.headline.slice(0, 180) },
-          data: { type: "warning", fips: r.fips, alert_id: a.id, event: a.event },
-          apns: { headers: { "apns-priority": "10" }, payload: { aps: { "content-available": 1, sound: "default" } } },
-        });
-        logger.info("push sent", { fips: r.fips, event: a.event, id });
-      } catch (e) {
-        logger.error("push failed", { fips: r.fips, err: String(e) });
-      }
-    }
     logger.info("region live", { fips: r.fips, alerts: sum.alerts.length, gauges: Object.keys(sum.gauges).length, tides: Object.keys(sum.tides).length,
       open_shelters: sum.shelters_open.length, new_warnings: fresh.length, errors: sum.errors });
   }

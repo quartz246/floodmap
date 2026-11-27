@@ -15,6 +15,14 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             StatusBanner(store: store)
+            if let b = Watcher.shared.banner {
+                HStack(alignment: .top) {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.title2)
+                    Text(b).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+                    Button { Watcher.shared.dismissBanner() } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
+                }
+                .padding(12).foregroundStyle(.white).background(Color.warn)
+            }
             TabView(selection: $tab) {
                 Tab("Here", systemImage: "figure.stand", value: 0) { HereView(store: store, picking: $picking) }
                 Tab("Map", systemImage: "map.fill", value: 1) { MapScreen(store: store, picking: $picking) }
@@ -31,6 +39,7 @@ struct ContentView: View {
         .onChange(of: tab) { _, t in log.notice("[Flood] tab \(["here", "map", "ask", "live"][t], privacy: .public)") }
         .onChange(of: phase) { _, p in
             if p == .active, store.online { Live.refreshAll(store, reason: "foreground") }
+            if p == .active { Task { await Watcher.shared.check(reason: "foreground") } }
         }
         .task {
             // Keep live data fresh while the app is open and online: every 10 minutes.
@@ -86,9 +95,8 @@ struct HereView: View {
                     if let p = store.point, !CloudStore.shared.places.contains(where: { Geo.dist($0.point, p) < 30 }) {
                         Button {
                             CloudStore.shared.save(name: store.spotLabel, at: p)
-                            Push.shared.askPermission()
                         } label: {
-                            Label("Save this place · get flood warnings for it", systemImage: "star.fill").font(.headline).frame(maxWidth: .infinity).padding(12)
+                            Label("Save this place (keeps its county map offline)", systemImage: "star.fill").font(.headline).frame(maxWidth: .infinity).padding(12)
                                 .background(Color.card, in: .rect(cornerRadius: 14))
                         }.buttonStyle(.plain)
                     }

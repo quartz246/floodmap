@@ -1,11 +1,10 @@
 import Foundation
 import UIKit
 import CryptoKit
-import UserNotifications
+import BackgroundTasks
 import FirebaseCore
 import FirebaseAuth
 import FirebaseFirestore
-import FirebaseMessaging
 import FirebaseRemoteConfig
 import FirebaseStorage
 
@@ -37,7 +36,7 @@ enum Counties {
 // MARK: - Remote Config
 
 enum RemoteSettings {
-    static let defaults: [String: NSObject] = [
+    nonisolated(unsafe) static let defaults: [String: NSObject] = [
         "model_cloud": "gemini-3.5-flash-lite" as NSString,
         "depth_bands": #"[["ankle",0.4],["knee",1.6],["waist",3.3],["chest",4.2],["shoulder",4.7],["neck",5.0],["head",5.75]]"# as NSString,
         "pack_list": "" as NSString,
@@ -153,7 +152,6 @@ final class CloudStore {
                 if let err { log.error("[Flood] place write failed: \((err as NSError).localizedDescription, privacy: .public)") }
             }
         }
-        Push.shared.syncTopics()
         PackManager.shared.refresh(reason: "place saved")
     }
 
@@ -161,7 +159,6 @@ final class CloudStore {
         places.removeAll { $0.id == p.id }
         persist()
         if let uid { Firestore.firestore().document("users/\(uid)/places/\(p.id)").delete() }
-        Push.shared.syncTopics()
     }
 
     func listenPlaces() {
@@ -250,7 +247,7 @@ final class PackManager {
         return w
     }
 
-    /// Weekly check, or immediately for a warning / push / new saved place.
+    /// Weekly check, or immediately for a warning / new saved place.
     func refresh(reason: String, force: Bool = false) {
         guard Cloud.enabled else { return }
         let days = RemoteConfig.remoteConfig()["pack_refresh_days"].numberValue.doubleValue
@@ -312,86 +309,94 @@ final class PackManager {
     }
 }
 
-// MARK: - Push (FCM): token in Firestore, topics per saved-place county, pack download on a warning
+// MARK: - Silent check-and-refresh (no push, no notifications: user decision)
 
+/// On app open / foreground, in a silent BGAppRefreshTask, and with FLOOD_DEMO_BGREFRESH=1: read the live
+/// summaries for the saved places' counties (Firestore, else NWS directly), and when a new flood warning or
+/// watch covers one, refresh that county's pack. The result shows as an in-app banner, never a notification.
 @MainActor
-final class Push: NSObject {
-    static let shared = Push()
-    private(set) var token: String?
+@Observable
+final class Watcher {
+    static let shared = Watcher()
+    static let taskId = "com.viabox.floodmap.ig67b1.refresh"
+    private(set) var banner: String?
+    @ObservationIgnored private var running = false
+    @ObservationIgnored private var seen: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "seenAlerts") ?? [])
 
-    func start(_ app: UIApplication) {
-        guard Cloud.enabled else { return }
-        Messaging.messaging().delegate = self
-        UNUserNotificationCenter.current().delegate = self
-        app.registerForRemoteNotifications()
-        log.notice("[Flood] push: registering for remote notifications")
-    }
-
-    func askPermission() {
-        Task {
-            let ok = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-            log.notice("[Flood] push permission \(ok ? "granted" : "denied", privacy: .public)")
+    nonisolated static func register() {
+        let ok = BGTaskScheduler.shared.register(forTaskWithIdentifier: taskId, using: nil) { task in
+            nonisolated(unsafe) let t = task
+            Task { @MainActor in
+                schedule()
+                t.expirationHandler = { log.notice("[Flood] bg refresh expired") }
+                let ok = await Watcher.shared.check(reason: "background")
+                t.setTaskCompleted(success: ok)
+            }
         }
+        log.notice("[Flood] bg refresh registered=\(ok)")
     }
 
-    func tokenUpdated(_ t: String) {
-        token = t
-        log.notice("[Flood] fcm token received (\(t.count) chars)")
-        syncTopics()
+    nonisolated static func schedule() {
+        let r = BGAppRefreshTaskRequest(identifier: taskId)
+        r.earliestBeginDate = Date(timeIntervalSinceNow: 20 * 60)
+        do { try BGTaskScheduler.shared.submit(r); log.notice("[Flood] bg refresh scheduled (earliest 20 min)") }
+        catch { log.error("[Flood] bg refresh schedule failed: \((error as NSError).localizedDescription, privacy: .public)") }
     }
 
-    /// Subscribe to county_<fips> for every saved place; record the device under users/{uid}/devices.
-    func syncTopics() {
-        guard Cloud.enabled, let token else { return }
-        let topics = Set(CloudStore.shared.places.compactMap(\.fips)).map { "county_\($0)" }.sorted()
-        for t in topics { Messaging.messaging().subscribe(toTopic: t) }
-        if let uid = CloudStore.shared.uid {
-            let id = SHA256.hash(data: Data(token.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
-            Firestore.firestore().document("users/\(uid)/devices/\(id)").setData(["token": token, "platform": "ios", "topics": topics, "updated_at": FieldValue.serverTimestamp()], merge: true)
+    func dismissBanner() { banner = nil }
+
+    @discardableResult
+    func check(reason: String) async -> Bool {
+        guard !running else { return false }
+        running = true
+        defer { running = false }
+        let t0 = Date()
+        // Counties to watch: saved places, else the spot's county.
+        var places: [(name: String, fips: String)] = CloudStore.shared.places.compactMap { p in p.fips.map { (p.name, $0) } }
+        if places.isEmpty, let p = Store.shared.point, let c = Counties.at(p) { places = [(Store.shared.spotLabel, c.fips)] }
+        var byCounty: [String: [NWSAlert]] = [:]
+        var source = "nws"
+        if Cloud.enabled {
+            for f in Set(places.map(\.fips)) {
+                if let snap = try? await Firestore.firestore().document("regions/\(f)/live/summary").getDocument(), let x = snap.data() {
+                    let live = CloudStore.parse(f, x, cache: snap.metadata.isFromCache)
+                    byCounty[f] = live.alerts
+                    Store.shared.mergeCloud(live)
+                    source = "firestore"
+                }
+            }
         }
-        log.notice("[Flood] push topics \(topics.joined(separator: ","), privacy: .public)")
-    }
-
-    func handle(_ info: [AnyHashable: Any]) async {
-        guard (info["type"] as? String) == "warning", let fips = info["fips"] as? String else { return }
-        log.notice("[Flood] push warning for \(fips, privacy: .public): \(info["event"] as? String ?? "", privacy: .public) -> pack download")
-        await PackManager.shared.ensure(fips, reason: "push")
-        Live.refreshAll(Store.shared, reason: "push")
-    }
-}
-
-extension Push: @preconcurrency MessagingDelegate {
-    func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
-        if let fcmToken { tokenUpdated(fcmToken) }
-    }
-}
-
-extension Push: @preconcurrency UNUserNotificationCenterDelegate {
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        await handle(notification.request.content.userInfo)
-        return [.banner, .sound, .list]
-    }
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        await handle(response.notification.request.content.userInfo)
+        if byCounty.isEmpty, let a = await Live.fetchAlerts() {
+            for f in Set(places.map(\.fips)) {
+                guard let c = Counties.named(f) else { continue }
+                let word = c.name.components(separatedBy: " County").first ?? c.name
+                byCounty[f] = a.alerts.filter { $0.ugc.contains(c.ugc) || $0.area.localizedCaseInsensitiveContains(word) }
+            }
+            Store.shared.alerts = Fed(value: a, fetched: Date(), origin: .live)
+        }
+        var warnings = 0, refreshed: [String] = [], lines: [String] = []
+        for (f, alerts) in byCounty {
+            let flood = alerts.filter { $0.active && $0.isFlood && ($0.event.localizedCaseInsensitiveContains("warning") || $0.event.localizedCaseInsensitiveContains("watch")) }
+            warnings += flood.count
+            let fresh = flood.filter { !seen.contains($0.id) }
+            guard let first = fresh.first else { continue }
+            fresh.forEach { seen.insert($0.id) }
+            let ok = await PackManager.shared.ensure(f, reason: "new \(first.event)")
+            if ok { refreshed.append(f) }
+            let who = places.first { $0.fips == f }?.name ?? Counties.named(f)?.name ?? f
+            lines.append("\(first.event) for \(who).\(ok ? " Offline map updated." : "")")
+        }
+        UserDefaults.standard.set(Array(seen.suffix(200)), forKey: "seenAlerts")
+        if !lines.isEmpty { banner = lines.joined(separator: " ") }
+        log.notice("[Flood] bg refresh reason=\(reason, privacy: .public) source=\(source, privacy: .public) counties=\(byCounty.keys.sorted().joined(separator: ","), privacy: .public) warnings=\(warnings) new=\(lines.count) packs refreshed=[\(refreshed.joined(separator: ","), privacy: .public)] ms=\(When.ms(since: t0))")
+        return true
     }
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        Push.shared.start(application)
+        Watcher.register()
+        Watcher.schedule()
         return true
-    }
-    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        guard Cloud.enabled else { return }
-        Messaging.messaging().apnsToken = deviceToken
-        log.notice("[Flood] apns token ok (\(deviceToken.count) bytes)")
-    }
-    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
-        log.error("[Flood] apns registration failed: \((error as NSError).localizedDescription, privacy: .public)")
-    }
-    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
-        log.notice("[Flood] background push received")
-        await Push.shared.handle(userInfo)
-        return .newData
     }
 }

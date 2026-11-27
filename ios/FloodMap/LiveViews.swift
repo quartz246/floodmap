@@ -27,7 +27,7 @@ struct LiveView: View {
                     if !pm.downloading.isEmpty { ProgressView("Downloading \(pm.downloading.sorted().joined(separator: ", "))…") }
                     if !pm.lastNote.isEmpty { Text(pm.lastNote).font(.caption).foregroundStyle(.secondary) }
                     Button("Update packs now (home, saved places, warned counties)") { pm.refresh(reason: "button", force: true) }.disabled(!store.online || !Cloud.enabled)
-                    Button("Get flood warning alerts for saved places") { Push.shared.askPermission(); Push.shared.syncTopics() }.disabled(!Cloud.enabled)
+                    Button("Check saved places for flood warnings now") { Task { await Watcher.shared.check(reason: "button") } }
                 }
 
                 Section("NWS alerts · NJ + PA") {
