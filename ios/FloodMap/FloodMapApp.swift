@@ -154,30 +154,35 @@ enum Demo {
         if let r = Router.shared.current { MapCamera.shared.tiltRoute(r) }      // tilted route, both pins above the card
         if let r = Router.shared.current { flog.notice("[Flood] scene 3 route \(r.toName, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) google_button=\(store.online)") }
         await wait("safety")
+        // 4. Same question ONLINE: Gemini through Firebase AI Logic (badge shows the source)
+        scene(4, "ask-cloud"); setTab(2)
+        flog.notice("[Flood] script device model: \(Assistant.modelStatus(), privacy: .public)")
+        await AskModel.shared.ask("How deep could it get here?", store: store, mode: .auto, speak: speak)
+        await wait("ask")
         // 4. Airplane Mode: on-screen prompt, wait until the phone is really offline (max 60 s)
         flog.notice("[Flood] scene airplane cue epoch=\(Date().timeIntervalSince1970, format: .fixed(precision: 2)): toggle Airplane Mode now")
-        scene(4, "airplane")
+        scene(5, "airplane")
         let cue = Date()
         while Store.shared.online && Date().timeIntervalSince(cue) < 60 {
             DemoPrompt.shared.text = "✈️ Turn on Airplane Mode now (and Wi-Fi off) · \(60 - Int(Date().timeIntervalSince(cue))) s"
             try? await Task.sleep(for: .milliseconds(250))
         }
         if Store.shared.online {
-            flog.notice("[Flood] scene 4 still online after 60 s")
+            flog.notice("[Flood] scene 5 still online after 60 s")
             DemoPrompt.shared.text = "⚠️ Still online: this take is NOT offline"
         } else {
-            flog.notice("[Flood] scene 4 offline detected after \(Date().timeIntervalSince(cue), format: .fixed(precision: 1)) s")
+            flog.notice("[Flood] scene 5 offline detected after \(Date().timeIntervalSince(cue), format: .fixed(precision: 1)) s")
             DemoPrompt.shared.text = nil
             try? await Task.sleep(for: .seconds(2))                  // let the OFFLINE banner settle
         }
         // 5. Offline: map + route, then depth
-        scene(5, "offline"); setTab(1)
+        scene(6, "offline"); setTab(1)
         try? await Task.sleep(for: .seconds(1))
         MapCamera.shared.alive()                                            // short tilt move: the map is live offline
         try? await Task.sleep(for: .seconds(max(1, (t["offline"] ?? 12) / 2 - 1)))
         setTab(0); try? await Task.sleep(for: .seconds((t["offline"] ?? 12) / 2))
         // 6. Ask on device (spoken when FLOOD_DEMO_SPEAK=1)
-        scene(6, "ask"); setTab(2)
+        scene(7, "ask-device"); setTab(2)
         await AskModel.shared.ask("How deep could it get here?", store: store, mode: .auto, speak: speak)
         await wait("ask")
         if !Store.shared.online { DemoPrompt.shared.text = "✅ Done · you can turn Airplane Mode off" }
