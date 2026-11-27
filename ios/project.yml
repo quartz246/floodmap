@@ -4,6 +4,9 @@ options:
   deploymentTarget:
     iOS: "27.0"
 packages:
+  MapLibre:
+    url: https://github.com/maplibre/maplibre-gl-native-distribution
+    exactVersion: 7.1.0
   Firebase:
     url: https://github.com/firebase/firebase-ios-sdk
     from: 13.2.0
@@ -15,10 +18,15 @@ targets:
       - path: FloodMap
         excludes:
           - "Resources/pack/**"
+          - "Resources/basemap/**"
           - "GoogleService-Info.plist"
           - "Info.plist"
       # Offline data pack as a folder reference: new pack files need no project edits.
       - path: FloodMap/Resources/pack
+        type: folder
+        buildPhase: resources
+      # OSM vector basemap (Protomaps PMTiles), glyphs and sprites for MapLibre, as a folder reference.
+      - path: FloodMap/Resources/basemap
         type: folder
         buildPhase: resources
     # Silent background refresh (BGAppRefreshTask). No push, no entitlements: works on a free Apple team.
@@ -59,6 +67,8 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1"
     dependencies:
+      - package: MapLibre
+        product: MapLibre
       - package: Firebase
         product: FirebaseAILogic
       - package: Firebase

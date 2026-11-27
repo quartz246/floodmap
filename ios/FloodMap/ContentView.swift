@@ -304,6 +304,7 @@ struct MapScreen: View {
     @Binding var picking: Bool
     @AppStorage("baseMode") private var baseRaw = BaseMode.auto.rawValue
     @AppStorage("zoneMode") private var zoneRaw = ZoneMode.auto.rawValue
+    @AppStorage("mapEngine") private var engine = Demo.osmMap ? "osm" : "apple"
     @State private var recenter = 0
     @State private var zoom = 3.0
     @State private var gauge: Gauge?
@@ -321,6 +322,14 @@ struct MapScreen: View {
         let gs = (store.gauges?.value.gauges.values).map { Array($0) } ?? []
         let sh = store.shelters?.value.shelters ?? []
         ZStack(alignment: .top) {
+            if engine == "osm" {
+                BasemapPreview(center: store.report?.coord, zoom: Demo.zoom)
+                    .ignoresSafeArea(edges: .horizontal)
+                    .overlay(alignment: .bottomLeading) {
+                        Text(Basemap.attribution).font(.caption2.weight(.semibold)).padding(6)
+                            .background(.ultraThinMaterial, in: .rect(cornerRadius: 6)).padding(.leading, 8).padding(.bottom, 150)
+                    }
+            } else {
             FloodMapView(regions: loaded, showOutline: outline, femaTiles: fema, states: store.states, national: store.national?.value,
                          spot: store.report?.coord, simulated: store.isSimulated, gauges: gs, shelters: sh, recenterToken: recenter,
                          route: Router.shared.current, roads: roads,
@@ -328,6 +337,7 @@ struct MapScreen: View {
                          onSelectGauge: { gauge = $0 }, onSelectShelter: { shelter = $0 },
                          onZoom: { z in if abs(z - zoom) > 0.25 { zoom = z } })
                 .ignoresSafeArea(edges: .horizontal)
+            }
             VStack(spacing: 8) {
                 HStack(alignment: .top) {
                     Legend(fema: fema)
@@ -336,6 +346,10 @@ struct MapScreen: View {
                         Menu {
                             Picker("Flood zones", selection: $zoneRaw) { ForEach(ZoneMode.allCases) { Text($0.label).tag($0.rawValue) } }
                             Picker("Base map", selection: $baseRaw) { ForEach(BaseMode.allCases) { Text($0.label).tag($0.rawValue) } }
+                            Picker("Map engine", selection: $engine) {
+                                Text("Apple Maps (current)").tag("apple")
+                                Text("OSM basemap preview (MapLibre)").tag("osm")
+                            }
                         } label: { Image(systemName: "square.3.layers.3d").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
                         Button { recenter += 1 } label: { Image(systemName: "scope").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
                         Button { picking = true } label: { Image(systemName: "mappin.and.ellipse").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }

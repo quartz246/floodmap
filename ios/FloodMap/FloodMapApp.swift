@@ -67,6 +67,9 @@ enum Demo {
     }
     static var scrollPerson: Bool { env["FLOOD_DEMO_SCROLL"]?.lowercased() == "person" }
     static var speak: Bool { env["FLOOD_DEMO_SPEAK"] == "1" }
+    static var zoom: Double? { env["FLOOD_DEMO_ZOOM"].flatMap(Double.init) }
+    /// FLOOD_DEMO_MAP=osm opens the Map tab on the MapLibre / OSM basemap preview.
+    static var osmMap: Bool { env["FLOOD_DEMO_MAP"]?.lowercased() == "osm" }
     static var bgRefresh: Bool { env["FLOOD_DEMO_BGREFRESH"] == "1" }
     static var routeShelter: Bool { env["FLOOD_DEMO_ROUTE"] == "1" }
     static var routeFrom: String? { env["FLOOD_DEMO_ROUTE_FROM"].flatMap { $0.isEmpty ? nil : $0 } }
