@@ -114,11 +114,21 @@ const tv = r => (Array.isArray(r) ? { t: r[0], v: r[1] } : r);
 // ---------- shelters ----------
 
 const HIGH = new Set(['high', 'floodway', 'high_coastal']);
-/** FEMA flags (fp100 / surge, as on iOS) plus the pack's point-in-zone check when the builder added it (zone_risk). */
-export const shelterInFlood = s => s.fp100 === 'YES' || s.surge === 'YES' || HIGH.has(s.zone_risk);
-export const titleCase = s => (s ?? '').toLowerCase().replace(/(^|[\s\-/(])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+/** In a FEMA high-risk zone (A/AE/AO/VE/floodway) per the pack's flood check (docs/PACK_FORMAT.md §8). */
+export const shelterInZone = s => HIGH.has(s.zone_risk ?? '');
+/** ... or FEMA's own shelter record says floodplain/surge (Pack.swift inFloodplain). */
+export const shelterInFlood = s => shelterInZone(s) || s.fp100 === 'YES' || s.surge === 'YES';
+/** Foundation's String.capitalized: first letter of each word upper, the rest lower. */
+export const titleCase = s => (s ?? '').toLowerCase().replace(/(^|[^a-z0-9'])([a-z])/g, (m, a, b) => a + b.toUpperCase());
 export const shelterTitle = s => titleCase(s.name);
 export const shelterAddress = s => [titleCase(s.address), titleCase(s.city), s.state ?? ''].filter(Boolean).join(', ');
+export const shelterOrg = s => ((s.org ?? '').trim() ? titleCase(s.org) : null);
+/** "⚠ in flood zone AE (floodway), about 1.9 ft deep in a 100-year flood" or null. */
+export function shelterZoneWarning(s) {
+  if (!shelterInZone(s) || !s.fld_zone) return s.fp100 === 'YES' || s.surge === 'YES' ? '⚠ FEMA lists this site in a flood or surge area' : null;
+  const d = s.depth100 != null ? (s.depth100 > 0.05 ? `, about ${fmt(s.depth100, 1)} ft deep in a 100-year flood` : '') : '';
+  return `⚠ in flood zone ${s.fld_zone}${(s.zone_sub ?? '').toUpperCase().includes('FLOODWAY') ? ' (floodway)' : ''}${d}`;
+}
 
 // ---------- the report ----------
 

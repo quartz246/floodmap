@@ -319,14 +319,19 @@ export function buildSearch(list) {
   return out;
 }
 
-/** Same matching as Router.find: every token contained; the first limit*4 hits ranked by prefix, then length. */
+const oneEdit = (a, b) => { if (a.length !== b.length) return false; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i] && ++n > 1) return false; return true; };
+
+/** Same matching as Router.find: every typed word must start a word of the entry (one typo allowed in words of
+ * 5+ letters); the first limit*4 hits ranked by whole-prefix, then length. */
 export function searchIndex(index, q, limit = 25) {
   const s = q.trim().toLowerCase();
   if (!s) return [];
   const tokens = s.split(' ').filter(Boolean);
+  const wordMatch = (tok, words) => words.some(w => w.startsWith(tok) || (tok.length >= 5 && w.length >= tok.length && oneEdit(w.slice(0, tok.length), tok)));
   const hits = [];
   for (const it of index) {
-    if (tokens.every(t => it.lower.includes(t))) { hits.push(it); if (hits.length >= limit * 4) break; }
+    const words = it.lower.split(/[ \-,]/).filter(Boolean);
+    if (tokens.every(t => wordMatch(t, words))) { hits.push(it); if (hits.length >= limit * 4) break; }
   }
   hits.sort((a, b) => ((a.lower.startsWith(s) ? 0 : 1) - (b.lower.startsWith(s) ? 0 : 1)) || (a.lower.length - b.lower.length));
   return hits.slice(0, limit).map(({ name, kind, p }) => ({ name, kind, p }));

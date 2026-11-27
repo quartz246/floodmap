@@ -1,0 +1,305 @@
+import SwiftUI
+import MapLibre
+
+/// Step 2b: the flood map on MapLibre over the OSM basemap. Overlays are MapLibre sources/layers added on top
+/// of the basemap layers (z-order: basemap < FEMA raster / saved zones < alerts < route < gauges < shelters < spot).
+struct MapLibreFloodMap: UIViewRepresentable {
+    let regions: [RegionData]
+    let femaTiles: Bool
+    let national: NationalFile?
+    let spot: CLLocationCoordinate2D?
+    let gauges: [Gauge]
+    let shelters: [Shelter]
+    let route: RouteResult?
+    let recenterToken: Int
+    var zoom: Double?
+    var onLongPress: (CLLocationCoordinate2D) -> Void
+    var onSelectGauge: (Gauge) -> Void
+    var onSelectShelter: (Shelter) -> Void
+    var onZoom: (Double) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> MLNMapView {
+        let m = MLNMapView(frame: .zero, styleURL: Basemap.styleURL())
+        m.delegate = context.coordinator
+        m.logoView.isHidden = true
+        m.attributionButton.isHidden = true
+        if let s = spot { m.setCenter(s, zoomLevel: zoom ?? 15, animated: false) }
+        else { m.setCenter(CLLocationCoordinate2D(latitude: 39.0, longitude: -96.5), zoomLevel: zoom ?? 3, animated: false) }
+        m.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
+        m.addGestureRecognizer(UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.longPress(_:))))
+        context.coordinator.started = Date()
+        flog.notice("[Flood] maplibre map open")
+        return m
+    }
+
+    func updateUIView(_ m: MLNMapView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.sync(m)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, @preconcurrency MLNMapViewDelegate {
+        var parent: MapLibreFloodMap
+        var started = Date()
+        private var changed = Date()
+        private var styleReady = false
+        private var keys: [String: String] = [:]
+        private var lastSpot: CLLocationCoordinate2D?
+        private var recenter = 0
+        private var routeId: UUID?
+
+        init(_ p: MapLibreFloodMap) { parent = p }
+
+        // MARK: style + overlays
+
+        func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
+            flog.notice("[Flood] basemap style loaded sources=\(style.sources.count) layers=\(style.layers.count) in \(When.ms(since: self.started)) ms")
+            styleReady = true
+            keys = [:]
+            sync(mapView)
+        }
+
+        func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: any Error) {
+            flog.error("[Flood] basemap failed: \((error as NSError).localizedDescription, privacy: .public)")
+        }
+
+        private func changedKey(_ name: String, _ key: String) -> Bool {
+            if keys[name] == key { return false }
+            keys[name] = key
+            return true
+        }
+
+        private func setShape(_ style: MLNStyle, _ id: String, _ shape: MLNShape?) -> MLNShapeSource {
+            if let s = style.source(withIdentifier: id) as? MLNShapeSource { s.shape = shape; return s }
+            let s = MLNShapeSource(identifier: id, shape: shape, options: nil)
+            style.addSource(s)
+            return s
+        }
+
+        static func color(_ c: UIColor) -> NSExpression { NSExpression(forConstantValue: c) }
+
+        func sync(_ m: MLNMapView) {
+            guard styleReady, let style = m.style else { return }
+            let p = parent
+            let t0 = Date()
+
+            // FEMA NFHL raster online (zones are drawn by FEMA only at 1:36,112+, so z11-13 ask for bigger images)
+            if changedKey("fema", "\(p.femaTiles)") {
+                for z in [11, 12, 13, 14] {
+                    if let l = style.layer(withIdentifier: "fema\(z)") { style.removeLayer(l) }
+                    if let s = style.source(withIdentifier: "fema\(z)") { style.removeSource(s) }
+                    guard p.femaTiles else { continue }
+                    let px = z >= 14 ? 512 : 256 << (14 - z)
+                    let url = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=\(px),\(px)&format=png32&transparent=true&layers=show:28&f=image"
+                    let src = MLNRasterTileSource(identifier: "fema\(z)", tileURLTemplates: [url],
+                                                  options: [.tileSize: 256, .minimumZoomLevel: z, .maximumZoomLevel: z >= 14 ? 22 : z])
+                    style.addSource(src)
+                    let l = MLNRasterStyleLayer(identifier: "fema\(z)", source: src)
+                    l.minimumZoomLevel = Float(z)
+                    if z < 14 { l.maximumZoomLevel = Float(z + 1) }
+                    l.rasterOpacity = NSExpression(forConstantValue: 0.7)
+                    style.addLayer(l)
+                }
+            }
+
+            // saved FEMA zone polygons (offline / pack mode)
+            let zkey = "\(!p.femaTiles)|\(p.regions.map(\.region.id).sorted())"
+            if changedKey("zones", zkey) {
+                var feats: [MLNPolygonFeature] = []
+                if !p.femaTiles {
+                    for d in p.regions {
+                        for z in d.zones where z.risk != .minimal && z.risk != .water {
+                            if let f = Self.polygon(z.rings) { f.attributes = ["risk": z.risk.rawValue]; feats.append(f) }
+                        }
+                    }
+                }
+                let src = setShape(style, "zones", MLNShapeCollectionFeature(shapes: feats))
+                if style.layer(withIdentifier: "zones-fill") == nil {
+                    let fill = MLNFillStyleLayer(identifier: "zones-fill", source: src)
+                    fill.fillColor = NSExpression(format: "MLN_MATCH(risk, 'high_coastal', %@, 'floodway', %@, 'high', %@, 'moderate', %@, %@)",
+                                                  Palette.risk(.high_coastal), Palette.risk(.floodway), Palette.risk(.high), Palette.risk(.moderate), Palette.risk(.undetermined))
+                    fill.fillOpacity = NSExpression(forConstantValue: 0.42)
+                    style.addLayer(fill)
+                    let line = MLNLineStyleLayer(identifier: "zones-line", source: src)
+                    line.lineColor = fill.fillColor
+                    line.lineWidth = NSExpression(forConstantValue: 0.8)
+                    line.minimumZoomLevel = 13
+                    style.addLayer(line)
+                }
+                flog.notice("[Flood] maplibre zones polygons=\(feats.count)")
+            }
+
+            // NWS alert polygons
+            if changedKey("alerts", p.national?.fetched ?? "") {
+                var feats: [MLNPolygonFeature] = []
+                for a in p.national?.alerts ?? [] {
+                    for ring in a.rings where ring.count >= 4 {
+                        var cs = ring.map { CLLocationCoordinate2D(latitude: $0[1], longitude: $0[0]) }
+                        let f = MLNPolygonFeature(coordinates: &cs, count: UInt(cs.count))
+                        f.attributes = ["sig": a.sig]
+                        feats.append(f)
+                    }
+                }
+                let src = setShape(style, "alerts", MLNShapeCollectionFeature(shapes: feats))
+                if style.layer(withIdentifier: "alerts-fill") == nil {
+                    let c = NSExpression(format: "MLN_MATCH(sig, 'W', %@, 'Y', %@, %@)", Palette.alert(sig: "W"), Palette.alert(sig: "Y"), Palette.alert(sig: "A"))
+                    let fill = MLNFillStyleLayer(identifier: "alerts-fill", source: src)
+                    fill.fillColor = c; fill.fillOpacity = NSExpression(forConstantValue: 0.18)
+                    style.addLayer(fill)
+                    let line = MLNLineStyleLayer(identifier: "alerts-line", source: src)
+                    line.lineColor = c; line.lineWidth = NSExpression(forConstantValue: 1.5)
+                    style.addLayer(line)
+                }
+            }
+
+            // route (cyan), risky parts (orange)
+            if p.route?.id != routeId || keys["route"] == nil {
+                keys["route"] = "x"
+                var shapes: [MLNShape & MLNFeature] = []
+                var risky: [MLNShape & MLNFeature] = []
+                if let r = p.route {
+                    var cs = r.points.map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }
+                    shapes.append(MLNPolylineFeature(coordinates: &cs, count: UInt(cs.count)))
+                    for seg in r.riskySegments where seg.count >= 2 {
+                        var c2 = seg.map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }
+                        risky.append(MLNPolylineFeature(coordinates: &c2, count: UInt(c2.count)))
+                    }
+                    if p.route?.id != routeId, cs.count >= 2 {
+                        let lats = cs.map(\.latitude), lons = cs.map(\.longitude)
+                        let b = MLNCoordinateBounds(sw: .init(latitude: lats.min()!, longitude: lons.min()!), ne: .init(latitude: lats.max()!, longitude: lons.max()!))
+                        m.setVisibleCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 170, left: 40, bottom: 230, right: 60), animated: true, completionHandler: nil)
+                    }
+                }
+                let rs = setShape(style, "route", MLNShapeCollectionFeature(shapes: shapes))
+                let rk = setShape(style, "route-risky", MLNShapeCollectionFeature(shapes: risky))
+                if style.layer(withIdentifier: "route-line") == nil {
+                    let casing = MLNLineStyleLayer(identifier: "route-casing", source: rs)
+                    casing.lineColor = Self.color(.black); casing.lineWidth = NSExpression(forConstantValue: 9); casing.lineOpacity = NSExpression(forConstantValue: 0.6)
+                    casing.lineCap = NSExpression(forConstantValue: "round"); casing.lineJoin = NSExpression(forConstantValue: "round")
+                    style.addLayer(casing)
+                    let line = MLNLineStyleLayer(identifier: "route-line", source: rs)
+                    line.lineColor = Self.color(UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 1)); line.lineWidth = NSExpression(forConstantValue: 6)
+                    line.lineCap = NSExpression(forConstantValue: "round"); line.lineJoin = NSExpression(forConstantValue: "round")
+                    style.addLayer(line)
+                    let rl = MLNLineStyleLayer(identifier: "route-risky", source: rk)
+                    rl.lineColor = Self.color(UIColor(red: 1, green: 0.45, blue: 0.1, alpha: 1)); rl.lineWidth = NSExpression(forConstantValue: 7)
+                    rl.lineCap = NSExpression(forConstantValue: "round")
+                    style.addLayer(rl)
+                }
+                routeId = p.route?.id
+                if let r = p.route { flog.notice("[Flood] maplibre route points=\(r.points.count) risky=\(r.riskySegments.count)") }
+            }
+
+            // gauges (pack gauges + national gauges at action+), coloured by flood category
+            let gkey = "\(p.gauges.map { $0.lid + "\($0.worst)" }.joined())|\(p.national?.gauges.count ?? 0)"
+            if changedKey("gauges", gkey) {
+                var feats: [MLNPointFeature] = []
+                let local = Set(p.gauges.map(\.lid))
+                for g in p.gauges {
+                    let f = MLNPointFeature(); f.coordinate = g.coord; f.attributes = ["lid": g.lid, "cat": g.worst.rawValue]; feats.append(f)
+                }
+                for g in p.national?.gauges ?? [] where !local.contains(g.lid) {
+                    let f = MLNPointFeature(); f.coordinate = .init(latitude: g.lat, longitude: g.lon); f.attributes = ["lid": g.lid, "cat": g.category.rawValue]; feats.append(f)
+                }
+                let src = setShape(style, "gauges", MLNShapeCollectionFeature(shapes: feats))
+                if style.layer(withIdentifier: "gauges") == nil {
+                    let c = MLNCircleStyleLayer(identifier: "gauges", source: src)
+                    c.circleColor = NSExpression(format: "MLN_MATCH(cat, 'major', %@, 'moderate', %@, 'minor', %@, 'action', %@, 'no_flooding', %@, %@)",
+                                                 Palette.category(.major), Palette.category(.moderate), Palette.category(.minor), Palette.category(.action), Palette.category(.none), Palette.category(.unknown))
+                    c.circleRadius = NSExpression(forConstantValue: 7)
+                    c.circleStrokeColor = Self.color(.white); c.circleStrokeWidth = NSExpression(forConstantValue: 1.5)
+                    style.addLayer(c)
+                }
+            }
+
+            // shelters: green open, grey designated, orange ring when in a flood zone
+            let skey = "\(p.shelters.count)|\(p.shelters.filter(\.open).count)|\(p.shelters.filter(\.inFloodZone).count)"
+            if changedKey("shelters", skey) {
+                let feats: [MLNPointFeature] = p.shelters.map { s in
+                    let f = MLNPointFeature(); f.coordinate = s.coord
+                    f.attributes = ["sid": s.id, "open": s.open ? 1 : 0, "zone": s.inFloodZone ? 1 : 0]
+                    return f
+                }
+                let src = setShape(style, "shelters", MLNShapeCollectionFeature(shapes: feats))
+                if style.layer(withIdentifier: "shelters") == nil {
+                    let c = MLNCircleStyleLayer(identifier: "shelters", source: src)
+                    c.circleColor = NSExpression(format: "MLN_MATCH(open, 1, %@, %@)", UIColor(red: 0.1, green: 0.75, blue: 0.35, alpha: 1), UIColor(white: 0.55, alpha: 1))
+                    c.circleRadius = NSExpression(forConstantValue: 6)
+                    c.circleStrokeColor = NSExpression(format: "MLN_MATCH(zone, 1, %@, %@)", UIColor.orange, UIColor.white)
+                    c.circleStrokeWidth = NSExpression(format: "MLN_MATCH(zone, 1, 3, 1)")
+                    c.minimumZoomLevel = 9
+                    style.addLayer(c)
+                }
+            }
+
+            // the spot (person pin)
+            if let s = p.spot, changedKey("spot", "\(s.latitude),\(s.longitude)") {
+                let f = MLNPointFeature(); f.coordinate = s
+                let src = setShape(style, "spot", f)
+                if style.layer(withIdentifier: "spot") == nil {
+                    let c = MLNCircleStyleLayer(identifier: "spot", source: src)
+                    c.circleColor = Self.color(.white); c.circleRadius = NSExpression(forConstantValue: 9)
+                    c.circleStrokeColor = Self.color(.black); c.circleStrokeWidth = NSExpression(forConstantValue: 3)
+                    style.addLayer(c)
+                }
+            }
+
+            // camera: follow spot changes and the scope button
+            if let s = p.spot {
+                let moved = lastSpot.map { Geo.dist($0, s) > 1 } ?? false
+                if (moved || recenter != p.recenterToken) && p.route == nil {
+                    m.setCenter(s, zoomLevel: max(m.zoomLevel, 14), animated: true)
+                }
+                lastSpot = s; recenter = p.recenterToken
+            }
+            if When.ms(since: t0) > 30 { flog.notice("[Flood] maplibre overlays synced in \(When.ms(since: t0)) ms") }
+            changed = Date()
+        }
+
+        static func polygon(_ rings: [[Pt]]) -> MLNPolygonFeature? {
+            guard let outer = rings.first, outer.count >= 3 else { return nil }
+            let holes: [MLNPolygon] = rings.dropFirst().compactMap { r in
+                var cs = r.map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }
+                return cs.count >= 3 ? MLNPolygon(coordinates: &cs, count: UInt(cs.count)) : nil
+            }
+            var cs = outer.map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }
+            return MLNPolygonFeature(coordinates: &cs, count: UInt(cs.count), interiorPolygons: holes)
+        }
+
+        // MARK: logs, zoom, gestures
+
+        func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
+            changed = Date()
+            let z = mapView.zoomLevel, cb = parent.onZoom
+            DispatchQueue.main.async { cb(z) }
+        }
+
+        func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
+            let src = Basemap.sourceLabel(center: mapView.centerCoordinate, zoom: mapView.zoomLevel)
+            let overlayIds: Set<String> = ["zones-fill", "alerts-fill", "route-line", "route-risky", "gauges", "shelters", "spot"]
+            let drawn = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: overlayIds).count
+            let base = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: Set(mapView.style?.layers.map(\.identifier).filter { $0.contains("roads") || $0.contains("water") } ?? [])).count
+            flog.notice("[Flood] basemap source=\(src, privacy: .public) zoom=\(mapView.zoomLevel, format: .fixed(precision: 1)) features=\(base) fully=\(fullyRendered) ms=\(When.ms(since: self.changed))")
+            flog.notice("[Flood] offline map check: overlays drawn=\(drawn) route_points=\(self.parent.route?.points.count ?? 0) online=\(Store.shared.online)")
+        }
+
+        @objc func tap(_ g: UITapGestureRecognizer) {
+            guard let m = g.view as? MLNMapView else { return }
+            let pt = g.location(in: m)
+            let feats = m.visibleFeatures(at: pt, styleLayerIdentifiers: ["shelters", "gauges"])
+            for f in feats {
+                if let sid = (f.attribute(forKey: "sid") as? NSNumber)?.intValue, let s = parent.shelters.first(where: { $0.id == sid }) { parent.onSelectShelter(s); return }
+                if let lid = f.attribute(forKey: "lid") as? String, let gg = parent.gauges.first(where: { $0.lid == lid }) { parent.onSelectGauge(gg); return }
+            }
+        }
+
+        @objc func longPress(_ g: UILongPressGestureRecognizer) {
+            guard g.state == .began, let m = g.view as? MLNMapView else { return }
+            let c = m.convert(g.location(in: m), toCoordinateFrom: m)
+            flog.notice("[Flood] map long-press pin \(c.latitude, format: .fixed(precision: 5)),\(c.longitude, format: .fixed(precision: 5))")
+            parent.onLongPress(c)
+        }
+    }
+}

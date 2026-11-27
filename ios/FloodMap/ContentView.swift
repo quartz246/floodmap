@@ -330,7 +330,11 @@ struct MapScreen: View {
         let sh = store.shelters?.value.shelters ?? []
         ZStack(alignment: .top) {
             if engine == "osm" {
-                BasemapPreview(center: store.report?.coord, zoom: Demo.zoom)
+                MapLibreFloodMap(regions: loaded, femaTiles: fema, national: store.national?.value, spot: store.report?.coord,
+                                 gauges: gs, shelters: sh, route: Router.shared.current, recenterToken: recenter, zoom: Demo.zoom,
+                                 onLongPress: { c in store.spot = .pinned(c) },
+                                 onSelectGauge: { gauge = $0 }, onSelectShelter: { shelter = $0 },
+                                 onZoom: { z in if abs(z - zoom) > 0.25 { zoom = z } })
                     .ignoresSafeArea(edges: .horizontal)
                     .overlay(alignment: .bottomLeading) {
                         Text(Basemap.attribution).font(.caption2.weight(.semibold)).padding(6)
@@ -355,7 +359,7 @@ struct MapScreen: View {
                             Picker("Base map", selection: $baseRaw) { ForEach(BaseMode.allCases) { Text($0.label).tag($0.rawValue) } }
                             Picker("Map engine", selection: $engine) {
                                 Text("Apple Maps (current)").tag("apple")
-                                Text("OSM basemap preview (MapLibre)").tag("osm")
+                                Text("OpenStreetMap (MapLibre)").tag("osm")
                             }
                         } label: { Image(systemName: "square.3.layers.3d").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
                         Button { recenter += 1 } label: { Image(systemName: "scope").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }

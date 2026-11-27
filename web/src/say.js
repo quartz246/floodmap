@@ -79,11 +79,15 @@ export const Say = {
   },
 
   /** nearest_shelter. */
-  shelter({ name, straightMeters, bearing, roadMeters, open, inFloodArea }) {
+  shelter({ name, straightMeters, bearing, roadMeters, open, inFloodArea, floodZone = null, org = null, skipped = null }) {
     let s = `Nearest shelter: ${name}, ${Say.mi(straightMeters)} away (straight line) to the ${bearing}`;
     if (roadMeters != null) s += `, ${Say.mi(roadMeters)} by road`;
-    s += open ? '; reported OPEN by FEMA.' : '; a designated shelter, not reported open by FEMA; call 211 to confirm.';
-    if (inFloodArea) s += ' FEMA lists this site in a flood or surge area.';
+    s += open ? '; reported OPEN by FEMA' : '; a designated shelter, not reported open by FEMA; call 211 to confirm';
+    if (org) s += ` (run by ${org})`;
+    s += '.';
+    if (floodZone) s += ` Warning: it is in FEMA flood zone ${floodZone}.`;
+    else if (inFloodArea) s += ' FEMA lists this site in a flood or surge area.';
+    if (skipped) s += ` ${skipped}`;
     return s;
   },
 

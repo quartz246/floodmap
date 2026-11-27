@@ -2,19 +2,19 @@
 // archive per county, z0-14), same layer set as iOS Basemap.swift. A county archive saved for offline is read
 // from Cache Storage (slices of the stored file); otherwise tiles come by HTTP range requests.
 import { Protocol, PMTiles, FetchSource } from 'pmtiles';
-import { MAP_CACHE } from './files.js';
-import { HOST } from './store.js';
+import { MAP_CACHE, PACK_CACHE } from './files.js';
+import { HOST } from './paths.js';
 
 export const ATTRIBUTION = '© OpenStreetMap contributors · Protomaps · FEMA NFHL';
 export const ASSET_CACHE = 'fm-basemap-assets';
 
 /** Reads a whole archive kept in Cache Storage; falls back to HTTP range requests when it is not saved. */
 class CachedSource {
-  constructor(url) { this.url = url; this.net = new FetchSource(url); this.blob = undefined; }
+  constructor(url, cache) { this.url = url; this.cache = cache; this.net = new FetchSource(url); this.blob = undefined; }
   getKey() { return this.url; }
   async local() {
     if (this.blob === undefined) {
-      try { const r = await (await caches.open(MAP_CACHE)).match(this.url); this.blob = r ? await r.blob() : null; } catch { this.blob = null; }
+      try { const r = await (await caches.open(this.cache)).match(this.url); this.blob = r ? await r.blob() : null; } catch { this.blob = null; }
       if (this.blob) console.log(`[Flood] basemap ${this.url.split('/').pop()} from this device (${(this.blob.size / 1048576).toFixed(1)} MB)`);
     }
     return this.blob;
@@ -34,18 +34,19 @@ export function installProtocol(maplibregl) {
   return protocol;
 }
 
-export function archiveUrl(id) { return `${HOST}basemap/basemap_${id}.pmtiles`; }
+/** National archive on Hosting; county archives are part of the county packs (packs v2, docs/PACK_FORMAT.md §11). */
+export const NATIONAL_URL = `${HOST}basemap/basemap_us.pmtiles`;
 
 /** Style: national archive first, then each county archive (county layers from z6 draw over the national ones). */
-export async function buildStyle(maplibregl, countyFips) {
+export async function buildStyle(maplibregl, counties) {
   const t0 = performance.now();
   const p = installProtocol(maplibregl);
   const tmpl = await assetJSON(`${HOST}basemap/protomaps_dark_layers.json`);
-  const arch = [{ id: 'us' }, ...countyFips.map(f => ({ id: `c${f}` }))];
+  const arch = [{ id: 'us', url: NATIONAL_URL, cache: MAP_CACHE }, ...counties.filter(c => c.url).map(c => ({ id: c.id, url: c.url, cache: PACK_CACHE }))];
   const sources = {}, layers = [];
   arch.forEach((a, i) => {
-    const url = archiveUrl(a.id);
-    p.add(new PMTiles(new CachedSource(url)));
+    const url = a.url;
+    p.add(new PMTiles(new CachedSource(url, a.cache)));
     sources[`osm_${a.id}`] = { type: 'vector', url: `pmtiles://${url}`, attribution: ATTRIBUTION };
     for (const l of tmpl.layers) {
       if (l.type === 'background') { if (i === 0) layers.push(l); continue; }

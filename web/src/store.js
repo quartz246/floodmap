@@ -3,15 +3,15 @@
 // national layers, guidance, demo places) ships inside the app shell; live feeds replace it when online.
 import { Geo, When, fmt } from './util.js';
 import { Depth, Say } from './say.js';
-import { RegionData, report as buildReport, G, catRank, shelterInFlood, shelterTitle } from './flood.js';
+import { RegionData, report as buildReport, G, catRank, shelterInZone, shelterTitle } from './flood.js';
 import { getFile, isCached, PACK_CACHE, MAP_CACHE } from './files.js';
 import { kv } from './kv.js';
 import * as Live from './live.js';
 import { googleURL } from './router-core.js';
+import { saveAssets, NATIONAL_URL } from './basemap.js';
 
-const BASE = import.meta.env.BASE_URL;           // /app/
-export const DATA = `${BASE}data/`;
-export const HOST = new URL('/', location.href).href; // same origin: /packs, /basemap
+import { DATA, HOST } from './paths.js';
+export { DATA, HOST };
 
 export const settings = {
   model_cloud: 'gemini-3.5-flash-lite',
@@ -288,29 +288,55 @@ class Store extends EventTarget {
     } catch (e) { this.routeError = e.message; return null; } finally { this.routeBusy = false; this.emit(); }
   }
 
-  /** Open > designated > full, outside flood areas first, then by safe-route time over the nearest few. */
-  async routeToNearestShelter(p, fromName, mode = 'drive') {
+  /** Shelters ranked for the picker and the nearest-shelter answer (Router.rankShelters): open > designated > full,
+   * then safe-route time. Sites in a FEMA high-risk zone are never picked under an active warning unless nothing
+   * else is reachable, and otherwise count triple time. */
+  async rankShelters(p, mode = 'drive', limit = 8) {
     const all = this.shelters?.value.shelters ?? [];
-    const rank = s => (s.open ? 0 : (s.status ?? '').toUpperCase().includes('FULL') ? 2 : 1);
+    const status = s => (s.open ? 0 : (s.status ?? '').toUpperCase().includes('FULL') ? 2 : 1);
     const d = s => Geo.dist(p, [s.lon, s.lat]);
-    const cands = [...all].sort((a, b) => rank(a) - rank(b) || d(a) - d(b));
-    const bestRank = cands.length ? rank(cands[0]) : 1;
-    const pool = cands.filter(s => rank(s) === bestRank && !shelterInFlood(s)).slice(0, 4);
-    let best = null;
-    for (const s of pool.length ? pool : cands.slice(0, 3)) {
+    const cands = [...all].sort((a, b) => d(a) - d(b)).slice(0, limit + 4);
+    const c = Counties.at(p);
+    const warned = c ? this.warningCounties.has(c.fips) : false;
+    const out = [];
+    for (const s of cands) {
       const label = shelterTitle(s) + (s.open ? ' (open)' : ' (designated shelter, not reported open)');
-      const r = await this.routeTo({ from: p, fromName, to: [s.lon, s.lat], toName: label, mode, setCurrent: false });
-      if (r && (!best || r.seconds < best.seconds)) { best = r; best.shelter = s; }
+      const r = await this.routeTo({ from: p, fromName: this.spotLabel, to: [s.lon, s.lat], toName: label, mode, setCurrent: false });
+      if (r) out.push({ shelter: s, route: r });
     }
-    if (best) {
-      const c = Counties.at(p);
-      const warned = c ? this.warningCounties.has(c.fips) : false;
-      best.why = warned ? 'Nearest shelter by safe route under the active flood warning (flood-zone roads count as blocked).' : 'Nearest shelter by safe route.';
-      best.summary = Say.route({ to: best.toName, meters: best.meters, seconds: best.seconds, mode, blocked: best.blockedUsed, zone: best.zoneUsed, avoided: best.avoided, why: best.why });
-      this.route = best; this.emit();
-      console.log(`[Flood] nearest shelter by safe route: ${best.toName} ${fmt(best.seconds / 60, 1)} min`);
-    }
+    const dry = out.filter(x => !shelterInZone(x.shelter)).map(x => x.route.seconds);
+    const nearestDry = dry.length ? Math.min(...dry) : null;
+    this.lastSkippedInZone = out.filter(x => shelterInZone(x.shelter) && x.route.seconds < (nearestDry ?? 0)).length;
+    const key = x => [shelterInZone(x.shelter) && warned && nearestDry != null ? 1 : 0, status(x.shelter), x.route.seconds * (shelterInZone(x.shelter) ? 3 : 1)];
+    out.sort((a, b) => { const ka = key(a), kb = key(b); return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2]; });
+    console.log(`[Flood] shelters ranked n=${out.length} warning=${warned} in_zone=${out.filter(x => shelterInZone(x.shelter)).length} skipped_closer_in_zone=${this.lastSkippedInZone} first=${out[0] ? shelterTitle(out[0].shelter) : '-'}`);
+    return out.slice(0, limit);
+  }
+
+  async routeToNearestShelter(p, fromName, mode = 'drive') {
+    const ranked = await this.rankShelters(p, mode, 4);
+    const top = ranked[0];
+    if (!top) return null;
+    const best = top.route;
+    const c = Counties.at(p);
+    const warned = c ? this.warningCounties.has(c.fips) : false;
+    const k = this.lastSkippedInZone;
+    best.shelter = top.shelter;
+    best.why = (warned ? 'Nearest shelter by safe route under the active flood warning (flood-zone roads count as blocked).' : 'Nearest shelter by safe route.')
+      + (k > 0 ? ` Skipped ${k} closer site${k === 1 ? '' : 's'} in a FEMA flood zone.` : '')
+      + (shelterInZone(top.shelter) ? ` Warning: this site is in flood zone ${top.shelter.fld_zone ?? 'A'}${warned ? '; no reachable site outside the flood zone was found' : ''}.` : '');
+    best.summary = Say.route({ to: best.toName, meters: best.meters, seconds: best.seconds, mode, blocked: best.blockedUsed, zone: best.zoneUsed, avoided: best.avoided, why: best.why });
+    this.route = best; this.emit();
+    console.log(`[Flood] nearest shelter by safe route: ${best.toName} ${fmt(best.seconds / 60, 1)} min zone=${top.shelter.fld_zone ?? 'not checked'}`);
     return best;
+  }
+
+  /** FEMA zone at any point covered by a loaded region (destinations, shelters without a pack check). */
+  zoneAt(p) {
+    for (const r of this.regions) {
+      if (p[0] >= r.bbox[0] && p[0] <= r.bbox[2] && p[1] >= r.bbox[1] && p[1] <= r.bbox[3]) { const z = this.regionData[r.id]?.zoneAt(p); if (z) return z; }
+    }
+    return null;
   }
 
   clearRoute() { this.route = null; this.emit(); }
@@ -369,7 +395,7 @@ class Store extends EventTarget {
   // ---------- offline packs ----------
 
   /** Save one county for airplane mode: every pack file plus the county's OSM basemap archive. */
-  async savePack(fips, { withBasemap = true } = {}) {
+  async savePack(fips, { withNational = false } = {}) {
     const r = this.regions.find(x => x.fips === fips);
     if (!r || this.downloading.has(fips)) return false;
     this.downloading.add(fips); this.emit();
@@ -383,11 +409,10 @@ class Store extends EventTarget {
         const b = await getFile(this.packUrl(r, n), { as: 'blob' });
         bytes += b.size;
       }
-      if (withBasemap) {
-        this.packNote = `${r.name}: street map (OSM)…`; this.emit();
-        bytes += await saveWhole(`${HOST}basemap/basemap_c${fips}.pmtiles`);
-      }
-      this.saved[fips] = { version: r.manifest.version, at: new Date().toISOString(), bytes, basemap: withBasemap };
+      this.packNote = `${r.name}: map style, fonts${withNational ? ', USA overview map' : ''}…`; this.emit();
+      await saveAssets();
+      if (withNational) bytes += await saveWhole(NATIONAL_URL);
+      this.saved[fips] = { version: r.manifest.version, at: new Date().toISOString(), bytes, national: withNational };
       localStorage.setItem('fm.saved', JSON.stringify(this.saved));
       this.packNote = `${r.name} saved on this device (${(bytes / 1048576).toFixed(1)} MB)`;
       console.log(`[Flood] pack ${fips} v${r.manifest.version} saved ${names.length} files ${Math.round(bytes / 1024)} KB in ${When.ms(t0)} ms`);
@@ -404,7 +429,6 @@ class Store extends EventTarget {
     const r = this.regions.find(x => x.fips === fips); if (!r) return;
     const c = await caches.open(PACK_CACHE);
     for (const n of Object.keys(r.manifest.files)) await c.delete(this.packUrl(r, n));
-    await (await caches.open(MAP_CACHE)).delete(`${HOST}basemap/basemap_c${fips}.pmtiles`);
     delete this.saved[fips]; localStorage.setItem('fm.saved', JSON.stringify(this.saved));
     this.packNote = `${r.name} removed from this device`; this.emit();
   }
@@ -413,7 +437,7 @@ class Store extends EventTarget {
     const r = this.regions.find(x => x.fips === fips); if (!r) return null;
     let have = 0;
     for (const n of Object.keys(r.manifest.files)) if (await isCached(this.packUrl(r, n))) have++;
-    return { have, total: Object.keys(r.manifest.files).length, basemap: await isCached(`${HOST}basemap/basemap_c${fips}.pmtiles`, MAP_CACHE) };
+    return { have, total: Object.keys(r.manifest.files).length, national: await isCached(NATIONAL_URL, MAP_CACHE) };
   }
 
   // ---------- live feeds ----------

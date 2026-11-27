@@ -15,7 +15,7 @@ export class FloodMap {
 
   async init() {
     const t0 = performance.now();
-    const style = await buildStyle(maplibregl, store.regions.map(r => r.fips));
+    const style = await buildStyle(maplibregl, store.regions.filter(r => r.manifest.files[`basemap_${r.id}.pmtiles`]).map(r => ({ id: r.id, url: store.packUrl(r, `basemap_${r.id}.pmtiles`) })));
     const p = store.point;
     this.map = new maplibregl.Map({
       container: this.el, style, center: p ?? [-96.5, 39], zoom: p ? 14 : 3, attributionControl: false, maxPitch: 0,
@@ -148,7 +148,7 @@ export class FloodMap {
     const near = store.regions.find(r => { const c = m.getCenter(); return c.lng >= r.bbox[0] && c.lng <= r.bbox[2] && c.lat >= r.bbox[1] && c.lat <= r.bbox[3]; });
     const basemapIds = m.getStyle().layers.filter(l => /(_roads_|_water|_buildings|_earth)/.test(l.id)).map(l => l.id);
     this.stats = { zoom: +z.toFixed(1), basemap: q(basemapIds), zones: q(['zones-fill']), route: q(['route']), risky: q(['risky']), shelters: q(['shelters']), gauges: q(['gauges']),
-      fema: this.femaOn && z >= 11, source: near && z >= 6 ? `pmtiles(c${near.fips})` : 'national', online: store.online };
+      fema: this.femaOn && z >= 11, source: near && z >= 6 ? `pmtiles(${near.id})` : 'national', online: store.online };
     const key = JSON.stringify(this.stats);
     if (key !== this.lastStats) { this.lastStats = key; console.log(`[Flood] map drawn ${key}`); }
   }
