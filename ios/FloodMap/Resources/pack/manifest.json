@@ -154,6 +154,11 @@
    "source": "Adapted from NWS Turn Around Don't Drown (weather.gov/safety/flood-turn-around-dont-drown), NWS flood safety (weather.gov/safety/flood) and Ready.gov Floods (ready.gov/floods). Static text written into the pack; not live.",
    "bytes": 1809
   },
+  "national.json": {
+   "fetched": "2026-11-27T07:18:47+00:00",
+   "source": "NOAA NWS eventdriven map services (WWA watches/warnings/advisories; NWPS river gauges)",
+   "bytes": 515695
+  },
   "outline_hoboken.json": {
    "fetched": "2026-11-27T06:32:53+00:00",
    "source": "US Census Bureau TIGERweb (Hydro 1, Transportation 2/6/8, State_County 1)",
@@ -189,6 +194,11 @@
    "source": "NOAA CO-OPS Tides & Currents api.tidesandcurrents.noaa.gov",
    "bytes": 7003
   },
+  "us_states.json": {
+   "fetched": "2026-11-27T07:18:25+00:00",
+   "source": "US Census Bureau TIGERweb States (generalized ~3 km)",
+   "bytes": 74083
+  },
   "zones_hoboken.json": {
    "fetched": "2026-11-27T06:19:14+00:00",
    "source": "FEMA National Flood Hazard Layer, https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer layers 28 + 16 (DFIRM 34003C, 34017C, 360497)",
@@ -222,5 +232,5 @@
    "bytes": 1840312
   }
  },
- "total_mb": 12.65
+ "total_mb": 13.24
 }

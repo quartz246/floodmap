@@ -64,15 +64,21 @@ enum Depth {
     static let adultFt = 5.75  // 5'9"
     static let doorFt = 80.0 / 12
 
-    /// "Waist-deep" etc. for an adult 5'9".
+    /// Body landmarks for a 5'9" adult, in feet above the ground.
+    static let marks: [(name: String, ft: Double)] = [("ankle", 0.4), ("knee", 1.6), ("waist", 3.3), ("chest", 4.2), ("shoulder", 4.7), ("neck", 5.0), ("head", 5.75)]
+
+    /// Where the water reaches on a 5'9" adult. Between two landmarks it names both ("Chest to shoulder-deep");
+    /// a landmark is the upper bound of its band, so 4.7 ft is chest to shoulder, not neck.
     static func band(_ ft: Double) -> String {
         switch ft {
         case ..<0.05: "Dry at ground level"
-        case ..<0.4: "Ankle-deep"
-        case ..<1.75: "Knee-deep"
-        case ..<3.4: "Waist-deep"
-        case ..<4.6: "Chest-deep"
-        case ..<5.5: "Up to the neck"
+        case ...0.4: "Ankle-deep"
+        case ...1.6: "Ankle to knee-deep"
+        case ...3.3: "Knee to waist-deep"
+        case ...4.2: "Waist to chest-deep"
+        case ...4.7: "Chest to shoulder-deep"
+        case ...5.0: "Shoulder to neck-deep"
+        case ..<5.75: "Neck-deep, over the mouth"
         default: "Over an adult's head"
         }
     }

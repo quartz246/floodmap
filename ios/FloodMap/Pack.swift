@@ -405,3 +405,34 @@ enum Geo {
         return dirs[Int(((ang + 360).truncatingRemainder(dividingBy: 360) + 22.5) / 45) % 8]
     }
 }
+
+// MARK: - National layers (whole-USA map)
+
+struct NatAlert: Codable, Sendable, Hashable {
+    let event: String
+    let sig: String          // W warning, Y advisory, A watch
+    let wfo: String?
+    let ends: String?
+    let issued: String?
+    let rings: [[[Double]]]
+}
+
+struct NatGauge: Codable, Sendable, Identifiable, Hashable {
+    let lid, status, name: String
+    let state, obstime: String?
+    let observed: Double?
+    let units: String?
+    let flood, moderate, major: Double?
+    let lat, lon: Double
+    var id: String { lid }
+    var category: FloodCategory { FloodCategory(rawValue: status) ?? .unknown }
+}
+
+struct NationalFile: Codable, Sendable {
+    var fetched: String
+    var source: String
+    var alerts: [NatAlert]
+    var gauges: [NatGauge]
+}
+
+struct StatesFile: Decodable { let rings: [[[Double]]] }

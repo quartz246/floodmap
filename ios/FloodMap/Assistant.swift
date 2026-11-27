@@ -50,6 +50,7 @@ struct MyZoneTool: Tool {
     let ctx: AskContext
     func call(arguments: SpotArgs) async throws -> String {
         log.notice("[Flood] tool my_zone called")
+        ToolLog.shared.add("my_zone")
         return ctx.zone
     }
 }
@@ -60,6 +61,7 @@ struct WaterTool: Tool {
     let ctx: AskContext
     func call(arguments: WaterArgs) async throws -> String {
         log.notice("[Flood] tool water_height_at_me called scenario=\(arguments.scenario, privacy: .public)")
+        ToolLog.shared.add("water_height_at_me(\(arguments.scenario))")
         return ctx.water
     }
 }
@@ -70,6 +72,7 @@ struct ShelterTool: Tool {
     let ctx: AskContext
     func call(arguments: SpotArgs) async throws -> String {
         log.notice("[Flood] tool nearest_shelter called")
+        ToolLog.shared.add("nearest_shelter")
         return ctx.shelters
     }
 }
@@ -80,6 +83,7 @@ struct GaugeTool: Tool {
     let ctx: AskContext
     func call(arguments: SpotArgs) async throws -> String {
         log.notice("[Flood] tool gauge_status called")
+        ToolLog.shared.add("gauge_status")
         return ctx.gauges
     }
 }
@@ -90,8 +94,19 @@ struct TodoTool: Tool {
     let ctx: AskContext
     func call(arguments: TodoArgs) async throws -> String {
         log.notice("[Flood] tool what_to_do called situation=\(arguments.situation, privacy: .public)")
+        ToolLog.shared.add("what_to_do(\(arguments.situation))")
         return ctx.todo[arguments.situation] ?? ctx.todo["general"] ?? ""
     }
+}
+
+/// Which tools the model called for the current question (tools run off the main actor).
+final class ToolLog: @unchecked Sendable {
+    static let shared = ToolLog()
+    private let lock = NSLock()
+    private var names: [String] = []
+    func reset() { lock.lock(); names = []; lock.unlock() }
+    func add(_ n: String) { lock.lock(); names.append(n); lock.unlock() }
+    var all: [String] { lock.lock(); defer { lock.unlock() }; return names }
 }
 
 // MARK: - Hybrid assistant
@@ -196,6 +211,7 @@ enum Assistant {
     /// and the plain tool data if neither model is available — the app never goes silent.
     @MainActor static func ask(_ q: String, store: Store, mode: AskMode) async -> (String, AskSource, Int) {
         let t0 = Date()
+        ToolLog.shared.reset()
         let c = context(store)
         let device = SystemLanguageModel.default.isAvailable
         let cloudOK = Cloud.enabled && store.online
@@ -231,13 +247,14 @@ enum Assistant {
     static func rules(_ q: String, _ c: AskContext) -> String {
         let s = q.lowercased()
         func has(_ w: [String]) -> Bool { w.contains { s.contains($0) } }
-        if has(["shelter", "where should i go", "evacuat", "safe place"]) { return c.shelters }
-        if has(["deep", "high", "height", "how much water", "waist", "depth"]) { return c.water }
-        if has(["river", "gauge", "rising", "crest", "tide"]) { return c.gauges }
-        if has(["drive", "car", "road"]) { return c.todo["driving"] ?? "" }
-        if has(["trapped", "stuck", "attic", "roof"]) { return c.todo["trapped"] ?? "" }
-        if has(["do", "should", "safe", "help"]) { return c.todo["general"] ?? "" }
-        return c.zone
+        func use(_ tool: String, _ text: String) -> String { ToolLog.shared.add(tool); return text }
+        if has(["shelter", "where should i go", "evacuat", "safe place"]) { return use("nearest_shelter", c.shelters) }
+        if has(["deep", "high", "height", "how much water", "waist", "depth"]) { return use("water_height_at_me", c.water) }
+        if has(["river", "gauge", "rising", "crest", "tide"]) { return use("gauge_status", c.gauges) }
+        if has(["drive", "car", "road"]) { return use("what_to_do(driving)", c.todo["driving"] ?? "") }
+        if has(["trapped", "stuck", "attic", "roof"]) { return use("what_to_do(trapped)", c.todo["trapped"] ?? "") }
+        if has(["do", "should", "safe", "help"]) { return use("what_to_do(general)", c.todo["general"] ?? "") }
+        return use("my_zone", c.zone)
     }
 
     static func withTimeout<T: Sendable>(_ seconds: Int, _ op: @escaping @Sendable () async throws -> T) async throws -> T {

@@ -11,12 +11,39 @@ struct ChatLine: Identifiable, Hashable {
     var ms: Int? = nil
 }
 
+/// The conversation, shared so launch flags (FLOOD_DEMO_ASK / ASKS) can drive it.
+@MainActor
+@Observable
+final class AskModel {
+    static let shared = AskModel()
+    private(set) var lines: [ChatLine] = []
+    private(set) var busy = false
+
+    /// Ask one question and wait for the answer.
+    func ask(_ q: String, store: Store, mode: AskMode, speak: Bool) async {
+        let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !busy else { return }
+        lines.append(ChatLine(mine: true, text: text))
+        busy = true
+        Speaker.shared.stop()
+        let (answer, src, ms) = await Assistant.ask(text, store: store, mode: mode)
+        let tools = ToolLog.shared.all
+        lines.append(ChatLine(mine: false, text: answer, source: src, ms: ms))
+        busy = false
+        let source = src == .cloud ? "cloud" : src == .onDevice ? "on-device" : "data-only"
+        let flat = answer.replacingOccurrences(of: "\n", with: " ")
+        log.notice("[Flood] ask q=\(text, privacy: .public) source=\(source, privacy: .public) tools=[\(tools.joined(separator: ","), privacy: .public)] ms=\(ms) answer=\(flat, privacy: .public)")
+        if speak { Speaker.shared.say(answer) }
+    }
+}
+
 /// Ask tab: typed questions, push-to-talk (on-device speech recognition), spoken answers.
 struct AskView: View {
     let store: Store
-    @State private var lines: [ChatLine] = []
+    @State private var model = AskModel.shared
     @State private var input = ""
-    @State private var busy = false
+    private var lines: [ChatLine] { model.lines }
+    private var busy: Bool { model.busy }
     @State private var listener = Listener.shared
     @AppStorage("askMode") private var modeRaw = AskMode.auto.rawValue
     @AppStorage("speakAnswers") private var speak = true
@@ -80,15 +107,8 @@ struct AskView: View {
         let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !busy else { return }
         input = ""; typing = false
-        lines.append(ChatLine(mine: true, text: text))
-        busy = true
-        Speaker.shared.stop()
-        Task {
-            let (answer, src, ms) = await Assistant.ask(text, store: store, mode: AskMode(rawValue: modeRaw) ?? .auto)
-            lines.append(ChatLine(mine: false, text: answer, source: src, ms: ms))
-            busy = false
-            if speak { Speaker.shared.say(answer) }
-        }
+        let mode = AskMode(rawValue: modeRaw) ?? .auto, sp = speak
+        Task { await model.ask(text, store: store, mode: mode, speak: sp) }
     }
 }
 

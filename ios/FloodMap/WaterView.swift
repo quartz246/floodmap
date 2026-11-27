@@ -104,12 +104,16 @@ struct WaterFigure: View, Animatable {
             }
 
             // body markers next to the person
-            let marks: [(String, Double)] = [("ankle", 0.33), ("knee", 1.67), ("waist", 3.3), ("chest", 4.4), ("head", Depth.adultFt)]
-            for (name, ft) in marks {
-                let yy = y(ft)
+            // Every landmark gets a tick; a label is skipped when it would overlap the one below it.
+            var lastLabelY = CGFloat.infinity
+            for m in Depth.marks {
+                let yy = y(m.ft)
                 var p = Path(); p.move(to: CGPoint(x: px - 0.9 * ppf, y: yy)); p.addLine(to: CGPoint(x: px + 1.3 * ppf, y: yy))
                 ctx.stroke(p, with: .color(.white.opacity(0.55)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                ctx.draw(Text(name).font(.system(size: 12, weight: .bold)).foregroundStyle(.white), at: CGPoint(x: px + 1.35 * ppf, y: yy), anchor: .leading)
+                if lastLabelY - yy >= 11 {
+                    ctx.draw(Text(m.name).font(.system(size: 11, weight: .bold)).foregroundStyle(.white), at: CGPoint(x: px + 1.35 * ppf, y: yy), anchor: .leading)
+                    lastLabelY = yy
+                }
             }
             // car floats at ~1 ft
             let fy = y(1)

@@ -55,6 +55,7 @@ enum Live {
         s.gauges = pick("gauges", s.gauges)
         s.tides = pick("tides", s.tides)
         s.shelters = pick("shelters", s.shelters)
+        s.national = pick("national", s.national)
         if let got = load("ground", [String: Double].self) {
             for (k, v) in got.0 { s.liveGround[k] = GroundElev(ft: v, source: "USGS EPQS 1 m lidar (saved)", live: true, fetched: nil, note: "point value from the 1 m 3DEP model") }
         }
@@ -73,12 +74,14 @@ enum Live {
             async let g = fetchGauges(s.gauges?.value)
             async let t = fetchTides(s.tides?.value)
             async let sh = fetchOpenShelters(s.shelters?.value, regions: s.regions)
-            let (alerts, gauges, tides, shelters) = await (a, g, t, sh)
+            async let na = fetchNational()
+            let (alerts, gauges, tides, shelters, national) = await (a, g, t, sh, na)
             let now = Date()
             var ok: [String] = [], bad: [String] = []
             if let alerts { s.alerts = Fed(value: alerts, fetched: now, origin: .live); save("alerts", alerts, now); ok.append("alerts \(alerts.alerts.count)") } else { bad.append("alerts") }
             if let gauges { s.gauges = Fed(value: gauges.0, fetched: now, origin: .live); save("gauges", gauges.0, now); ok.append("gauges \(gauges.1)/\(gauges.0.gauges.count)") } else { bad.append("gauges") }
             if let tides { s.tides = Fed(value: tides.0, fetched: now, origin: .live); save("tides", tides.0, now); ok.append("tides \(tides.1)/\(tides.0.stations.count)") } else { bad.append("tides") }
+            if let national { s.national = Fed(value: national, fetched: now, origin: .live); save("national", national, now); ok.append("US alerts \(national.alerts.count) gauges \(national.gauges.count)") } else { bad.append("national") }
             if let shelters { s.shelters = Fed(value: shelters, fetched: now, origin: .live); save("shelters", shelters, now); ok.append("shelters open \(shelters.open_now)") } else { bad.append("shelters") }
             if let p = s.point, s.spot == .gps { await fetchPointCodes(p) }
             lastRefresh = now
@@ -238,6 +241,44 @@ enum Live {
         file.source = "FEMA ESF#6 Shelter System, open shelters layer (live)"
         log.notice("[Flood] shelters live: \(openIds.count) open in NJ/PA demo areas (\(fs.count) features) in \(When.ms(since: t0)) ms")
         return file
+    }
+
+    // MARK: National flood layers (NOAA eventdriven map services)
+
+    nonisolated static func fetchNational() async -> NationalFile? {
+        let t0 = Date()
+        let base = "https://mapservices.weather.noaa.gov/eventdriven/rest/services"
+        func features(_ url: String, _ q: [String: String]) async -> [[String: Any]]? {
+            for attempt in 0..<2 {
+                if let f = json(await get(url, q, timeout: 20))?["features"] as? [[String: Any]] {
+                    if !f.isEmpty || attempt == 1 { return f }
+                }
+                try? await Task.sleep(for: .seconds(2))   // the service sometimes answers empty mid-update
+            }
+            return nil
+        }
+        async let w = features("\(base)/WWA/watch_warn_adv/MapServer/1/query", [
+            "where": "phenom in ('FL','FA','FF','CF','LS') and sig in ('W','A','Y')", "outFields": "prod_type,phenom,sig,wfo,ends,expiration,issuance",
+            "returnGeometry": "true", "outSR": "4326", "maxAllowableOffset": "0.01", "geometryPrecision": "3", "f": "json"])
+        async let g = features("\(base)/water/riv_gauges/MapServer/0/query", [
+            "where": "status in ('action','minor','moderate','major')", "outFields": "gaugelid,status,location,waterbody,state,obstime,observed,units,flood,moderate,major",
+            "returnGeometry": "true", "outSR": "4326", "f": "json"])
+        guard let wf = await w, let gf = await g else { return nil }
+        func num(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue ?? Double(v as? String ?? "") }
+        let alerts: [NatAlert] = wf.compactMap { f in
+            guard let a = f["attributes"] as? [String: Any], let rings = (f["geometry"] as? [String: Any])?["rings"] as? [[[Double]]] else { return nil }
+            return NatAlert(event: a["prod_type"] as? String ?? "", sig: a["sig"] as? String ?? "", wfo: a["wfo"] as? String,
+                            ends: (a["ends"] as? String) ?? (a["expiration"] as? String), issued: a["issuance"] as? String, rings: rings.filter { $0.count >= 4 })
+        }
+        let gauges: [NatGauge] = gf.compactMap { f in
+            guard let a = f["attributes"] as? [String: Any], let geo = f["geometry"] as? [String: Any], let x = num(geo["x"]), let y = num(geo["y"]) else { return nil }
+            let name = "\(a["waterbody"] as? String ?? "") at \(a["location"] as? String ?? "")"
+            return NatGauge(lid: a["gaugelid"] as? String ?? "", status: a["status"] as? String ?? "", name: name, state: a["state"] as? String,
+                            obstime: a["obstime"] as? String, observed: num(a["observed"]), units: a["units"] as? String,
+                            flood: num(a["flood"]), moderate: num(a["moderate"]), major: num(a["major"]), lat: y, lon: x)
+        }
+        log.notice("[Flood] national live: \(alerts.count) flood alert polygons, \(gauges.count) gauges at action+ in \(When.ms(since: t0)) ms")
+        return NationalFile(fetched: ISO8601DateFormatter().string(from: Date()), source: "NOAA NWS eventdriven map services (live)", alerts: alerts, gauges: gauges)
     }
 
     // MARK: USGS EPQS ground elevation (1 m lidar point query), cached per spot

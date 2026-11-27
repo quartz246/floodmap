@@ -50,6 +50,8 @@ final class Store {
     var tides: Fed<TideFile>?
     var alerts: Fed<AlertFile>?
     var shelters: Fed<ShelterFile>?
+    var national: Fed<NationalFile>?
+    let states: [[Pt]]
     var liveGround: [String: GroundElev] = [:]
     let guidance: Guidance?
 
@@ -66,6 +68,8 @@ final class Store {
         if let t = Pack.decode(TideFile.self, "tides.json") { tides = Fed(value: t, fetched: When.parse(t.fetched), origin: .pack) }
         if let a = Pack.decode(AlertFile.self, "alerts.json") { alerts = Fed(value: a, fetched: When.parse(a.fetched), origin: .pack) }
         if let s = Pack.decode(ShelterFile.self, "shelters.json") { shelters = Fed(value: s, fetched: When.parse(s.fetched), origin: .pack) }
+        if let n = Pack.decode(NationalFile.self, "national.json") { national = Fed(value: n, fetched: When.parse(n.fetched), origin: .pack) }
+        states = (Pack.decode(StatesFile.self, "us_states.json")?.rings ?? []).map { $0.compactMap { $0.count >= 2 ? Pt(x: $0[0], y: $0[1]) : nil } }
         log.notice("[Flood] pack manifest \(self.manifest?.files.count ?? 0) files \(self.manifest?.total_mb ?? 0, format: .fixed(precision: 1)) MB, \(self.manifest?.regions.count ?? 0) regions; gauges \(self.gauges?.value.gauges.count ?? 0) tides \(self.tides?.value.stations.count ?? 0) alerts \(self.alerts?.value.alerts.count ?? 0) shelters \(self.shelters?.value.shelters.count ?? 0) in \(When.ms(since: t0)) ms")
         Live.loadCache(into: self)
         restoreSpot()
@@ -82,6 +86,7 @@ final class Store {
                 Store.shared.online = up
                 Store.shared.networkKnown = true
                 log.notice("[Flood] network \(up ? "ONLINE" : "OFFLINE", privacy: .public) via [\(how, privacy: .public)]")
+                if !up { Store.shared.logOfflineAges() }
                 if up && !was { Live.refreshAll(Store.shared, reason: "network back") }
             }
         }
@@ -222,8 +227,27 @@ final class Store {
         if let g = gauges { out.append(Age(id: "gauges", what: "River & tide gauges", date: g.fetched, origin: g.origin.rawValue)) }
         if let t = tides { out.append(Age(id: "tides", what: "Tide stations", date: t.fetched, origin: t.origin.rawValue)) }
         if let s = shelters { out.append(Age(id: "shelters", what: "Shelters", date: s.fetched, origin: s.origin.rawValue)) }
+        if let n = national { out.append(Age(id: "national", what: "US flood alerts & gauges", date: n.fetched, origin: n.origin.rawValue)) }
         if let r = report { out.append(Age(id: "zones", what: "FEMA flood zones", date: r.zonesFetched, origin: "pack")) }
         return out
+    }
+
+    func loadAllRegions() { regions.forEach(ensureLoaded) }
+
+    var locationAuth: CLAuthorizationStatus { locator.authorizationStatus }
+    /// GPS can't be used: denied/restricted, or never asked while on a demo place.
+    var locationOff: Bool { gpsDenied || [.denied, .restricted].contains(locationAuth) || (locationAuth == .notDetermined && gpsCoord == nil && isSimulated) }
+    var locationAsked: Bool { gpsDenied || locationAuth != .notDetermined }
+    func requestLocation() {
+        log.notice("[Flood] location request, status \(self.locator.authorizationStatus.rawValue)")
+        locator.requestWhenInUseAuthorization()
+        spot = .gps
+    }
+
+    func logOfflineAges() {
+        let now = Date()
+        let parts = ages.map { "\($0.what)=\($0.date.map { When.age($0, now: now) } ?? "?")(\($0.origin))" }
+        log.notice("[Flood] offline: working from saved data; data ages \(parts.joined(separator: "; "), privacy: .public)")
     }
 
     /// Oldest live-feed time (alerts, gauges) — what the banner leads with.

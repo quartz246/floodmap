@@ -8,4 +8,5 @@ $PY tools/fetch_elev.py
 $PY tools/validate_elev.py
 $PY tools/fetch_outline.py
 $PY tools/fetch_live.py
+$PY tools/fetch_national.py
 $PY tools/make_manifest.py

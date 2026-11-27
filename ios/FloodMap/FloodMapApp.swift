@@ -48,3 +48,39 @@ enum When {
         return g.date(from: s)
     }
 }
+
+// MARK: - Launch flags for hands-free demos and tests (devicectl --environment-variables)
+
+enum Demo {
+    static let env = ProcessInfo.processInfo.environment
+    static var tab: Int? { ["here": 0, "map": 1, "ask": 2, "live": 3][(env["FLOOD_DEMO_TAB"] ?? "").lowercased()] }
+    static var place: String? { env["FLOOD_DEMO_PLACE"].flatMap { $0.isEmpty ? nil : $0.lowercased() } }
+    static var asks: [String] {
+        if let many = env["FLOOD_DEMO_ASKS"], !many.isEmpty { return many.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
+        if let one = env["FLOOD_DEMO_ASK"], !one.isEmpty { return [one] }
+        return []
+    }
+    static var refresh: Bool { env["FLOOD_DEMO_REFRESH"] == "1" }
+    static var scenario: ScenarioKind? {
+        ["100yr": .base, "100-yr": .base, "base": .base, "forecast": .forecast, "now": .now, "record": .record][(env["FLOOD_DEMO_SCENARIO"] ?? "").lowercased()]
+    }
+    static var scrollPerson: Bool { env["FLOOD_DEMO_SCROLL"]?.lowercased() == "person" }
+    static var speak: Bool { env["FLOOD_DEMO_SPEAK"] == "1" }
+
+    @MainActor static func run(store: Store, tab setTab: (Int) -> Void) async {
+        let keys = env.keys.filter { $0.hasPrefix("FLOOD_DEMO_") }.sorted()
+        guard !keys.isEmpty else { return }
+        log.notice("[Flood] demo flags \(keys.map { "\($0)=\(env[$0] ?? "")" }.joined(separator: " "), privacy: .public)")
+        if let p = place {
+            if let pr = store.presets.first(where: { $0.id == p }) { store.spot = .preset(pr) }
+            else { log.error("[Flood] demo place \(p, privacy: .public) unknown; presets: \(store.presets.map(\.id).joined(separator: ","), privacy: .public)") }
+        }
+        if let sc = scenario { store.scenario = sc }
+        if let t = tab { setTab(t) } else if !asks.isEmpty { setTab(2) }
+        if refresh { Live.refreshAll(store, reason: "demo flag") }
+        guard !asks.isEmpty else { return }
+        try? await Task.sleep(for: .seconds(2))
+        for q in asks { await AskModel.shared.ask(q, store: store, mode: .auto, speak: speak) }
+        log.notice("[Flood] demo asks done n=\(asks.count)")
+    }
+}

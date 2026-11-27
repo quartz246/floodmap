@@ -24,7 +24,10 @@ struct ContentView: View {
         }
         .background(Color.black)
         .sheet(isPresented: $picking) { PlacePicker(store: store) }
-        .task { store.start() }
+        .task {
+            store.start()
+            await Demo.run(store: store, tab: { tab = $0 })
+        }
         .onChange(of: tab) { _, t in log.notice("[Flood] tab \(["here", "map", "ask", "live"][t], privacy: .public)") }
         .onChange(of: phase) { _, p in
             if p == .active, store.online { Live.refreshAll(store, reason: "foreground") }
@@ -72,25 +75,63 @@ struct StatusBanner: View {
 struct HereView: View {
     let store: Store
     @Binding var picking: Bool
+    @State private var scrolled = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                PlaceButton(store: store, picking: $picking)
-                if let r = store.report {
-                    ZoneCard(report: r)
-                    ForEach(store.alertsHere) { AlertCard(alert: $0) }
-                    WaterCard(report: r, kind: Binding(get: { store.scenario }, set: { store.scenario = $0 }))
-                    if let s = store.nearestShelters(1).first { ShelterRow(shelter: s.0, meters: s.1, from: r.point) }
-                } else {
-                    Text(store.gpsDenied ? "Location is off. Pick a place to check, or turn on Location in Settings." : "Finding your location…")
-                        .font(.title3).padding().frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: .rect(cornerRadius: 16))
+        ScrollViewReader { sv in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if store.locationOff { LocationCard(store: store) }
+                    PlaceButton(store: store, picking: $picking)
+                    if let r = store.report {
+                        ZoneCard(report: r)
+                        ForEach(store.alertsHere) { AlertCard(alert: $0) }
+                        WaterCard(report: r, kind: Binding(get: { store.scenario }, set: { store.scenario = $0 })).id("person")
+                        if let s = store.nearestShelters(1).first { ShelterRow(shelter: s.0, meters: s.1, from: r.point) }
+                    } else if !store.locationOff {
+                        Text("Finding your location…")
+                            .font(.title3).padding().frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: .rect(cornerRadius: 16))
+                    }
+                    Text(Flood.disclaimer).font(.footnote).foregroundStyle(.secondary)
                 }
-                Text(Flood.disclaimer).font(.footnote).foregroundStyle(.secondary)
+                .padding(16)
             }
-            .padding(16)
+            .background(Color.black)
+            .onChange(of: store.report?.label) { _, _ in scrollIfAsked(sv) }
+            .onAppear { scrollIfAsked(sv) }
         }
-        .background(Color.black)
+    }
+
+    private func scrollIfAsked(_ sv: ScrollViewProxy) {
+        guard Demo.scrollPerson, !scrolled, store.report != nil else { return }
+        scrolled = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            withAnimation { sv.scrollTo("person", anchor: .top) }
+            log.notice("[Flood] demo scrolled to water-vs-person")
+        }
+    }
+}
+
+/// Shown when the app may not use GPS: one big button that fixes it, demo places still work.
+struct LocationCard: View {
+    let store: Store
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(store.locationAsked ? "Location is off for Flood Map" : "Flood Map can use your location", systemImage: "location.slash.fill").font(.title3.weight(.bold))
+            Text("Your location stays on this iPhone. Demo places below keep working either way.").font(.subheadline).foregroundStyle(.secondary)
+            Button {
+                if store.locationAsked, let u = URL(string: UIApplication.openSettingsURLString) {
+                    log.notice("[Flood] location: opening Settings")
+                    UIApplication.shared.open(u)
+                } else { store.requestLocation() }
+            } label: {
+                Label(store.locationAsked ? "Use my location (open Settings)" : "Use my location", systemImage: "location.fill")
+                    .font(.title3.weight(.bold)).frame(maxWidth: .infinity).padding(14)
+                    .background(Color.blue, in: .rect(cornerRadius: 14)).foregroundStyle(.white)
+            }
+        }
+        .padding(14).background(Color.card, in: .rect(cornerRadius: 16))
     }
 }
 
@@ -190,8 +231,12 @@ struct PlacePicker: View {
         NavigationStack {
             List {
                 Section {
-                    Button { store.spot = .gps; dismiss() } label: {
-                        Label(store.gpsDenied ? "My location (Location is off)" : "My location (GPS)", systemImage: "location.fill").font(.title3.weight(.semibold))
+                    Button {
+                        if store.locationOff, store.locationAsked, let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+                        else { store.requestLocation() }
+                        dismiss()
+                    } label: {
+                        Label(store.locationOff ? "Use my location (turn on in Settings)" : "My location (GPS)", systemImage: "location.fill").font(.title3.weight(.semibold))
                     }
                 }
                 Section("Demo places (simulated location)") {
@@ -213,76 +258,121 @@ struct PlacePicker: View {
     }
 }
 
-// MARK: - Map tab
+// MARK: - Map tab: whole USA, zoom to street
 
 struct MapScreen: View {
     let store: Store
     @Binding var picking: Bool
     @AppStorage("baseMode") private var baseRaw = BaseMode.auto.rawValue
+    @AppStorage("zoneMode") private var zoneRaw = ZoneMode.auto.rawValue
     @State private var recenter = 0
+    @State private var zoom = 3.0
     @State private var gauge: Gauge?
     @State private var shelter: Shelter?
 
     var base: BaseMode { BaseMode(rawValue: baseRaw) ?? .auto }
+    var zoneMode: ZoneMode { ZoneMode(rawValue: zoneRaw) ?? .auto }
     var outline: Bool { base == .outline || (base == .auto && !store.online) }
+    var fema: Bool { zoneMode == .fema || (zoneMode == .auto && store.online) }
 
     var body: some View {
-        let reg = store.currentRegion
-        let data = reg.flatMap { store.regionData[$0.id] }
-        let lids = reg.flatMap { store.gauges?.value.regions[$0.id] } ?? []
-        let gs = lids.compactMap { store.gauges?.value.gauges[$0] }
-        let sh = (store.shelters?.value.shelters ?? []).filter { s in reg.map { $0.contains(lon: s.lon, lat: s.lat, pad: 0.05) } ?? false }
+        let loaded = store.regions.compactMap { store.regionData[$0.id] }
+        let gs = (store.gauges?.value.gauges.values).map { Array($0) } ?? []
+        let sh = store.shelters?.value.shelters ?? []
         ZStack(alignment: .top) {
-            FloodMapView(data: data, showOutline: outline, spot: store.report?.coord, simulated: store.isSimulated, gauges: gs, shelters: sh,
-                         recenterToken: recenter,
+            FloodMapView(regions: loaded, showOutline: outline, femaTiles: fema, states: store.states, national: store.national?.value,
+                         spot: store.report?.coord, simulated: store.isSimulated, gauges: gs, shelters: sh, recenterToken: recenter,
                          onLongPress: { c in store.spot = .pinned(c) },
-                         onSelectGauge: { gauge = $0 }, onSelectShelter: { shelter = $0 })
+                         onSelectGauge: { gauge = $0 }, onSelectShelter: { shelter = $0 },
+                         onZoom: { z in if abs(z - zoom) > 0.25 { zoom = z } })
                 .ignoresSafeArea(edges: .horizontal)
             VStack(spacing: 8) {
-                HStack {
-                    Legend()
+                HStack(alignment: .top) {
+                    Legend(fema: fema)
                     Spacer()
                     VStack(spacing: 8) {
                         Menu {
+                            Picker("Flood zones", selection: $zoneRaw) { ForEach(ZoneMode.allCases) { Text($0.label).tag($0.rawValue) } }
                             Picker("Base map", selection: $baseRaw) { ForEach(BaseMode.allCases) { Text($0.label).tag($0.rawValue) } }
                         } label: { Image(systemName: "square.3.layers.3d").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
                         Button { recenter += 1 } label: { Image(systemName: "scope").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
                         Button { picking = true } label: { Image(systemName: "mappin.and.ellipse").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
                     }
                 }
-                if let r = reg, store.loading.contains(r.id) { ProgressView("Loading \(r.name) flood zones…").padding(10).background(.ultraThinMaterial, in: .capsule) }
-                if reg == nil { Text("No offline flood map here. Pick a demo place.").font(.headline).padding(10).background(.ultraThinMaterial, in: .capsule) }
+                if fema && zoom < 11 {
+                    Text("Zoom in to a city to see FEMA flood zones").font(.headline).padding(10).background(.ultraThinMaterial, in: .capsule)
+                } else if !fema && zoom < 9 {
+                    Text("Saved flood zones: Philadelphia, Hoboken, Ocean City, Manville. Zoom in.").font(.headline).multilineTextAlignment(.center).padding(10).background(.ultraThinMaterial, in: .rect(cornerRadius: 14))
+                }
+                if !store.loading.isEmpty { ProgressView("Loading saved flood zones…").padding(10).background(.ultraThinMaterial, in: .capsule) }
             }
             .padding(12)
         }
-        .overlay(alignment: .bottom) {
-            if let r = store.report {
-                HStack {
-                    Circle().fill(r.risk.map { Color(uiColor: Palette.risk($0)) } ?? .gray).frame(width: 18, height: 18)
-                    Text(r.zone.map { "Zone \($0.zone) · \($0.risk.title)" } ?? "No FEMA zone").font(.headline)
-                    Spacer()
-                    Text(outline ? "Offline base" : "Apple map").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                }
-                .padding(12).background(.ultraThinMaterial, in: .rect(cornerRadius: 14)).padding(12)
-            }
-        }
+        .overlay(alignment: .bottom) { MapFooter(store: store, fema: fema, outline: outline) }
+        .onAppear { store.loadAllRegions() }
         .sheet(item: $gauge) { GaugeSheet(gauge: $0) }
         .sheet(item: $shelter) { s in ShelterSheet(shelter: s, from: store.point) }
     }
 }
 
+struct MapFooter: View {
+    let store: Store
+    let fema: Bool
+    let outline: Bool
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 5)) { ctx in
+            VStack(alignment: .leading, spacing: 4) {
+                if let r = store.report {
+                    HStack {
+                        Circle().fill(r.risk.map { Color(uiColor: Palette.risk($0)) } ?? .gray).frame(width: 16, height: 16)
+                        Text(r.zone.map { "\(store.spotLabel): zone \($0.zone)" } ?? "\(store.spotLabel): no saved zone").font(.headline).lineLimit(1)
+                    }
+                }
+                Text(nationalLine(ctx.date)).font(.caption.weight(.semibold))
+                Text(fema ? "Flood zones: FEMA NFHL live tiles · \(TileStats.shared.summaryShort)" : "Flood zones: saved pack (FEMA NFHL, downloaded \(store.report?.zonesFetched.map(When.short) ?? "Nov 27"))")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(outline ? "Base: offline outline (US states, saved streets)" : "Base: Apple Maps").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.ultraThinMaterial, in: .rect(cornerRadius: 14)).padding(10)
+        }
+    }
+    func nationalLine(_ now: Date) -> String {
+        guard let n = store.national else { return "No US alert data" }
+        let a = n.value.alerts.count, g = n.value.gauges.count
+        return "US: \(a) flood alert areas, \(g) gauges at action+ · as of \(n.fetched.map { "\(When.short($0)) (\(When.age($0, now: now)))" } ?? "?") · \(n.origin.rawValue)"
+    }
+}
+
 struct Legend: View {
+    let fema: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            row(.high_coastal, "VE coastal waves")
-            row(.high, "A / AE high risk")
-            row(.floodway, "Floodway")
-            row(.moderate, "0.2% (500-yr)")
+            Text("NWS flood alerts").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
+            swatch(Palette.alert(sig: "W"), "Warning")
+            swatch(Palette.alert(sig: "Y"), "Advisory")
+            swatch(Palette.alert(sig: "A"), "Watch")
+            Text("Gauges").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                ForEach([FloodCategory.action, .minor, .moderate, .major], id: \.self) { c in Circle().fill(Color(uiColor: Palette.category(c))).frame(width: 10, height: 10) }
+                Text("action→major")
+            }
+            Text(fema ? "FEMA zones (FEMA colors)" : "Saved zones").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
+            if fema {
+                swatch(UIColor(red: 0.45, green: 0.85, blue: 1, alpha: 1), "1% (100-yr)")
+                swatch(UIColor(red: 1, green: 0.8, blue: 0.6, alpha: 1), "0.2% (500-yr)")
+                swatch(UIColor(red: 1, green: 0.55, blue: 0.6, alpha: 1), "Floodway (hatched)")
+            } else {
+                swatch(Palette.risk(.high_coastal), "VE coastal")
+                swatch(Palette.risk(.high), "A / AE high risk")
+                swatch(Palette.risk(.floodway), "Floodway")
+                swatch(Palette.risk(.moderate), "0.2% (500-yr)")
+            }
         }
         .font(.caption.weight(.semibold)).padding(8).background(.ultraThinMaterial, in: .rect(cornerRadius: 10))
     }
-    func row(_ r: Risk, _ t: String) -> some View {
-        HStack(spacing: 6) { RoundedRectangle(cornerRadius: 3).fill(Color(uiColor: Palette.risk(r)).opacity(0.8)).frame(width: 16, height: 12); Text(t) }
+    func swatch(_ c: UIColor, _ t: String) -> some View {
+        HStack(spacing: 6) { RoundedRectangle(cornerRadius: 3).fill(Color(uiColor: c).opacity(0.8)).frame(width: 16, height: 11); Text(t) }
     }
 }
 
