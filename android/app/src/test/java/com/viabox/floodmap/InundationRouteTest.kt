@@ -23,7 +23,11 @@ class InundationRouteTest {
 
     private fun rows(): List<Row> {
         val m = Pack.manifest()!!
-        val gauges = Pack.decode<GaugeFile>("gauges.json")!!.gauges
+        val gf = Pack.decode<GaugeFile>("gauges.json")!!
+        val gauges = gf.gauges
+        // "now" pinned to the snapshot's fetch time, so the forecast crest (and the level) never drifts.
+        val now = When.parse(gf.fetched)!!
+        println("gauges snapshot fetched ${gf.fetched}")
         val shelters = Pack.decode<ShelterFile>("shelters.json")!!.shelters
         val out = ArrayList<Row>()
         val graphs = HashMap<String, RoadGraph>()
@@ -36,7 +40,7 @@ class InundationRouteTest {
             for (sh in near) {
                 val old = FloodRules().apply { warningCounty = fips in WARNED }
                 val new = FloodRules().apply { warningCounty = fips in WARNED }
-                val note = Router.addInundation(new, g, from, gauges)
+                val note = Router.addInundation(new, g, from, gauges, now)
                 val a = Router.plan(g, from, pr.name, sh.pt, sh.title, RouteMode.drive, old, System.currentTimeMillis())!!
                 val b = Router.plan(g, from, pr.name, sh.pt, sh.title, RouteMode.drive, new, System.currentTimeMillis())!!.copy(inundNote = note)
                 out.add(Row(pr.id, sh.title, a.meters / 1609.344, a.seconds / 60, a.blockedUsed, b.meters / 1609.344, b.seconds / 60, b.blockedUsed, b.underwaterUsed, b.summary))
@@ -51,8 +55,7 @@ class InundationRouteTest {
     @Test fun compareInundationRoutes() {
         val rows = rows()
         val hob = rows.first { it.place == "hoboken" && it.shelter.startsWith("St. Peter") }
-        // Targets from the iPhone / tools/compare_inundation_routes.py. The level comes from the snapshot gauges'
-        // crest after "now", so these can drift once the snapshot's forecast peaks are in the past.
+        // Targets from the iPhone / tools/compare_inundation_routes.py, with the level pinned to the snapshot time.
         assertEquals(0.88, hob.newMi, 0.01); assertEquals(0, hob.underwater)
         assertEquals(2.21, rows.first { it.place == "eastwick" && it.shelter.startsWith("Colwyn") }.newMi, 0.02)
         assertEquals(1.46, rows.first { it.place == "manayunk" && it.shelter.startsWith("Belmont") }.newMi, 0.02)

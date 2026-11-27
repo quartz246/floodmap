@@ -411,14 +411,14 @@ object Router {
     private fun lib(rid: String): InundCounty = synchronized(inundLibs) { inundLibs.getOrPut(rid) { Inundation.load(rid) ?: InundCounty(rid, emptyList()) } }
 
     /** Adds the inundation rules for every county in the graph; returns the note for the spot's county. */
-    fun addInundation(r: FloodRules, graph: RoadGraph?, p: Pt, gauges: Map<String, Gauge>?): String {
+    fun addInundation(r: FloodRules, graph: RoadGraph?, p: Pt, gauges: Map<String, Gauge>?, now: java.time.Instant = java.time.Instant.now()): String {
         val g = graph ?: return ""
         val notes = ArrayList<String>()
         for (rid in g.counties) {
             val lib = lib(rid)
             val base = g.edgeBase[rid] ?: continue; val n = g.edgeCountOf[rid] ?: continue
             if (lib.sources.isEmpty()) continue
-            for (st in Inundation.states(lib, gauges)) {
+            for (st in Inundation.states(lib, gauges, now)) {
                 if (st.source.edgeLevel.size != n) continue
                 r.inund.add(FloodRules.InundRule(base, n, st.source.edgeLevel, st.index, st.source.lowLevel?.takeIf { it.size == n }))
                 val blocked = if (st.index < 0) 0 else st.source.edgeLevel.count { val b = it.toInt() and 0xff; b < 254 && b <= st.index }

@@ -93,4 +93,12 @@ class ScreenshotTest {
         screen { LiveScreen() }
         compose.onRoot().captureRoboImage(File(out, "4_live_offline_data_ages.png").path)
     }
+
+    @Test fun ask_offline_route() {
+        AskModel.lines.clear()
+        runBlocking { AskModel.ask("How do I get to the shelter safely?", AskMode.auto, false) }
+        AskModel.lines.filter { !it.mine }.forEach { println("ROUTE ANSWER [${it.source?.badge}]: ${it.text}") }
+        screen { AskScreen() }
+        compose.onRoot().captureRoboImage(File(out, "5_ask_offline_route_inundation.png").path)
+    }
 }

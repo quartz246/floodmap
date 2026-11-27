@@ -58,9 +58,9 @@ object Inundation {
     }
 
     /** Current level per source from the gauges the app has (live or saved). */
-    fun states(c: InundCounty, gauges: Map<String, Gauge>?): List<InundState> = c.sources.map { s ->
+    fun states(c: InundCounty, gauges: Map<String, Gauge>?, now: java.time.Instant = java.time.Instant.now()): List<InundState> = c.sources.map { s ->
         val g = gauges?.get(s.gauge)
-        val latest = g?.latest?.v; val crest = g?.crest()?.v
+        val latest = g?.latest?.v; val crest = g?.crest(now)?.v
         val stage = listOfNotNull(latest, crest).maxOrNull()
         val water = stage?.let { st ->
             if (s.kind == "coastal" && s.mhhwStage != null) st - s.mhhwStage
