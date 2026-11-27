@@ -128,6 +128,7 @@ observed, units, flood, moderate, major, lat, lon}]}` from NOAA eventdriven map 
 | `level_unit` | `ft above MHHW` (coastal), `ft stage`, or `ft elevation (stage + gauge zero)` |
 | `mhhw_stage` | coastal: the gauge's stage at MHHW (from the NWPS datum table); level = stage − mhhw_stage |
 | `gauge_zero` | riverine elevation libraries: level = stage + gauge_zero |
+| `mhhw_navd88`, `coverage` | coastal: CO-OPS MHHW in NAVD88; edges whose lowest ground is above the top level + 1 ft are outside the library (254). Riverine: edges more than ~300 m from the largest mapped extent are outside (254). (packs v5+) |
 | `levels` | mapped levels, ascending (coastal 1..10 ft; `missing_levels`: 3 ft, broken at the source) |
 | `edges_file` | one uint8 per road edge of `roads_<rid>.bin` (same pack version): index into `levels` of the lowest level at which the edge is under water (≥25% of 10 m samples); 255 = not flooded at any mapped level; 254 = outside the library raster |
 | `lowlying_file` | coastal only: same, for low-lying areas not connected to the water (penalty, not a block) |
@@ -137,7 +138,8 @@ observed, units, flood, moderate, major, lat, lon}]}` from NOAA eventdriven map 
 Level selection (apps): water = max(latest stage, forecast crest) in the library unit; index = first level ≥ water
 (round up); below the first level − 0.5 ft → nothing under water. Routing: edges with level ≤ index are blocked
 ("forecast underwater"); other FEMA-zone edges covered by a library get the flood-zone penalty instead of the
-warning block; edges outside every library (254) keep the FEMA-zone rule.
+warning block; edges outside every library (254) keep the FEMA-zone rule, and a route with no covered edge says
+"No inundation map for this area: FEMA flood-zone rule used."
 Coverage built 2026-11-27: Hudson (Battery BATN6), Cape May (Ocean City ONCN4), Philadelphia (PHBP1 tidal Delaware)
 coastal; Somerset riverine MNVN4, BDKN4, BKWN4, MILN4. No library: Schuylkill (Manayunk) and the Millstone/Raritan
 outside those reaches.

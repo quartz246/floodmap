@@ -1,7 +1,7 @@
 {
  "rid": "c42101",
  "fips": "42101",
- "built_at": "2026-11-27T10:19:12+00:00",
+ "built_at": "2026-11-27T16:56:53+00:00",
  "edges": 161768,
  "sources": [
   {
@@ -13,6 +13,8 @@
    "station": "8545240 Philadelphia (Delaware River)",
    "level_unit": "ft above MHHW",
    "mhhw_stage": 6.69,
+   "mhhw_navd88": 3.59,
+   "coverage": "edges with ground <= top level + 1 ft (14.6 ft NAVD88)",
    "levels": [
     1,
     2,
@@ -46,17 +48,17 @@
     -74.9558,
     40.138
    ],
-   "fetched": "2026-11-27T10:19:12+00:00",
+   "fetched": "2026-11-27T16:56:53+00:00",
    "flooded_edges_by_level": [
     294,
     387,
-    2302,
-    3417,
-    4415,
-    5750,
-    7007,
-    8346,
-    9419
+    2301,
+    3415,
+    4410,
+    5715,
+    6904,
+    8177,
+    9134
    ]
   }
  ]

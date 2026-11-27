@@ -14,17 +14,17 @@ so inundation levels and underwater counts can change with the tide/forecast. *e
 |---|---|---|---|
 | A1 | none (fresh launch) | `[Flood] pack manifest 51 files 35.0 MB`, `shelter zone check n=567 in_zone=26 source=bundled`, `live refresh done … ok=[alerts …; gauges …; tides …; US alerts …; shelters …]` | measured: 567 / 26 |
 | A2 | `FLOOD_DEMO_PLACE=hoboken FLOOD_DEMO_TAB=here` | `report … ground=4.5 [USGS 1 m lidar (EPQS), pinned …] bfe=9.0 depth100=4.5` | Here: "4.5 ft · chest to shoulder-deep"; ground card "pinned · same value online and offline" |
-| A3 | `FLOOD_DEMO_PLACE=hoboken FLOOD_DEMO_ROUTE=1 FLOOD_DEMO_MAP=osm` | `shelters ranked … skipped_closer_in_zone=1 first=St. Peter & Paul Church`; `route to St. Peter & Paul Church … (chosen) mi=0.88`; `inundation source=slr gauge=BATN6 … level=…`; `route fit zoom=`; `offline map check (route drawn): overlays drawn=n route_features>0 route_points>0` | measured 0.88 mi, 0 underwater at the 2 ft level; card "St. Peter & Paul Church · 0.88 mi · 2 min · none forecast underwater"; legend chip collapsed (`legend shown collapsed`, no `legend opened`) |
-| A4 | `FLOOD_DEMO_PLACE=eastwick FLOOD_DEMO_ROUTE_TO="Colwyn Elementary School" FLOOD_DEMO_MAP=osm` | `route to … mi=2.21 … underwater_used=7` | measured 2.21 mi (old rule 12.21); card "⚠ 7 segments forecast underwater (no dry way)" when PHBP1 maps to the 4 ft level |
-| A5 | `FLOOD_DEMO_PLACE=manayunk FLOOD_DEMO_ROUTE_TO="Belmont Hills Elementary" FLOOD_DEMO_MAP=osm` | `inundation: no library …` for the Schuylkill side or a covered level | measured 1.46 mi (old rule 8.49) |
+| A3 | `FLOOD_DEMO_PLACE=hoboken FLOOD_DEMO_ROUTE=1 FLOOD_DEMO_MAP=osm` | `shelters ranked … skipped_closer_in_zone=1 first=St. Peter & Paul Church`; `route to St. Peter & Paul Church … (chosen) mi=0.88`; `inundation source=slr gauge=BATN6 … level=…`; `route fit zoom=`; `offline map check (route drawn): overlays drawn=n route_features>0 route_layer_visible=true route_points>0` | measured 0.88 mi, 0 underwater at the 2 ft level; card "St. Peter & Paul Church · 0.88 mi · 2 min · none forecast underwater"; legend chip collapsed (`legend shown collapsed`, no `legend opened`) |
+| A4 | `FLOOD_DEMO_PLACE=eastwick FLOOD_DEMO_ROUTE_TO="Colwyn Elementary School" FLOOD_DEMO_MAP=osm` | `route to … underwater_used=7` | measured after the coverage fix (packs v5): 12.21 mi, 7 underwater (no dry way); the detour runs through riverine flood-zone streets above the tidal range, which keep the FEMA rule |
+| A5 | `FLOOD_DEMO_PLACE=manayunk FLOOD_DEMO_ROUTE_TO="Belmont Hills Elementary" FLOOD_DEMO_MAP=osm` | `route to … inund=none`; card text "No inundation map for this area: FEMA flood-zone rule used." | measured 8.49 mi (FEMA rule; the Delaware tidal map no longer covers the Schuylkill) |
 | A6 | Map tab, Directions, To: `1 Castle Point Terrace, Hoboken` | `search offline q=… tier=street` | resolves to Castle Point Terrace (no house number 1 in OSM) |
 | A7 | `FLOOD_DEMO_ASKS="Am I in a flood zone?|How deep could it get here?|Where's the nearest shelter?|How do I get there safely?" FLOOD_DEMO_PLACE=hoboken` | `ask q=… source=cloud tools=[my_zone] …` etc. | answers are the `say` sentences: zone AE + BFE 9 ft; "100-year flood: about 4.5 ft … chest to shoulder-deep"; shelter with straight line + road miles + "call 211"; route with "forecast underwater" wording |
-| A8 | Map → layers → Show / hide layers: hide Gauges, then relaunch | `layer gauges visible=false`; after relaunch gauges still hidden; "Show all" logs `visible=true` | display only: the route and shelter choice don't change |
+| A8 | `FLOOD_DEMO_TOGGLE="gauges=off,fema.ae=off"`, then relaunch with no flags | `layer gauges visible=false`; after relaunch gauges still hidden; "Show all" logs `visible=true` | display only: the route and shelter choice don't change |
 | A9 | `FLOOD_DEMO_HIDE="alerts,gauges" FLOOD_DEMO_MAP=osm` | `layers hidden by FLOOD_DEMO_HIDE: alerts,gauges` | no alert outlines, no gauge dots |
-| A10 | `FLOOD_DEMO_HATCH=6` vs `=12` (OSM map, Hoboken z15) | visual | pick the hatch spacing that keeps street names readable; default 8 |
-| A11 | Live tab → "Update packs now" | `packs wanted (button): 34017=demo spot …`, `pack 34017 v4 installed 23 files … ms` | packs on Hosting are v4 (measured: Hudson 14.4 MB raw, ~2–3 s on the Mac's earlier test for v2) |
+| A10 | `FLOOD_DEMO_HATCH=8` vs `=12` (OSM map, Hoboken z15) | visual | pick the hatch spacing that keeps street names readable; default 12 |
+| A11 | Live tab → "Update packs now" | `packs wanted (button): 34017=demo spot …`, `pack 34017 v5 installed 23 files … ms` | packs on Hosting are v5 (measured: Hudson 14.4 MB raw, ~2–3 s on the Mac's earlier test for v2) |
 
-## B. Airplane Mode (after A11 so the v4 pack is on the phone)
+## B. Airplane Mode (after A11 so the v5 pack is on the phone)
 
 Turn on Airplane Mode, force-quit, relaunch with the flags.
 

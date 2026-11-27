@@ -27,9 +27,9 @@ BROKEN_SLR = {3}   # dc_slr/slr_3ft returns a solid green image everywhere (2026
 
 # county -> sources. Coastal: NWPS tidal gauge (MLLW stage) + levels; riverine: FIM gauges.
 PLAN = {
-    "34017": {"coastal": {"gauge": "BATN6", "station": "8518750 The Battery", "levels": list(range(1, 11))}},
-    "34009": {"coastal": {"gauge": "ONCN4", "station": "Great Egg Harbor Bay at Ocean City", "levels": list(range(1, 11))}},
-    "42101": {"coastal": {"gauge": "PHBP1", "station": "8545240 Philadelphia (Delaware River)", "levels": list(range(1, 11))}},
+    "34017": {"coastal": {"gauge": "BATN6", "station": "8518750 The Battery", "coops": "8518750", "levels": list(range(1, 11))}},
+    "34009": {"coastal": {"gauge": "ONCN4", "station": "Great Egg Harbor Bay at Ocean City", "coops": "8534720", "levels": list(range(1, 11))}},
+    "42101": {"coastal": {"gauge": "PHBP1", "station": "8545240 Philadelphia (Delaware River)", "coops": "8545240", "levels": list(range(1, 11))}},
     "34035": {"riverine": ["MNVN4", "BDKN4", "BKWN4", "MILN4"]},
 }
 
@@ -102,6 +102,22 @@ def export_mask(url, layer, bbox, res_m, extra=None, split_green=False):
     return mask, (x0, y0, x1, y1, px)
 
 
+def coverage_box(mask, geo, radius_m):
+    """Dilate a mask by ~radius_m with a box filter on 30 m blocks (no extra deps). Same geo as the mask."""
+    x0, y0, x1, y1, px = geo
+    b = max(1, int(30 / px)) if px < 30 else 1
+    h, w = mask.shape
+    H, W = h // b, w // b
+    small = mask[:H * b, :W * b].reshape(H, b, W, b).any(axis=(1, 3))
+    r = max(1, int(radius_m / (px * b)))
+    c = np.cumsum(np.cumsum(np.pad(small.astype(np.int32), ((1, 0), (1, 0))), 0), 1)
+    yy0 = np.clip(np.arange(H) - r, 0, H); yy1 = np.clip(np.arange(H) + r + 1, 0, H)
+    xx0 = np.clip(np.arange(W) - r, 0, W); xx1 = np.clip(np.arange(W) + r + 1, 0, W)
+    tot = c[yy1][:, xx1] - c[yy0][:, xx1] - c[yy1][:, xx0] + c[yy0][:, xx0]
+    dil = tot > 0
+    return np.repeat(np.repeat(dil, b, 0), b, 1), (x0, y0, x0 + W * b * px, y1, px)
+
+
 def load_graph(path):
     d = open(path, "rb").read()
     _, _, nN, nE, nG = struct.unpack_from("<HHIII", d, 4)
@@ -110,6 +126,7 @@ def load_graph(path):
                    ("n", "<u4"), ("gs", "<u4"), ("gc", "<u2"), ("p3", "<u2")])
     E = np.frombuffer(d, dtype=DT, count=nE, offset=20 + nN * 8)
     G = np.frombuffer(d, dtype="<i4", count=nG * 2, offset=20 + nN * 8 + nE * 32).reshape(-1, 2) / 1e6
+    ground = E["g"].astype(np.float64) / 10.0   # min ground ft NAVD88 along the edge (-3276.8 = unknown)
     samples = []   # per edge: array of (lon, lat) every ~10 m
     for e in range(nE):
         pts = [nodes[E["a"][e]]] + [G[E["gs"][e] + i] for i in range(E["gc"][e])] + [nodes[E["b"][e]]]
@@ -121,7 +138,7 @@ def load_graph(path):
                 out.append((lo0 + (lo1 - lo0) * t, la0 + (la1 - la0) * t))
         out.append((pts[-1][1], pts[-1][0]))
         samples.append(np.array(out))
-    return E, samples
+    return E, samples, ground
 
 
 def sample_mask(mask, geo, pts):
@@ -178,13 +195,15 @@ def lonlat_bbox(geo):
 def build(fips):
     man_path = sorted(glob.glob(f"{ROOT}/data/packs/{fips}/v*/manifest.json"))[-1]
     d = os.path.dirname(man_path); m = json.load(open(man_path)); rid = m["rid"]
-    E, samples = load_graph(f"{d}/roads_{rid}.bin")
+    E, samples, ground = load_graph(f"{d}/roads_{rid}.bin")
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     out = {"rid": rid, "fips": fips, "built_at": now, "edges": len(E), "sources": []}
     plan = PLAN[fips]
     t0 = time.time()
     if "coastal" in plan:
-        c = plan["coastal"]
+        c = dict(plan["coastal"])
+        tides = json.load(open(f"{ROOT}/ios/FloodMap/Resources/pack/tides.json"))["stations"]
+        c["mhhw_navd88"] = next(t["mhhw_navd88"] for t in tides if t["id"] == c["coops"])   # CO-OPS datum sheet
         g = nwps(c["gauge"])
         dat = {(v.get("abbrev") or "").rstrip("*"): v.get("value") for v in g["datums"]["vertical"]["value"]}
         mhhw_stage = -dat["MHHW"]   # NWPS lists datums as (stage at MLLW) minus datum height
@@ -202,11 +221,19 @@ def build(fips):
             print(f"  {fips} slr {n} ft: connected {mk.mean() * 100:.1f}% low-lying {lw.mean() * 100:.1f}% of bbox", flush=True)
         lv = edge_levels(masks, geo, samples)
         ll = edge_levels(low, geo, samples)
+        # Coverage: a coastal library only speaks for ground the tide can reach. Edges whose lowest ground is
+        # above the top mapped water level (+1 ft) are outside it (254): e.g. the Schuylkill at Manayunk keeps
+        # the FEMA rule instead of being called "dry" by the Delaware tidal map.
+        top_navd = c["mhhw_navd88"] + max(levels) + 1.0
+        outside = (ground > top_navd) & (ground > -3000)
+        lv[outside] = 254; ll[outside] = 254
+        print(f"  {fips} coastal coverage: edges with ground <= {top_navd:.1f} ft NAVD88: {int((~outside).sum())}/{len(lv)}", flush=True)
         lv.tofile(f"{d}/inund_{rid}_slr.bin"); ll.tofile(f"{d}/inund_{rid}_slr_low.bin")
         out["sources"].append({
             "id": "slr", "kind": "coastal", "name": "NOAA OCM coastal inundation (sea level rise viewer), connected areas",
             "url": "https://coast.noaa.gov/arcgis/rest/services/dc_slr", "gauge": c["gauge"], "station": c["station"],
-            "level_unit": "ft above MHHW", "mhhw_stage": round(mhhw_stage, 2), "levels": levels, "missing_levels": missing,
+            "level_unit": "ft above MHHW", "mhhw_stage": round(mhhw_stage, 2), "mhhw_navd88": c["mhhw_navd88"],
+            "coverage": f"edges with ground <= top level + 1 ft ({round(top_navd, 1)} ft NAVD88)", "levels": levels, "missing_levels": missing,
             "edges_file": f"inund_{rid}_slr.bin", "lowlying_file": f"inund_{rid}_slr_low.bin",
             "images": {str(n): f"inund_{rid}_slr_{n}.png" for n in levels}, "image_bbox": lonlat_bbox(geo), "fetched": now,
             "flooded_edges_by_level": [int((lv <= i).sum()) for i in range(len(levels))]})
@@ -233,9 +260,11 @@ def build(fips):
         for lyr, val in lev:
             mk, geo = export_mask(FIM.format(lid=lid.lower()) + "/export", lyr, bb, 8)
             masks.append(mk if mk is not None else np.zeros((1, 1), dtype=bool))
-        cover = masks[-1].copy()
-        # coverage: anything within ~300 m of the largest extent counts as covered (dry beyond it at that level)
+        # Coverage: within ~300 m of the library's largest extent (beyond that the library says nothing)
         lv = edge_levels(masks, geo, samples)
+        cov, cgeo = coverage_box(masks[-1], geo, 300)
+        inside = edge_levels([cov], cgeo, samples)
+        lv[(inside == 255) | (inside == 254)] = 254
         for i, (lyr, val) in enumerate(lev):
             overlay_png(masks[i], f"{d}/inund_{rid}_{lid.lower()}_{i}.png")
         lv.tofile(f"{d}/inund_{rid}_{lid.lower()}.bin")

@@ -154,6 +154,12 @@ struct FloodRules: Sendable {
     enum Verdict { case ok, zone, blocked }
     static let underwater = "forecast underwater (inundation map)"
 
+    /// True when an inundation library speaks for this edge (not 254 = outside its coverage).
+    func covered(_ e: Int) -> Bool {
+        for r in inund where e >= r.base && e < r.base + r.count && r.levels[e - r.base] != 254 { return true }
+        return false
+    }
+
     func verdict(_ g: RoadGraph, _ e: Int) -> (mult: Double, v: Verdict, why: String) {
         if g.flags[e] & 16 != 0 { return (1, .ok, "bridge") }   // elevated over the floodplain
         let z = g.zone[e]
@@ -221,6 +227,8 @@ struct RouteResult: Sendable, Identifiable {
     var underwaterAvoided = 0
     var underwaterUsed = 0
     var inundNote = ""
+    /// Route edges an inundation library covers; 0 = no map for this route (FEMA rule used).
+    var coveredEdges = 0
 
     /// Same builder as the assistant's route sentence, so the card always matches the counts.
     var summary: String { Say.route(to: toName, meters: meters, seconds: seconds, mode: mode.rawValue, blocked: blockedUsed, zone: zoneUsed, avoided: avoided, why: why,
@@ -379,7 +387,8 @@ final class Router {
                     r.inund.append(FloodRules.InundRule(base: base, count: n, levels: st.source.edgeLevel, index: st.index,
                                                         low: st.source.lowLevel?.count == n ? st.source.lowLevel : nil))
                     let blocked = st.index < 0 ? 0 : st.source.edgeLevel.filter { $0 < 254 && Int($0) <= st.index }.count
-                    flog.notice("[Flood] inundation source=\(st.source.id, privacy: .public) gauge=\(st.source.gauge, privacy: .public) water=\(st.water.map { String(format: "%.2f", $0) } ?? "-", privacy: .public) level=\(st.levelText, privacy: .public) levels=\(st.source.levels.count) blocked_edges=\(blocked) county=\(rid, privacy: .public)")
+                    let lkey = "\(rid)/\(st.source.id)"
+                    if lastInundLevel[lkey] != st.index { lastInundLevel[lkey] = st.index; flog.notice("[Flood] inundation source=\(st.source.id, privacy: .public) gauge=\(st.source.gauge, privacy: .public) water=\(st.water.map { String(format: "%.2f", $0) } ?? "-", privacy: .public) level=\(st.levelText, privacy: .public) levels=\(st.source.levels.count) blocked_edges=\(blocked) county=\(rid, privacy: .public)") }
                     if Counties.at(p).map({ "c\($0.fips)" }) == rid { notes.append("\(st.label), \(st.gaugeText)") }
                 }
             }
@@ -390,6 +399,7 @@ final class Router {
     }
 
     @ObservationIgnored private var inundLibs: [String: InundCounty] = [:]
+    @ObservationIgnored private var lastInundLevel: [String: Int] = [:]
     /// "NOAA coastal inundation map, The Battery forecast 6.9 ft" for the spot's county (empty if none).
     private(set) var inundNote = ""
 
@@ -424,7 +434,9 @@ final class Router {
             flog.error("[Flood] route to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) failed: no path")
             return nil
         }
-        r.inundNote = inundNote
+        // The inundation wording applies only when a library covers this route; otherwise say so plainly.
+        if r.coveredEdges > 0 { r.inundNote = inundNote }
+        else if !inundNote.isEmpty || !rules.inund.isEmpty { r.why = (r.why.isEmpty ? "" : r.why + " ") + "No inundation map for this area: FEMA flood-zone rule used." }
         if setCurrent { current = r }
         flog.notice("[Flood] route\(setCurrent ? "" : " candidate", privacy: .public) to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) km=\(r.meters / 1000, format: .fixed(precision: 2)) min=\(r.seconds / 60, format: .fixed(precision: 1)) blocked_edges=\(r.blockedUsed) zone_edges=\(r.zoneUsed) avoided_zone_edges=\(r.avoided) underwater_avoided=\(r.underwaterAvoided) underwater_used=\(r.underwaterUsed) inund=\(r.inundNote.isEmpty ? "none" : r.inundNote, privacy: .public) steps=\(r.steps.count) ms=\(r.ms)")
         return r
@@ -454,12 +466,13 @@ final class Router {
         let (wps, div) = Self.decisionPoints(g, safe: safe, plain: plain)
         let uwAvoided = plain.filter { !safeSet.contains($0.0) && rules.verdict(g, $0.0).why == FloodRules.underwater }.count
         let uwUsed = safe.filter { rules.verdict(g, $0.0).why == FloodRules.underwater }.count
+        let coveredN = safe.filter { rules.covered($0.0) }.count
         var note = ""
         if blocked > 0 { note = "\(blocked) road segment\(blocked == 1 ? "" : "s") on this route may be flooded and could not be avoided (often right at the start or end). Check before you go." }
         else if zoneN > 0 { note = "Passes through \(zoneN) segment\(zoneN == 1 ? "" : "s") in a FEMA flood zone (no active flooding reported there)." }
         return RouteResult(from: from, to: to, fromName: fromName, toName: toName, mode: mode, meters: meters, seconds: secs, points: pts,
                            riskySegments: risky, blockedUsed: blocked, zoneUsed: zoneN, avoided: avoided, steps: steps, ms: When.ms(since: t0), note: note,
-                           handoffWaypoints: wps, divergences: div, underwaterAvoided: uwAvoided, underwaterUsed: uwUsed)
+                           handoffWaypoints: wps, divergences: div, underwaterAvoided: uwAvoided, underwaterUsed: uwUsed, coveredEdges: coveredN)
     }
 
     /// Where the safe route leaves the plain shortest path: one waypoint just after each divergence and one in

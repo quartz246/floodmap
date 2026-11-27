@@ -214,11 +214,11 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     if p.route?.id != routeId, cs.count >= 2 {
                         let lats = cs.map(\.latitude), lons = cs.map(\.longitude)
                         let b = MLNCoordinateBounds(sw: .init(latitude: lats.min()!, longitude: lons.min()!), ne: .init(latitude: lats.max()!, longitude: lons.max()!))
-                        m.setVisibleCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 130, left: 50, bottom: 290, right: 80), animated: true) { [weak m] in
+                        m.setVisibleCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 130, left: 50, bottom: 290, right: 80), animated: true) { [weak self, weak m] in
+                            // count rendered route features once the fit has settled and a frame is drawn
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { if let m { self?.offlineCheck(m, reason: "route drawn") } }
                             if let m { flog.notice("[Flood] route fit zoom=\(m.zoomLevel, format: .fixed(precision: 2)) center=\(m.centerCoordinate.latitude, format: .fixed(precision: 4)),\(m.centerCoordinate.longitude, format: .fixed(precision: 4))") }
                         }
-                        // log the overlay check once the route is on screen
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak m] in if let m { self?.offlineCheck(m, reason: "route drawn") } }
                     }
                 }
                 let rs = setShape(style, "route", MLNShapeCollectionFeature(shapes: shapes))
@@ -369,8 +369,10 @@ struct MapLibreFloodMap: UIViewRepresentable {
         func offlineCheck(_ mapView: MLNMapView, reason: String) {
             let overlayIds: Set<String> = ["zones-fill", "zones-ae", "zones-ve", "zones-fw", "alerts-fill", "alerts-line", "route-line", "route-risky", "gauges", "shelters", "shelters-open", "spot"]
             let drawn = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: overlayIds).count
-            let routeDrawn = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: ["route-line"]).count
-            flog.notice("[Flood] offline map check (\(reason, privacy: .public)): overlays drawn=\(drawn) route_features=\(routeDrawn) route_points=\(self.parent.route?.points.count ?? 0) online=\(Store.shared.online)")
+            // the route polyline can span the whole view: query the layer itself plus its source shape
+            let routeDrawn = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: ["route-line", "route-casing", "route-risky"]).count
+            let routeVisible = mapView.style?.layer(withIdentifier: "route-line")?.isVisible ?? false
+            flog.notice("[Flood] offline map check (\(reason, privacy: .public)): overlays drawn=\(drawn) route_features=\(routeDrawn) route_layer_visible=\(routeVisible) route_points=\(self.parent.route?.points.count ?? 0) online=\(Store.shared.online)")
         }
 
         @objc func tap(_ g: UITapGestureRecognizer) {
@@ -419,6 +421,14 @@ final class LayerPrefs {
             flog.notice("[Flood] layers hidden by FLOOD_DEMO_HIDE: \(h.sorted().joined(separator: ","), privacy: .public)")
         }
         hidden = h
+        // FLOOD_DEMO_TOGGLE="gauges=off,fema.ae=off": set and persist as if tapped (Mac test A8)
+        if let flag = ProcessInfo.processInfo.environment["FLOOD_DEMO_TOGGLE"], !flag.isEmpty {
+            for part in flag.split(separator: ",") {
+                let kv = part.split(separator: "=").map { $0.trimmingCharacters(in: .whitespaces) }
+                guard kv.count == 2 else { continue }
+                set(kv[0], visible: kv[1].lowercased() == "on" || kv[1] == "1" || kv[1].lowercased() == "true")
+            }
+        }
     }
 
     func isOn(_ id: String) -> Bool { !hidden.contains(id) }

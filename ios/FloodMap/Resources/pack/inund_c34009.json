@@ -1,7 +1,7 @@
 {
  "rid": "c34009",
  "fips": "34009",
- "built_at": "2026-11-27T10:20:46+00:00",
+ "built_at": "2026-11-27T16:56:10+00:00",
  "edges": 26322,
  "sources": [
   {
@@ -13,6 +13,8 @@
    "station": "Great Egg Harbor Bay at Ocean City",
    "level_unit": "ft above MHHW",
    "mhhw_stage": 4.3,
+   "mhhw_navd88": 1.99,
+   "coverage": "edges with ground <= top level + 1 ft (13.0 ft NAVD88)",
    "levels": [
     1,
     2,
@@ -46,17 +48,17 @@
     -74.4649,
     39.3244
    ],
-   "fetched": "2026-11-27T10:20:46+00:00",
+   "fetched": "2026-11-27T16:56:10+00:00",
    "flooded_edges_by_level": [
     707,
     2341,
     6928,
     9342,
     11206,
-    12369,
-    13322,
-    14548,
-    15415
+    12367,
+    13316,
+    14530,
+    15348
    ]
   }
  ]

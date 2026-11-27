@@ -42,7 +42,7 @@ enum Palette {
     /// Hatch line spacing in points (docs/STYLE.md: 8). Denser = 6, sparser = 12. FLOOD_DEMO_HATCH=6|8|12 to compare.
     nonisolated(unsafe) static var hatchSpacing: CGFloat = {
         if let v = ProcessInfo.processInfo.environment["FLOOD_DEMO_HATCH"].flatMap(Double.init), v >= 4, v <= 20 { return CGFloat(v) }
-        return 8
+        return 12   // Mac test: 6 is a solid wash, 12 keeps street names readable
     }()
 
     /// Fill patterns drawn in code (work offline): diagonal hatch, cross-hatch, sparse dots. Tile = 2 x spacing.
