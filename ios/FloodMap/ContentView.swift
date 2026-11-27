@@ -351,7 +351,7 @@ struct MapScreen: View {
             }
             VStack(spacing: 8) {
                 HStack(alignment: .top) {
-                    Legend(fema: fema)
+                    LegendChip(fema: fema)
                     Spacer()
                     VStack(spacing: 8) {
                         Menu {
@@ -367,20 +367,6 @@ struct MapScreen: View {
                         Button { directions = true } label: { Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
                     }
                 }
-                if let r = Router.shared.current {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(r.summary).font(.subheadline.weight(.bold)).fixedSize(horizontal: false, vertical: true)
-                        HStack {
-                            if store.online {
-                                Button { if let u = r.googleURL { UIApplication.shared.open(u) } } label: { Text("Google Maps").font(.headline) }
-                            }
-                            Button { directions = true } label: { Text("Steps").font(.headline) }
-                            Spacer()
-                            Button { Router.shared.clear() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
-                        }
-                    }
-                    .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 12))
-                }
                 if fema && zoom < 10.5 && Router.shared.current == nil && !TileStats.shared.recentlyDrawn {
                     Text("Zoom in to a city to see FEMA flood zones").font(.headline).padding(10).background(.ultraThinMaterial, in: .capsule)
                 } else if !fema && zoom < 9 && Router.shared.current == nil {
@@ -390,7 +376,12 @@ struct MapScreen: View {
             }
             .padding(12)
         }
-        .overlay(alignment: .bottom) { MapFooter(store: store, fema: fema, outline: outline, osm: engine == "osm") }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 0) {
+                if let r = Router.shared.current { RouteCard(route: r, online: store.online, steps: { directions = true }).padding(.horizontal, 10) }
+                MapFooter(store: store, fema: fema, outline: outline, osm: engine == "osm")
+            }
+        }
         .onAppear { store.loadAllRegions() }
         .task { roads = await Router.shared.graphForMap() }
         .sheet(item: $gauge) { GaugeSheet(gauge: $0) }
@@ -404,6 +395,12 @@ struct MapFooter: View {
     let fema: Bool
     let outline: Bool
     var osm = false
+    var zonesLine: String {
+        if fema { return osm ? "Flood zones: FEMA NFHL live (online raster)" : "Flood zones: FEMA NFHL live tiles · \(TileStats.shared.summaryShort)" }
+        let rid = store.currentRegion?.id ?? "-"
+        let ver = PackManager.shared.installed.values.first { $0.rid == rid }.map { " v\($0.version)" } ?? " (built in)"
+        return "Flood zones: FEMA (saved pack \(rid)\(ver), downloaded \(store.report?.zonesFetched.map(When.short) ?? "?"))"
+    }
     var baseLine: String {
         if osm {
             let src = store.point.map { Basemap.sourceLabel(center: .init(latitude: $0.y, longitude: $0.x), zoom: 14) } ?? "national"
@@ -421,7 +418,7 @@ struct MapFooter: View {
                     }
                 }
                 Text(nationalLine(ctx.date)).font(.caption.weight(.semibold))
-                Text(fema ? "Flood zones: FEMA NFHL live tiles · \(TileStats.shared.summaryShort)" : "Flood zones: saved pack (FEMA NFHL, downloaded \(store.report?.zonesFetched.map(When.short) ?? "Nov 27"))")
+                Text(zonesLine)
                     .font(.caption).foregroundStyle(.secondary)
                 Text(baseLine).font(.caption).foregroundStyle(.secondary)
             }
@@ -433,6 +430,50 @@ struct MapFooter: View {
         guard let n = store.national else { return "No US alert data" }
         let a = n.value.alerts.count, g = n.value.gauges.count
         return "US: \(a) flood alert areas, \(g) gauges at action+ · as of \(n.fetched.map { "\(When.short($0)) (\(When.age($0, now: now)))" } ?? "?") · \(n.origin.rawValue)"
+    }
+}
+
+/// Small "Legend" chip; tap to open the full legend.
+struct LegendChip: View {
+    let fema: Bool
+    @State private var open = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { open.toggle() } label: {
+                Label("Legend", systemImage: open ? "chevron.up" : "list.bullet").font(.caption.weight(.bold))
+                    .padding(.horizontal, 10).padding(.vertical, 6).background(.ultraThinMaterial, in: .capsule)
+            }.buttonStyle(.plain)
+            if open { Legend(fema: fema) }
+        }
+    }
+}
+
+/// Two-line route card above the status card; tap to expand the explanation.
+struct RouteCard: View {
+    let route: RouteResult
+    let online: Bool
+    var steps: () -> Void
+    @State private var expanded = false
+    var short: String {
+        let risk = route.blockedUsed > 0 ? "⚠ \(route.blockedUsed) risky segment\(route.blockedUsed == 1 ? "" : "s")"
+            : route.avoided > 0 ? "avoids \(route.avoided) flooded" : route.zoneUsed > 0 ? "\(route.zoneUsed) in flood zone" : "no flooded segments"
+        let name = route.toName.components(separatedBy: " (").first ?? route.toName
+        return "\(name) · \(Say.mi(route.meters)) · \(Say.minutes(route.seconds).replacingOccurrences(of: "about ", with: "")) · \(risk)"
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(expanded ? route.summary : short).font(.subheadline.weight(.bold)).lineLimit(expanded ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
+                .onTapGesture { expanded.toggle() }
+            HStack {
+                if online { Button { if let u = route.googleURL { UIApplication.shared.open(u) } } label: { Text("Google Maps").font(.headline) } }
+                Button { steps() } label: { Text("Steps").font(.headline) }
+                Spacer()
+                Button { expanded.toggle() } label: { Image(systemName: expanded ? "chevron.down" : "chevron.up").font(.headline) }
+                Button { Router.shared.clear() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
+            }
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 12))
     }
 }
 

@@ -270,7 +270,7 @@ struct FloodMapView: UIViewRepresentable {
                         risky.title = "routeRisk"; routeOverlays.append(risky)
                     }
                     m.addOverlays(routeOverlays, level: .aboveLabels)
-                    m.setVisibleMapRect(line.boundingMapRect, edgePadding: UIEdgeInsets(top: 160, left: 40, bottom: 200, right: 60), animated: true)
+                    m.setVisibleMapRect(line.boundingMapRect, edgePadding: UIEdgeInsets(top: 130, left: 50, bottom: 290, right: 80), animated: true)
                     flog.notice("[Flood] map shows route to \(r.toName, privacy: .public) points=\(r.points.count) risky=\(r.riskySegments.count)")
                 }
                 routeId = p.route?.id

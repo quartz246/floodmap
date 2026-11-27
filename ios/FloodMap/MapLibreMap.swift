@@ -169,7 +169,9 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     if p.route?.id != routeId, cs.count >= 2 {
                         let lats = cs.map(\.latitude), lons = cs.map(\.longitude)
                         let b = MLNCoordinateBounds(sw: .init(latitude: lats.min()!, longitude: lons.min()!), ne: .init(latitude: lats.max()!, longitude: lons.max()!))
-                        m.setVisibleCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 170, left: 40, bottom: 230, right: 60), animated: true, completionHandler: nil)
+                        m.setVisibleCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 130, left: 50, bottom: 290, right: 80), animated: true, completionHandler: nil)
+                        // log the overlay check once the route is on screen
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak m] in if let m { self?.offlineCheck(m, reason: "route drawn") } }
                     }
                 }
                 let rs = setShape(style, "route", MLNShapeCollectionFeature(shapes: shapes))
@@ -282,7 +284,15 @@ struct MapLibreFloodMap: UIViewRepresentable {
             let drawn = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: overlayIds).count
             let base = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: Set(mapView.style?.layers.map(\.identifier).filter { $0.contains("roads") || $0.contains("water") } ?? [])).count
             flog.notice("[Flood] basemap source=\(src, privacy: .public) zoom=\(mapView.zoomLevel, format: .fixed(precision: 1)) features=\(base) fully=\(fullyRendered) ms=\(When.ms(since: self.changed))")
-            flog.notice("[Flood] offline map check: overlays drawn=\(drawn) route_points=\(self.parent.route?.points.count ?? 0) online=\(Store.shared.online)")
+            _ = drawn
+            offlineCheck(mapView, reason: "render")
+        }
+
+        func offlineCheck(_ mapView: MLNMapView, reason: String) {
+            let overlayIds: Set<String> = ["zones-fill", "alerts-fill", "route-line", "route-risky", "gauges", "shelters", "spot"]
+            let drawn = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: overlayIds).count
+            let routeDrawn = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: ["route-line"]).count
+            flog.notice("[Flood] offline map check (\(reason, privacy: .public)): overlays drawn=\(drawn) route_features=\(routeDrawn) route_points=\(self.parent.route?.points.count ?? 0) online=\(Store.shared.online)")
         }
 
         @objc func tap(_ g: UITapGestureRecognizer) {

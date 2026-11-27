@@ -1,6 +1,6 @@
 // Map tab: MapLibre GL JS + OSM PMTiles basemap, FEMA zones (pack polygons offline, FEMA NFHL raster online at
 // z>=11 like iOS), NWS alert polygons, NWPS gauges, shelters, the safe route with risky parts in orange, the spot pin.
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { store } from './store.js';
 import { buildStyle, ATTRIBUTION } from './basemap.js';

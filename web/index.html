@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d10">
+  <meta name="description" content="Flood Map: offline flood zones, water depth at your spot, flood-avoiding routes and shelters. Works in airplane mode.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <title>Flood Map</title>
+</head>
+<body>
+  <div id="offline" class="offline" hidden></div>
+  <header class="top">
+    <div class="brand">Flood Map</div>
+    <select id="spotPick" aria-label="Place"></select>
+  </header>
+  <main>
+    <section id="tab-here" class="tab"></section>
+    <section id="tab-map" class="tab" hidden>
+      <div id="map"></div>
+      <div class="mapbar">
+        <div class="row">
+          <input id="dest" type="search" placeholder="Destination: address, street, place" autocomplete="off" aria-label="Destination">
+          <button id="online-search" class="small" title="Geocode this address online (US Census)">Search online</button>
+        </div>
+        <ul id="dest-list" class="suggest" hidden></ul>
+        <div class="row">
+          <button id="go-shelter" class="primary">Safe route to nearest shelter</button>
+          <select id="mode" aria-label="Travel mode"><option value="drive">Drive</option><option value="walk">Walk</option></select>
+          <select id="zone-mode" aria-label="Flood zones layer"><option value="auto">Zones: auto</option><option value="fema">FEMA live</option><option value="pack">Offline pack</option></select>
+        </div>
+        <div id="route-card" class="route-card" hidden></div>
+      </div>
+    </section>
+    <section id="tab-ask" class="tab" hidden></section>
+    <section id="tab-live" class="tab" hidden></section>
+    <section id="tab-offline" class="tab" hidden></section>
+  </main>
+  <nav class="tabs" role="tablist">
+    <button data-tab="here" aria-selected="true">Here</button>
+    <button data-tab="map">Map</button>
+    <button data-tab="ask">Ask</button>
+    <button data-tab="live">Live</button>
+    <button data-tab="offline">Offline</button>
+  </nav>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
