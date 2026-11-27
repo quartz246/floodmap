@@ -79,6 +79,7 @@ enum Demo {
         let keys = env.keys.filter { $0.hasPrefix("FLOOD_DEMO_") }.sorted()
         guard !keys.isEmpty else { return }
         flog.notice("[Flood] demo flags \(keys.map { "\($0)=\(env[$0] ?? "")" }.joined(separator: " "), privacy: .public)")
+        if env["FLOOD_DEMO_SCRIPT"] == "1" { await script(store: store, tab: setTab); return }
         if let p = place {
             if let pr = store.presets.first(where: { $0.id == p }) { store.spot = .preset(pr) }
             else { flog.error("[Flood] demo place \(p, privacy: .public) unknown; presets: \(store.presets.map(\.id).joined(separator: ","), privacy: .public)") }
@@ -105,5 +106,52 @@ enum Demo {
         try? await Task.sleep(for: .seconds(2))
         for q in asks { await AskModel.shared.ask(q, store: store, mode: .auto, speak: speak) }
         flog.notice("[Flood] demo asks done n=\(asks.count)")
+    }
+
+    // MARK: Devpost video script (FLOOD_DEMO_SCRIPT=1)
+
+    /// Scene durations in seconds; override with FLOOD_DEMO_SCENES="here=8,map=8,safety=12,airplane=15,offline=12,ask=15".
+    static var sceneSeconds: [String: Double] {
+        var d: [String: Double] = ["here": 8, "map": 8, "safety": 12, "airplane": 15, "offline": 12, "ask": 15]
+        for part in (env["FLOOD_DEMO_SCENES"] ?? "").split(separator: ",") {
+            let kv = part.split(separator: "=")
+            if kv.count == 2, let v = Double(kv[1]) { d[String(kv[0]).trimmingCharacters(in: .whitespaces)] = v }
+        }
+        return d
+    }
+
+    @MainActor static func scene(_ n: Int, _ name: String) {
+        flog.notice("[Flood] scene \(n) start \(name, privacy: .public) epoch=\(Date().timeIntervalSince1970, format: .fixed(precision: 2)) online=\(Store.shared.online)")
+    }
+
+    @MainActor static func script(store: Store, tab setTab: (Int) -> Void) async {
+        let t = sceneSeconds
+        func wait(_ k: String) async { try? await Task.sleep(for: .seconds(t[k] ?? 8)) }
+        UserDefaults.standard.set("osm", forKey: "mapEngine")      // the OSM map shows forecast vs FEMA
+        if place == nil, let p = store.presets.first(where: { $0.id == "hoboken" }) { store.spot = .preset(p) }
+        store.scenario = .base
+        Router.shared.clear()
+        try? await Task.sleep(for: .seconds(2))                    // let the region and pack load
+        // 1. Here: depth + person
+        scene(1, "here"); setTab(0); await wait("here")
+        // 2. Map: NOAA forecast water (blue) vs FEMA risk zones (hatched)
+        scene(2, "map"); setTab(1); await wait("map")
+        // 3. Get me to safety: route skipping the in-zone shelter, then the Google Maps button
+        scene(3, "safety"); setTab(1)
+        await Safety.go(store)
+        if let r = Router.shared.current { flog.notice("[Flood] scene 3 route \(r.toName, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) google_button=\(store.online)") }
+        await wait("safety")
+        // 4. Pause for Airplane Mode
+        flog.notice("[Flood] scene airplane cue epoch=\(Date().timeIntervalSince1970, format: .fixed(precision: 2)): toggle Airplane Mode now")
+        scene(4, "airplane"); await wait("airplane")
+        // 5. Offline: map + route, then depth
+        scene(5, "offline"); setTab(1)
+        try? await Task.sleep(for: .seconds((t["offline"] ?? 12) / 2))
+        setTab(0); try? await Task.sleep(for: .seconds((t["offline"] ?? 12) / 2))
+        // 6. Ask on device (spoken when FLOOD_DEMO_SPEAK=1)
+        scene(6, "ask"); setTab(2)
+        await AskModel.shared.ask("How deep could it get here?", store: store, mode: .auto, speak: speak)
+        await wait("ask")
+        flog.notice("[Flood] scene end epoch=\(Date().timeIntervalSince1970, format: .fixed(precision: 2))")
     }
 }

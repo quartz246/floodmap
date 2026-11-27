@@ -40,3 +40,21 @@ Turn on Airplane Mode, force-quit, relaunch with the flags.
 - NOAA's 3 ft coastal layer is broken at the source; water between 2 and 4 ft above MHHW uses the 4 ft map (conservative).
 - Schuylkill (Manayunk) and river reaches outside MNVN4/BDKN4/BKWN4/MILN4 have no inundation library: FEMA-zone rule, said in the route sentence.
 - Apple Maps engine (default) does not have layer toggles or the forecast layer; use `FLOOD_DEMO_MAP=osm`.
+
+## C. Devpost video script
+
+`FLOOD_DEMO_SCRIPT=1` (optional `FLOOD_DEMO_SPEAK=1`, `FLOOD_DEMO_SCENES="here=8,map=8,safety=12,airplane=15,offline=12,ask=15"` in seconds).
+Starts at the Hoboken demo place (unless `FLOOD_DEMO_PLACE` is set) on the OpenStreetMap engine. Each scene logs
+`[Flood] scene <n> start <name> epoch=<unix seconds> online=<bool>` so the recording can be cut on the log.
+
+| Scene | What is on screen | Owner action |
+|---|---|---|
+| 1 here | depth + person ("4.5 ft · chest to shoulder-deep") | — |
+| 2 map | NOAA forecast water (blue) vs FEMA zones (amber hatch) | — |
+| 3 safety | "Get me to safety": route to St. Peter & Paul (Hoboken HS skipped, in zone AE); big Google Maps button; `scene 3 route … mi=0.88 google_button=true` | — |
+| 4 airplane | `scene airplane cue …: toggle Airplane Mode now` | turn on Airplane Mode during this pause |
+| 5 offline | map with the same route (OFFLINE banner), then the depth screen | — |
+| 6 ask | "How deep could it get here?" answered on device (`ask … source=on-device`), spoken with FLOOD_DEMO_SPEAK=1 | — |
+
+Ends with `[Flood] scene end epoch=…`. Hoboken under the warning depends on the live NWS alert at recording time;
+without an active warning the in-zone shelter still counts triple time, so the pick is normally the same.
