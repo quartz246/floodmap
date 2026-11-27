@@ -500,30 +500,46 @@ object Router {
 
     // MARK: shelters ranked by safe travel time
 
-    /** Open > unknown/designated > full, then by safe-route time over the nearest few by distance. Shelters that
-     *  FEMA flags in a floodplain/surge area, or that sit in a high-risk FEMA zone on the pack map, are skipped
-     *  when a dry one of the same rank exists. */
+    /** Open > unknown/designated > full, then by safe-route time over the nearest few by distance. */
     suspend fun routeToNearestShelter(p: Pt, fromName: String, mode: RouteMode): RouteResult? {
-        val all = Store.shelters?.value?.shelters ?: emptyList()
-        fun rank(s: Shelter) = if (s.open) 0 else if ((s.status ?: "").uppercase().contains("FULL")) 2 else 1
-        val cands = all.sortedWith(compareBy<Shelter>({ rank(it) }, { Geo.dist(p, it.pt) }))
-        val bestRank = cands.firstOrNull()?.let { rank(it) } ?: 1
-        val pool = cands.filter { rank(it) == bestRank && !it.inFloodArea }.take(4)
-        var best: RouteResult? = null
-        for (s in pool.ifEmpty { cands.take(3) }) {
-            val label = s.title + if (s.open) " (open)" else " (designated shelter, not reported open)"
-            val r = route(p, fromName, s.pt, label, mode, setCurrent = false) ?: continue
-            if (best == null || r.seconds < best.seconds) best = r
-        }
-        best?.let { b ->
-            val warned = Counties.at(p)?.let { Store.warningCounties.contains(it.fips) } ?: false
-            best = b.copy(why = if (warned) "Nearest shelter by safe route under the active flood warning (flood-zone roads count as blocked)." else "Nearest shelter by safe route.")
-        }
-        best?.let { b ->
-            withContext(Dispatchers.Main) { current = b }
-            flog.notice("[Flood] nearest shelter by safe route: ${b.toName} ${fmt(b.seconds / 60, 1)} min")
-        }
+        val ranked = rankShelters(p, mode, 4)
+        val top = ranked.firstOrNull() ?: return null
+        val warned = Counties.at(p)?.let { Store.warningCounties.contains(it.fips) } ?: false
+        val skipped = lastSkippedInZone
+        val best = top.route.copy(why = (if (warned) "Nearest shelter by safe route under the active flood warning (flood-zone roads count as blocked)." else "Nearest shelter by safe route.") +
+            (if (skipped > 0) " Skipped $skipped closer site${if (skipped == 1) "" else "s"} in a FEMA flood zone." else "") +
+            (if (top.shelter.inFloodZone) " Warning: this site is in flood zone ${top.shelter.fld_zone ?: "A"}${if (warned) "; no reachable site outside the flood zone was found" else ""}." else ""))
+        withContext(Dispatchers.Main) { current = best }
+        flog.notice("[Flood] nearest shelter by safe route: ${best.toName} ${fmt(best.seconds / 60, 1)} min zone=${top.shelter.fld_zone ?: "not checked"}")
         return best
+    }
+
+    data class RankedShelter(val shelter: Shelter, val route: RouteResult)
+    @Volatile var lastSkippedInZone = 0
+        private set
+
+    /** Shelters ranked for the picker and the nearest-shelter answer: open > designated > full, then safe-route time.
+     *  Sites in a FEMA high-risk zone are never picked under an active warning unless nothing else is reachable, and
+     *  otherwise count triple time. (Same rule as the iPhone.) */
+    suspend fun rankShelters(p: Pt, mode: RouteMode, limit: Int = 8): List<RankedShelter> {
+        val all = Store.shelters?.value?.shelters ?: emptyList()
+        fun status(s: Shelter) = if (s.open) 0 else if ((s.status ?: "").uppercase().contains("FULL")) 2 else 1
+        val cands = all.sortedBy { Geo.dist(p, it.pt) }.take(limit + 4)
+        val warned = Counties.at(p)?.let { Store.warningCounties.contains(it.fips) } ?: false
+        val out = ArrayList<RankedShelter>()
+        for (s in cands) {
+            val label = s.title + if (s.open) " (open)" else " (designated shelter, not reported open)"
+            val r = route(p, Store.spotLabel, s.pt, label, mode, setCurrent = false) ?: continue
+            out.add(RankedShelter(s, r))
+        }
+        val nearestDry = out.filter { !it.shelter.inFloodZone }.minOfOrNull { it.route.seconds }
+        lastSkippedInZone = out.count { it.shelter.inFloodZone && it.route.seconds < (nearestDry ?: 0.0) }
+        val sorted = out.sortedWith(compareBy<RankedShelter>(
+            { if (it.shelter.inFloodZone && warned && nearestDry != null) 1 else 0 },
+            { status(it.shelter) },
+            { it.route.seconds * (if (it.shelter.inFloodZone) 3 else 1) }))
+        flog.notice("[Flood] shelters ranked n=${sorted.size} warning=$warned in_zone=${sorted.count { it.shelter.inFloodZone }} skipped_closer_in_zone=$lastSkippedInZone first=${sorted.firstOrNull()?.shelter?.title ?: "-"}")
+        return sorted.take(limit)
     }
 
     /** Text answer for the assistant's route tool. */

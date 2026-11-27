@@ -145,7 +145,7 @@ fun LocationCard(requestLocation: () -> Unit) {
             Text("Flood Map can use your location", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
         Text("Your location stays on this phone. Demo places below keep working either way.", color = Secondary)
-        BigButton("Use my location", Icons.Filled.MyLocation) { requestLocation(); Store.setSpot(Spot.Gps) }
+        BigButton("Use my location", Icons.Filled.MyLocation) { requestLocation(); Store.chooseSpot(Spot.Gps) }
     }
 }
 
@@ -216,8 +216,7 @@ fun ShelterRow(s: Shelter, meters: Double, from: Pt) {
         }
         Text(s.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Text("${Geo.miles(meters)} away (straight line) ${Geo.bearing(from, s.pt)} · ${s.addressLine}", color = Color.White, fontSize = 15.sp)
-        if (s.inFloodplain) Text("⚠ FEMA lists this site in a flood or surge area", color = Color(0xFFFF9F0A), fontWeight = FontWeight.SemiBold)
-        else if (s.inHighRiskZone) Text("⚠ This site is in FEMA flood zone ${s.fld_zone ?: ""} (high risk)", color = Color(0xFFFF9F0A), fontWeight = FontWeight.SemiBold)
+        s.zoneWarning?.let { Text(it, color = Color(0xFFFF9F0A), fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -233,13 +232,13 @@ fun PlacePicker(onDismiss: () -> Unit, requestLocation: () -> Unit) {
             }
             PickRow(Icons.Filled.MyLocation, if (Store.hasLocationPermission) "My location (GPS)" else "Use my location") {
                 if (!Store.hasLocationPermission) requestLocation()
-                Store.setSpot(Spot.Gps); onDismiss()
+                Store.chooseSpot(Spot.Gps); onDismiss()
             }
             if (CloudStore.places.isNotEmpty()) {
                 Text("SAVED PLACES", color = Secondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
                 for (sp in CloudStore.places.toList()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box1(Modifier.weight(1f)) { PickRow(Icons.Filled.Star, sp.name) { Store.setSpot(Spot.Pinned(sp.point)); onDismiss() } }
+                        Box1(Modifier.weight(1f)) { PickRow(Icons.Filled.Star, sp.name) { Store.chooseSpot(Spot.Pinned(sp.point)); onDismiss() } }
                         TextButton(onClick = { CloudStore.remove(sp) }) { Text("Remove", color = Warn) }
                     }
                 }
@@ -247,7 +246,7 @@ fun PlacePicker(onDismiss: () -> Unit, requestLocation: () -> Unit) {
             Text("DEMO PLACES (SIMULATED LOCATION)", color = Secondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
             for (pr in Store.presets) {
                 val cur = (Store.spot as? Spot.PresetSpot)?.p?.id == pr.id
-                PickRow(Icons.Filled.LocationOn, pr.name + if (cur) "  ✓" else "") { Store.setSpot(Spot.PresetSpot(pr)); onDismiss() }
+                PickRow(Icons.Filled.LocationOn, pr.name + if (cur) "  ✓" else "") { Store.chooseSpot(Spot.PresetSpot(pr)); onDismiss() }
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("Tip: long-press anywhere on the Map to check that spot.", color = Secondary, fontSize = 14.sp)

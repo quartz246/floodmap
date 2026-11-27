@@ -1,6 +1,5 @@
 package com.viabox.floodmap
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
@@ -69,6 +68,7 @@ object Store {
         Pack.decode<NationalFile>("national.json")?.let { national = Fed(it, When.parse(it.fetched), Fed.Origin.pack) }
         flog.notice("[Flood] pack manifest ${manifest?.files?.size ?: 0} files ${fmt(manifest?.total_mb ?: 0.0, 1)} MB, ${manifest?.regions?.size ?: 0} regions; gauges ${gauges?.value?.gauges?.size ?: 0} tides ${tides?.value?.stations?.size ?: 0} alerts ${alerts?.value?.alerts?.size ?: 0} shelters ${shelters?.value?.shelters?.size ?: 0} in ${When.ms(t0)} ms")
         Live.loadCache(this)
+        mergeShelterFlood(Pack.decode<ShelterFile>("shelters.json")?.shelters ?: emptyList(), "bundled")
         restoreSpot()
     }
 
@@ -121,8 +121,8 @@ object Store {
     }
 
     val hasLocationPermission: Boolean
-        get() = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        get() = ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     @SuppressLint("MissingPermission")
     fun startGPS() {
@@ -155,7 +155,7 @@ object Store {
     fun region(p: Pt): Region? = regions.firstOrNull { it.contains(p.x, p.y) } ?: regions.firstOrNull { it.contains(p.x, p.y, 0.01) }
     val currentRegion: Region? get() = point?.let { region(it) }
 
-    fun setSpot(s: Spot) {
+    fun chooseSpot(s: Spot) {
         spot = s
         persistSpot()
         refreshReport("spot")
@@ -169,6 +169,7 @@ object Store {
             withContext(Dispatchers.Main) {
                 regionData[r.id] = d
                 loading.remove(r.id)
+                computeShelterZones(d)
                 refreshReport("region loaded", force = true)
             }
         }
@@ -193,6 +194,48 @@ object Store {
         report = Flood.report(p, spotLabel, data, gauges?.value, ground)
         lastReportPoint = p
         if (online && pinned == null && !liveGround.containsKey(key)) Live.fetchGround(this, p)
+    }
+
+    /** Copy the build-time flood check (zone, ground, BFE, depth) onto the shelters in use. The live/saved shelter list
+     *  can predate the check, so pack data always wins for these fields. */
+    fun mergeShelterFlood(src: List<Shelter>, source: String) {
+        val cur = shelters ?: return
+        if (src.isEmpty()) return
+        val byId = HashMap<Long, Shelter>()
+        for (x in src) if ((x.fld_zone != null || x.ground_1m != null) && !byId.containsKey(x.id)) byId[x.id] = x
+        var n = 0
+        val list = cur.value.shelters.map { s ->
+            val f = byId[s.id] ?: return@map s
+            n++
+            s.copy(fld_zone = f.fld_zone, zone_sub = f.zone_sub, zone_risk = f.zone_risk, ground_1m = f.ground_1m, bfe = f.bfe, depth100 = f.depth100)
+        }
+        shelters = cur.copy(value = cur.value.copy(shelters = list))
+        flog.notice("[Flood] shelter zone check n=$n in_zone=${list.count { it.inFloodZone }} source=$source")
+    }
+
+    /** Shelters still without zone data inside a loaded region: point-in-polygon against its zones, ground from its grid
+     *  and BFE by the FEMA rule, so ranking never relies on a missing check. */
+    fun computeShelterZones(d: RegionData) {
+        val cur = shelters ?: return
+        var n = 0
+        val list = cur.value.shelters.map { s ->
+            if (s.fld_zone != null || !d.region.contains(s.lon, s.lat)) return@map s
+            val p = s.pt
+            val z = d.zone(p) ?: return@map s
+            val g = s.ground_1m ?: d.elev?.sample(p.x, p.y)
+            val b = Flood.bfe(p, z, d.bfe)?.ft
+            n++
+            s.copy(fld_zone = z.zone, zone_sub = z.subtype, zone_risk = z.risk.name, ground_1m = g, bfe = b ?: s.bfe, depth100 = if (b != null && g != null) b - g else s.depth100)
+        }
+        if (n == 0) return
+        shelters = cur.copy(value = cur.value.copy(shelters = list))
+        flog.notice("[Flood] shelter zone check n=$n in_zone=${list.count { it.inFloodZone }} source=computed(${d.region.id})")
+    }
+
+    /** FEMA zone at any point covered by a loaded region (destinations, shelters without a pack check). */
+    fun zoneAt(p: Pt): Zone? {
+        for (r in regions) if (r.contains(p.x, p.y)) regionData[r.id]?.zone(p)?.let { return it }
+        return null
     }
 
     fun pinnedGround(p: Pt): GroundElev? {
@@ -290,6 +333,7 @@ object Store {
                 val have = cur.value.shelters.map { it.id }.toHashSet()
                 shelters = cur.copy(value = cur.value.copy(shelters = cur.value.shelters + sf.shelters.filter { !have.contains(it.id) }))
             }
+            mergeShelterFlood(sf.shelters, "pack ${m.rid} v${m.version}")
         }
         regionData.remove(m.rid)
         refreshReport("pack installed", force = true)

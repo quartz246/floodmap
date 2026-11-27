@@ -20,14 +20,38 @@ object Basemap {
     const val attribution = "© OpenStreetMap contributors · Protomaps · FEMA NFHL"
     const val femaExport = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/export"
 
-    /** PMTiles archives in the APK: national first, then counties. */
+    @Volatile var ready = false
+        private set
+
+    private val dir: java.io.File get() = java.io.File(Pack.ctx.filesDir, "basemap")
+
+    /** MapLibre reads PMTiles with file:// random access, the same way as on the iPhone: the archives in the APK are
+     *  copied once into app storage (64 MB, about a second; again only when the APK's copy changes size). */
+    fun prepare() {
+        val t0 = System.currentTimeMillis()
+        val d = dir.apply { mkdirs() }
+        var copied = 0L
+        for (n in (Pack.ctx.assets.list("basemap") ?: emptyArray()).filter { it.endsWith(".pmtiles") }) {
+            val f = java.io.File(d, n)
+            val size = try { Pack.ctx.assets.openFd("basemap/$n").use { it.length } } catch (e: Exception) { -1L }
+            if (f.exists() && f.length() == size) continue
+            val tmp = java.io.File(d, "$n.tmp")
+            Pack.ctx.assets.open("basemap/$n").use { i -> tmp.outputStream().use { o -> copied += i.copyTo(o, 1 shl 16) } }
+            tmp.renameTo(f)
+        }
+        ready = true
+        flog.notice("[Flood] basemap archives ready in app storage (${copied / 1024 / 1024} MB copied) in ${When.ms(t0)} ms")
+    }
+
+    /** PMTiles archives on the phone: national first, then counties (a downloaded county pack wins over the built-in one). */
     fun archives(): List<Pair<String, String>> {
-        val names = (Pack.ctx.assets.list("basemap") ?: emptyArray()).toSet()
         val out = ArrayList<Pair<String, String>>()
-        if ("basemap_us.pmtiles" in names) out.add("us" to "pmtiles://asset://basemap/basemap_us.pmtiles")
+        val us = java.io.File(dir, "basemap_us.pmtiles")
+        if (us.exists()) out.add("us" to "pmtiles://file://${us.absolutePath}")
         for (c in Counties.list) {
             val n = "basemap_c${c.fips}.pmtiles"
-            if (n in names) out.add("c${c.fips}" to "pmtiles://asset://basemap/$n")
+            val f = Pack.extraDirs.map { java.io.File(it, n) }.firstOrNull { it.exists() } ?: java.io.File(dir, n).takeIf { it.exists() }
+            if (f != null) out.add("c${c.fips}" to "pmtiles://file://${f.absolutePath}")
         }
         return out
     }

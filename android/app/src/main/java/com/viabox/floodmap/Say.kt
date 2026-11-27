@@ -91,11 +91,16 @@ object Say {
         } + "."
 
     /** nearest_shelter. */
-    fun shelter(name: String, straightMeters: Double, bearing: String, roadMeters: Double?, open: Boolean, inFloodArea: Boolean): String {
+    fun shelter(name: String, straightMeters: Double, bearing: String, roadMeters: Double?, open: Boolean, inFloodArea: Boolean,
+                floodZone: String? = null, org: String? = null, skipped: String? = null): String {
         var s = "Nearest shelter: $name, ${mi(straightMeters)} away (straight line) to the $bearing"
         if (roadMeters != null) s += ", ${mi(roadMeters)} by road"
-        s += if (open) "; reported OPEN by FEMA." else "; a designated shelter, not reported open by FEMA; call 211 to confirm."
-        if (inFloodArea) s += " FEMA lists this site in a flood or surge area."
+        s += if (open) "; reported OPEN by FEMA" else "; a designated shelter, not reported open by FEMA; call 211 to confirm"
+        if (org != null) s += " (run by $org)"
+        s += "."
+        if (floodZone != null) s += " Warning: it is in FEMA flood zone $floodZone."
+        else if (inFloodArea) s += " FEMA lists this site in a flood or surge area."
+        if (skipped != null) s += " $skipped"
         return s
     }
 

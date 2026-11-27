@@ -11,7 +11,9 @@ if (hasGoogleServices) apply(plugin = "com.google.gms.google-services")
 
 android {
     namespace = "com.viabox.floodmap"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.viabox.floodmap"
@@ -20,6 +22,8 @@ android {
         versionCode = 1
         versionName = "1.0-hackathon"
         buildConfigField("boolean", "HAS_FIREBASE", hasGoogleServices.toString())
+        // Phones (arm64 / older 32-bit ARM) and the x86_64 emulator; 32-bit x86 dropped to save 13 MB.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     buildTypes {
@@ -41,8 +45,10 @@ android {
     sourceSets["main"].assets.directories.add("../../ios/FloodMap/Resources")
 
     androidResources {
-        // PMTiles and road graphs are copied/read as-is; no need to recompress.
-        noCompress += listOf("pmtiles", "bin")
+        // MapLibre reads PMTiles from the APK with random access: keep them stored, not deflated.
+        noCompress += listOf("pmtiles")
+        // The iPhone's census outline layers are not used on Android (the OSM basemap replaces them).
+        ignoreAssetsPattern = "!outline_*:!.*:!*~"
     }
 
     packaging {
@@ -76,4 +82,10 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
+}
+
+kotlin {
+    compilerOptions {
+        optIn.add("com.google.firebase.ai.type.PublicPreviewAPI")
+    }
 }

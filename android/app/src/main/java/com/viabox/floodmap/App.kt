@@ -29,6 +29,7 @@ class FloodMapApp : Application() {
         PackManager.init()
         Store.init(this)
         Speaker.init(this)
+        App.scope.launch { Basemap.prepare() }
         App.scope.launch { Assistant.checkNano() }
         flog.notice("[Flood] app ready in ${When.ms(t0)} ms")
     }
@@ -78,7 +79,7 @@ object Demo {
             withContext(Dispatchers.Main) {
                 s("FLOOD_DEMO_PLACE")?.lowercase()?.let { p ->
                     val pr = Store.presets.firstOrNull { it.id == p }
-                    if (pr != null) Store.setSpot(Spot.PresetSpot(pr))
+                    if (pr != null) Store.chooseSpot(Spot.PresetSpot(pr))
                     else flog.error("[Flood] demo place $p unknown; presets: ${Store.presets.joinToString(",") { it.id }}")
                 }
                 mapOf("100yr" to ScenarioKind.base, "100-yr" to ScenarioKind.base, "base" to ScenarioKind.base, "forecast" to ScenarioKind.forecast,

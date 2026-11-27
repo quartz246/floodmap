@@ -338,11 +338,18 @@ data class Shelter(
     val fld_zone: String? = null, val zone_sub: String? = null, val zone_risk: String? = null,
     val ground_1m: Double? = null, val bfe: Double? = null, val depth100: Double? = null,
 ) {
-    /** FEMA's shelter list flags the site in the 100-year floodplain or a surge area. */
-    val inFloodplain: Boolean get() = fp100?.trim()?.uppercase() == "YES" || surge?.trim()?.uppercase() == "YES"
-    /** The site sits in a FEMA high-risk zone on the pack's own flood map (A/AE/AO/V/VE/floodway). */
-    val inHighRiskZone: Boolean get() = zone_risk in setOf("high", "floodway", "high_coastal")
-    val inFloodArea: Boolean get() = inFloodplain || inHighRiskZone
+    /** In a FEMA high-risk zone (A/AE/AO/VE/floodway) on the pack's flood map. */
+    val inFloodZone: Boolean get() = zone_risk in setOf("high", "floodway", "high_coastal")
+    /** In a high-risk zone, or FEMA's own shelter record says floodplain/surge. */
+    val inFloodplain: Boolean get() = inFloodZone || fp100 == "YES" || surge == "YES"
+    /** "⚠ in flood zone AE" or null. */
+    val zoneWarning: String? get() {
+        val z = fld_zone
+        if (!inFloodZone || z == null) return if (fp100 == "YES" || surge == "YES") "⚠ FEMA lists this site in a flood or surge area" else null
+        val d = depth100?.let { if (it > 0.05) ", about ${fmt(it, 1)} ft deep in a 100-year flood" else "" } ?: ""
+        return "⚠ in flood zone $z${if ((zone_sub ?: "").uppercase().contains("FLOODWAY")) " (floodway)" else ""}$d"
+    }
+    val orgName: String? get() = if (org.isBlank()) null else capitalized(org)
     val pt: Pt get() = Pt(lon, lat)
     val title: String get() = capitalized(name)
     val addressLine: String get() = listOf(capitalized(address), capitalized(city), state ?: "").filter { it.isNotBlank() }.joinToString(", ")

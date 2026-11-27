@@ -79,7 +79,7 @@ object Assistant {
         val first = s.nearestShelters(1).firstOrNull()
         if (p != null && first != null) {
             val (sh, m) = first
-            shelters = Say.shelter(sh.title, m, Geo.bearing(p, sh.pt), null, sh.open, sh.inFloodArea)
+            shelters = Say.shelter(sh.title, m, Geo.bearing(p, sh.pt), null, sh.open, sh.inFloodplain, if (sh.inFloodZone) sh.fld_zone else null, sh.orgName)
         }
 
         val gs = (r?.gauges ?: emptyList()).take(2).map { n ->
@@ -106,7 +106,9 @@ object Assistant {
         val p = Store.point ?: return null
         val r = Router.routeToNearestShelter(p, Store.spotLabel, RouteMode.drive) ?: return null
         val sh = (Store.shelters?.value?.shelters ?: emptyList()).minByOrNull { Geo.dist(it.pt, r.to) } ?: return null
-        return Say.shelter(sh.title, Geo.dist(p, r.to), Geo.bearing(p, r.to), r.meters, sh.open, sh.inFloodArea)
+        val skipped = Router.lastSkippedInZone
+        return Say.shelter(sh.title, Geo.dist(p, r.to), Geo.bearing(p, r.to), r.meters, sh.open, sh.inFloodplain, if (sh.inFloodZone) sh.fld_zone else null, sh.orgName,
+            if (skipped > 0) "Skipped $skipped closer site${if (skipped == 1) "" else "s"} in a FEMA flood zone." else null)
     }
 
     /** Runs one tool against the local data (the same 6 tools the cloud model and the iPhone's models call). */
@@ -176,7 +178,7 @@ object Assistant {
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = Cloud.modelName,
             tools = listOf(Tool.functionDeclarations(declarations())),
-            systemInstruction = content("system") { addText(instructions(c)) },
+            systemInstruction = content("system") { text(instructions(c)) },
         )
 
     @Volatile private var nanoModel: GenerativeModel? = null
@@ -230,7 +232,7 @@ object Assistant {
                 val out = runTool(fc.name, args, c)
                 FunctionResponsePart(fc.name, JsonObject(mapOf("say" to JsonPrimitive(out))), fc.id)
             }
-            resp = chat.sendMessage(content("function") { parts.forEach { addPart(it) } })
+            resp = chat.sendMessage(content("function") { parts.forEach { part(it) } })
         }
         flog.notice("[Flood] cloud call ok in ${When.ms(t0)} ms rounds=$rounds source=${resp.inferenceSource}")
         resp.text?.trim()?.takeIf { it.isNotEmpty() } ?: throw IllegalStateException("empty cloud answer")
