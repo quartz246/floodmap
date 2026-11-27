@@ -92,14 +92,12 @@ struct HereView: View {
         ScrollViewReader { sv in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if store.locationOff { LocationCard(store: store) }
                     PlaceButton(store: store, picking: $picking)
                     if let r = store.report {
                         // 1. the answer: how deep, on a person
                         DepthHero(report: r, kind: Binding(get: { store.scenario }, set: { store.scenario = $0 })).id("person")
-                        // 2. the action
-                        SafetyActions(store: store, afterRoute: goMap)
-                        // 3. zone + alerts + data age, short; details one tap away
+                        if store.locationOff { LocationChip(store: store) }
+                        // 2. zone + alerts + data age, short; details one tap away (the action is the sticky bar below)
                         ForEach(store.alertsHere) { AlertCard(alert: $0) }
                         Button { zoneOpen.toggle() } label: {
                             HStack {
@@ -117,7 +115,9 @@ struct HereView: View {
                         if let p = store.point, !CloudStore.shared.places.contains(where: { Geo.dist($0.point, p) < 30 }) {
                             SecondButton(title: "Save this place", icon: "star") { CloudStore.shared.save(name: store.spotLabel, at: p) }
                         }
-                    } else if !store.locationOff {
+                    } else if store.locationOff {
+                        LocationChip(store: store)
+                    } else {
                         Text("Finding your location…")
                             .font(.title3).padding().frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: .rect(cornerRadius: 16))
                     }
@@ -126,6 +126,14 @@ struct HereView: View {
                 .padding(16)
             }
             .background(Color.black)
+            // "Get me to safety" always fully visible above the tab bar
+            .safeAreaInset(edge: .bottom) {
+                if store.report != nil {
+                    SafetyActions(store: store, afterRoute: goMap)
+                        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 6)
+                        .background(.bar)
+                }
+            }
             .onChange(of: store.report?.label) { _, _ in scrollIfAsked(sv) }
             .onAppear { scrollIfAsked(sv) }
         }
@@ -139,6 +147,22 @@ struct HereView: View {
             withAnimation { sv.scrollTo("person", anchor: .top) }
             flog.notice("[Flood] demo scrolled to water-vs-person")
         }
+    }
+}
+
+/// One-line location notice: tap to allow / open Settings (demo places keep working).
+struct LocationChip: View {
+    let store: Store
+    var body: some View {
+        Button {
+            if store.locationAsked, let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+            else { store.requestLocation() }
+        } label: {
+            Label(store.locationAsked ? "Location is off · tap to turn on in Settings" : "Use my location", systemImage: "location.slash")
+                .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 12)
+                .background(Color.card, in: .capsule).contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 }
 
@@ -495,11 +519,12 @@ struct RouteCard: View {
                 : route.avoided > 0 ? "avoids \(route.avoided) flooded" : route.zoneUsed > 0 ? "\(route.zoneUsed) in flood zone" : "no flooded segments"
         }
         let name = route.toName.components(separatedBy: " (").first ?? route.toName
-        return "\(name) · \(Say.mi(route.meters)) · \(Say.minutes(route.seconds).replacingOccurrences(of: "about ", with: "")) · \(risk)"
+        return "\(name) · \(Say.mi(route.meters)) · \(Say.minutes(route.seconds).replacingOccurrences(of: "about ", with: "")) \(route.mode == .drive ? "drive" : "walk") · \(risk)"
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
+                Image(systemName: route.mode.icon).font(.title2).frame(width: 32).accessibilityLabel(route.mode == .drive ? "Driving" : "Walking")
                 Text(expanded ? route.summary : short).font(.title3.weight(.bold)).lineLimit(expanded ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()

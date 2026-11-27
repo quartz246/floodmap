@@ -131,6 +131,9 @@ enum RouteMode: String, CaseIterable, Identifiable, Sendable {
         switch c { case 0: return 29; case 1: return 22; case 2: return 15.6; case 3: return 13.4; case 4, 5: return 11.2; case 10: return 15.6; case 9: return 6.7; default: return 6 }
     }
     var maxSpeed: Double { self == .walk ? 1.35 : 29 }
+    var icon: String { self == .drive ? "car.fill" : "figure.walk" }
+    /// One default for every entry point: drive, unless the user picked walk in Directions.
+    static var preferred: RouteMode { RouteMode(rawValue: UserDefaults.standard.string(forKey: "routeMode") ?? "drive") ?? .drive }
 }
 
 // MARK: - Flood rules for one routing request (snapshot from the main actor)

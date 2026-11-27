@@ -23,7 +23,7 @@ struct WaterCard: View {
             if let d {
                 Text(d > 0.05 ? Depth.feet(d) : "Dry").font(.system(size: 56, weight: .black)).foregroundStyle(d > 0.05 ? Color.cyan : .green)
                     .accessibilityLabel(Depth.phrase(d))
-                Text(d > 0.05 ? "\(Depth.band(d)) on an adult (5'9\")" : "Water stays \(Depth.feet(-d)) below this spot")
+                Text(d > 0.05 ? Depth.onAdult(d).prefix(1).uppercased() + String(Depth.onAdult(d).dropFirst()) + " (5'9\")" : "Water stays \(Depth.feet(-d)) below this spot")
                     .font(.title2.weight(.bold))
                 if let car = Depth.carLine(d) { Label(car, systemImage: "car.side.fill").font(.headline).foregroundStyle(.orange) }
                 if d >= Depth.doorFt { Label("Over the top of a doorway (6'8\")", systemImage: "door.left.hand.closed").font(.headline).foregroundStyle(.orange) }

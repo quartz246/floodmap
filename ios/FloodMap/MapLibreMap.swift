@@ -82,6 +82,35 @@ struct MapLibreFloodMap: UIViewRepresentable {
 
         static func color(_ c: UIColor) -> NSExpression { NSExpression(forConstantValue: c) }
 
+        /// Overlay layers that arrive later (FEMA raster, forecast image) go BELOW the route: addLayer would put them
+        /// on top of everything and hide the route line.
+        private func addBelowRoute(_ style: MLNStyle, _ layer: MLNStyleLayer) {
+            if let anchor = style.layer(withIdentifier: "zones-fill") ?? style.layer(withIdentifier: "alerts-fill") ?? style.layer(withIdentifier: "route-casing") {
+                style.insertLayer(layer, below: anchor)
+            } else { style.addLayer(layer) }
+        }
+
+        /// Route above every overlay, then the spot pin on top.
+        private func raiseRoute(_ style: MLNStyle, visible: Bool) {
+            for id in ["route-casing", "route-line", "route-risky", "spot"] {
+                guard let l = style.layer(withIdentifier: id) else { continue }
+                style.removeLayer(l); style.addLayer(l)
+                if id != "spot" { l.isVisible = visible }
+            }
+        }
+
+        /// Proof that the route is on the map: layer index, visibility, rendered features and source points.
+        func routeProof(_ m: MLNMapView, _ reason: String) {
+            guard let style = m.style else { return }
+            let ids = style.layers.map(\.identifier)
+            let idx = ids.firstIndex(of: "route-line") ?? -1
+            let vis = style.layer(withIdentifier: "route-line")?.isVisible ?? false
+            let rendered = m.visibleFeatures(in: m.bounds, styleLayerIdentifiers: ["route-line"]).count
+            let shapes = ((style.source(withIdentifier: "route") as? MLNShapeSource)?.shape as? MLNShapeCollectionFeature)?.shapes ?? []
+            let pts = shapes.compactMap { ($0 as? MLNPolylineFeature)?.pointCount }.reduce(0, +)
+            flog.notice("[Flood] route proof (\(reason, privacy: .public)): layer index=\(idx)/\(ids.count) visible=\(vis) rendered_features=\(rendered) source_points=\(pts) zoom=\(m.zoomLevel, format: .fixed(precision: 2))")
+        }
+
         func sync(_ m: MLNMapView) {
             guard styleReady, let style = m.style else { return }
             let p = parent
@@ -99,13 +128,13 @@ struct MapLibreFloodMap: UIViewRepresentable {
                                                   options: [.tileSize: 256, .minimumZoomLevel: z, .maximumZoomLevel: z >= 14 ? 22 : z])
                     style.addSource(src)
                     let l = MLNRasterStyleLayer(identifier: "fema\(z)", source: src)
+                    defer { addBelowRoute(style, l) }
                     l.minimumZoomLevel = Float(z)
                     if z < 14 { l.maximumZoomLevel = Float(z + 1) }
                     l.rasterOpacity = NSExpression(forConstantValue: 0.7)
                     // FEMA's own raster draws AE in cyan/blue: rotate hues so blue stays reserved for forecast water
                     l.rasterHueRotation = NSExpression(forConstantValue: 180)
                     l.minimumRasterBrightness = NSExpression(forConstantValue: 0.1)
-                    style.addLayer(l)
                 }
             }
 
@@ -169,7 +198,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     let layer = MLNRasterStyleLayer(identifier: id, source: src)
                     // NOAA forecast water now: the only solid blue on the map (PNG mask, see docs/STYLE.md)
                     layer.rasterOpacity = NSExpression(forConstantValue: 0.8)
-                    if let below = style.layer(withIdentifier: "alerts-fill") { style.insertLayer(layer, below: below) } else { style.addLayer(layer) }
+                    if let below = style.layer(withIdentifier: "alerts-fill") { style.insertLayer(layer, below: below) } else { addBelowRoute(style, layer) }
                     shown += 1
                 }
                 flog.notice("[Flood] maplibre forecast flooding layers=\(shown) [\(p.inund.map { "\($0.state.source.id)@\($0.state.levelText)" }.joined(separator: ", "), privacy: .public)]")
@@ -214,9 +243,9 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     if p.route?.id != routeId, cs.count >= 2 {
                         let lats = cs.map(\.latitude), lons = cs.map(\.longitude)
                         let b = MLNCoordinateBounds(sw: .init(latitude: lats.min()!, longitude: lons.min()!), ne: .init(latitude: lats.max()!, longitude: lons.max()!))
-                        m.setVisibleCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 130, left: 50, bottom: 290, right: 80), animated: true) { [weak self, weak m] in
-                            // count rendered route features once the fit has settled and a frame is drawn
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { if let m { self?.offlineCheck(m, reason: "route drawn") } }
+                        // both ends (start pin + shelter) clear the top buttons and the bottom route card
+                        m.setVisibleCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 150, left: 60, bottom: 380, right: 90), animated: true) { [weak self, weak m] in
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { if let m { self?.routeProof(m, "after fit"); self?.offlineCheck(m, reason: "route drawn") } }
                             if let m { flog.notice("[Flood] route fit zoom=\(m.zoomLevel, format: .fixed(precision: 2)) center=\(m.centerCoordinate.latitude, format: .fixed(precision: 4)),\(m.centerCoordinate.longitude, format: .fixed(precision: 4))") }
                         }
                     }
@@ -238,6 +267,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     style.addLayer(rl)
                 }
                 routeId = p.route?.id
+                raiseRoute(style, visible: !p.hiddenLayers.contains("route"))
                 if let r = p.route { flog.notice("[Flood] maplibre route points=\(r.points.count) risky=\(r.riskySegments.count)") }
             }
 
@@ -292,9 +322,12 @@ struct MapLibreFloodMap: UIViewRepresentable {
             }
 
             // the spot (person pin)
-            if let s = p.spot, changedKey("spot", "\(s.latitude),\(s.longitude)") {
+            let dest = p.route.map { CLLocationCoordinate2D(latitude: $0.to.y, longitude: $0.to.x) }
+            if let s = p.spot, changedKey("spot", "\(s.latitude),\(s.longitude)|\(dest?.latitude ?? 0),\(dest?.longitude ?? 0)") {
                 let f = MLNPointFeature(); f.coordinate = s
-                let src = setShape(style, "spot", f)
+                var pins: [MLNShape & MLNFeature] = [f]
+                if let d = dest { let e = MLNPointFeature(); e.coordinate = d; pins.append(e) }   // route destination pin
+                let src = setShape(style, "spot", MLNShapeCollectionFeature(shapes: pins))
                 if style.layer(withIdentifier: "spot") == nil {
                     let c = MLNCircleStyleLayer(identifier: "spot", source: src)
                     c.circleColor = Self.color(.white); c.circleRadius = NSExpression(forConstantValue: 9)

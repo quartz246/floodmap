@@ -75,11 +75,16 @@ enum Demo {
     static var routeFrom: String? { env["FLOOD_DEMO_ROUTE_FROM"].flatMap { $0.isEmpty ? nil : $0 } }
     static var routeTo: String? { env["FLOOD_DEMO_ROUTE_TO"].flatMap { $0.isEmpty ? nil : $0 } }
 
-    @MainActor static func run(store: Store, tab setTab: (Int) -> Void) async {
+    @MainActor static func run(store: Store, tab setTab: @escaping (Int) -> Void) async {
         let keys = env.keys.filter { $0.hasPrefix("FLOOD_DEMO_") }.sorted()
         guard !keys.isEmpty else { return }
         flog.notice("[Flood] demo flags \(keys.map { "\($0)=\(env[$0] ?? "")" }.joined(separator: " "), privacy: .public)")
-        if env["FLOOD_DEMO_SCRIPT"] == "1" { await script(store: store, tab: setTab); return }
+        if env["FLOOD_DEMO_SCRIPT"] == "1" {
+            // run outside the view's task so nothing (tab switches, Airplane Mode, scene phase) can cancel it
+            nonisolated(unsafe) let tabSetter = setTab
+            Task { @MainActor in await script(store: store, tab: { tabSetter($0) }) }
+            return
+        }
         if let p = place {
             if let pr = store.presets.first(where: { $0.id == p }) { store.spot = .preset(pr) }
             else { flog.error("[Flood] demo place \(p, privacy: .public) unknown; presets: \(store.presets.map(\.id).joined(separator: ","), privacy: .public)") }
@@ -91,7 +96,7 @@ enum Demo {
         if routeShelter || routeTo != nil {
             if tab == nil { setTab(1) }
             try? await Task.sleep(for: .seconds(1.5))
-            let mode = RouteMode(rawValue: (env["FLOOD_DEMO_ROUTE_MODE"] ?? "drive").lowercased()) ?? .drive
+            let mode = env["FLOOD_DEMO_ROUTE_MODE"].flatMap { RouteMode(rawValue: $0.lowercased()) } ?? RouteMode.preferred
             var start: SearchItem? = store.point.map { SearchItem(name: store.spotLabel, kind: "spot", p: $0) }
             if let f = routeFrom { start = await Router.shared.resolve(f) }
             if let s = start {
@@ -126,6 +131,8 @@ enum Demo {
 
     @MainActor static func script(store: Store, tab setTab: (Int) -> Void) async {
         let t = sceneSeconds
+        let start = Date()
+        defer { flog.notice("[Flood] scene end epoch=\(Date().timeIntervalSince1970, format: .fixed(precision: 2)) total=\(Date().timeIntervalSince(start), format: .fixed(precision: 1)) s") }
         func wait(_ k: String) async { try? await Task.sleep(for: .seconds(t[k] ?? 8)) }
         UserDefaults.standard.set("osm", forKey: "mapEngine")      // the OSM map shows forecast vs FEMA
         if place == nil, let p = store.presets.first(where: { $0.id == "hoboken" }) { store.spot = .preset(p) }
@@ -152,6 +159,5 @@ enum Demo {
         scene(6, "ask"); setTab(2)
         await AskModel.shared.ask("How deep could it get here?", store: store, mode: .auto, speak: speak)
         await wait("ask")
-        flog.notice("[Flood] scene end epoch=\(Date().timeIntervalSince1970, format: .fixed(precision: 2))")
     }
 }

@@ -24,8 +24,16 @@ enum Depth {
         return "Over an adult's head"
     }
 
+    /// "chest to shoulder-deep on an adult", "neck-deep on an adult, over the mouth", "over an adult's head"
+    static func onAdult(_ ft: Double) -> String {
+        let b = band(ft).lowercased()
+        if b.contains("adult") || ft < 0.05 { return b }
+        if let comma = b.firstIndex(of: ",") { return String(b[..<comma]) + " on an adult" + String(b[comma...]) }
+        return b + " on an adult"
+    }
+
     static func phrase(_ ft: Double) -> String {
-        ft < 0.05 ? "Dry at ground level" : "\(feet(ft)): \(band(ft).lowercased()) on an adult"
+        ft < 0.05 ? "Dry at ground level" : "\(feet(ft)): \(onAdult(ft))"
     }
 
     static func feet(_ ft: Double) -> String {
@@ -83,7 +91,7 @@ enum Say {
         scenarios.map { sc in
             guard let d = sc.depth else { return "\(sc.label): no estimate here" }
             if d < 0.05 { return "\(sc.label): dry here (water stays \(Depth.feet(-d)) below ground)" }
-            return "\(sc.label): about \(Depth.feet(d)) at this spot (\(Depth.band(d).lowercased()) on an adult)"
+            return "\(sc.label): about \(Depth.feet(d)) at this spot (\(Depth.onAdult(d)))"
         }.joined(separator: "; ") + "."
     }
 

@@ -81,7 +81,17 @@ enum Live {
             if let alerts { s.alerts = Fed(value: alerts, fetched: now, origin: .live); save("alerts", alerts, now); ok.append("alerts \(alerts.alerts.count)") } else { bad.append("alerts") }
             if let gauges { s.gauges = Fed(value: gauges.0, fetched: now, origin: .live); save("gauges", gauges.0, now); ok.append("gauges \(gauges.1)/\(gauges.0.gauges.count)") } else { bad.append("gauges") }
             if let tides { s.tides = Fed(value: tides.0, fetched: now, origin: .live); save("tides", tides.0, now); ok.append("tides \(tides.1)/\(tides.0.stations.count)") } else { bad.append("tides") }
-            if let national { s.national = Fed(value: national, fetched: now, origin: .live); save("national", national, now); ok.append("US alerts \(national.alerts.count) gauges \(national.gauges.count)") } else { bad.append("national") }
+            if let national {
+                if national.alerts.isEmpty, let prev = s.national, !prev.value.alerts.isEmpty {
+                    // The NOAA service answers 0 features for a few seconds while it updates (seen 2026-11-27):
+                    // keep the last good list with its own age instead of blanking the map.
+                    flog.notice("[Flood] national alerts empty (HTTP 200, 0 features): keeping last good list of \(prev.value.alerts.count) from \(prev.fetched.map { When.short($0) } ?? "?", privacy: .public)")
+                    ok.append("US alerts kept \(prev.value.alerts.count) (fetch returned 0)")
+                } else {
+                    s.national = Fed(value: national, fetched: now, origin: .live); save("national", national, now)
+                    ok.append("US alerts \(national.alerts.count) gauges \(national.gauges.count)")
+                }
+            } else { bad.append("national") }
             if let shelters { s.shelters = Fed(value: shelters, fetched: now, origin: .live); save("shelters", shelters, now); ok.append("shelters open \(shelters.open_now)") } else { bad.append("shelters") }
             if let p = s.point, s.spot == .gps { await fetchPointCodes(p) }
             lastRefresh = now
@@ -252,6 +262,7 @@ enum Live {
         func features(_ url: String, _ q: [String: String]) async -> [[String: Any]]? {
             for attempt in 0..<2 {
                 if let f = json(await get(url, q, timeout: 20))?["features"] as? [[String: Any]] {
+                    flog.notice("[Flood] national fetch \(url.components(separatedBy: "/services/").last ?? url, privacy: .public) http=200 features=\(f.count) attempt=\(attempt + 1)")
                     if !f.isEmpty || attempt == 1 { return f }
                 }
                 try? await Task.sleep(for: .seconds(2))   // the service sometimes answers empty mid-update
