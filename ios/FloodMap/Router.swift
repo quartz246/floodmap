@@ -498,6 +498,7 @@ final class Router {
         if !hazard.isEmpty { r.why = hazard + (r.why.isEmpty ? "" : " " + r.why) }
         // The inundation wording applies only when a library covers this route; otherwise say so plainly.
         if r.coveredEdges > 0 { r.inundNote = inundNote }
+        else if !inundNote.isEmpty || !rules.inund.isEmpty { r.why = (r.why.isEmpty ? "" : r.why + " ") + "No inundation map for this area: FEMA flood-zone rule used." }
         // Google ends as text: shelter name + address (a building Google geocodes to the same door), and the start's
         // intersection only when the start is within 40 m of a junction of two named streets; otherwise coordinates.
         if let sh = (Store.shared.shelters?.value.shelters ?? []).first(where: { Geo.dist(Pt(x: $0.lon, y: $0.lat), to) < 40 }) {
@@ -505,7 +506,6 @@ final class Router {
         }
         r.fromText = originText ?? Self.intersectionText(g, from)
         flog.notice("[Flood] google ends origin='\(r.fromText.isEmpty ? "coords" : r.fromText, privacy: .public)' destination='\(r.toText.isEmpty ? "coords" : r.toText, privacy: .public)'")
-        else if !inundNote.isEmpty || !rules.inund.isEmpty { r.why = (r.why.isEmpty ? "" : r.why + " ") + "No inundation map for this area: FEMA flood-zone rule used." }
         if setCurrent { current = r }
         if setCurrent && r.divergences > 0 {
             flog.notice("[Flood] google handoff plan waypoints=\(r.handoffWaypoints.count) divergences_before=\(r.divergences) divergences_after=\(r.handoffAfter) max_gap_m=\(Int(r.handoffGap)) shortest_mi=\(r.plainMeters / 1609.344, format: .fixed(precision: 2)) safe_mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) shortest_zone=\(r.plainZone) shortest_underwater=\(r.plainUnderwater)")
