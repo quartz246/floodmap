@@ -169,7 +169,8 @@ enum Assistant {
         var shelters = "No shelter data for this spot."
         if let p = s.point, let first = s.nearestShelters(1).first {
             let (sh, m) = first
-            shelters = Say.shelter(name: sh.title, straightMeters: m, bearing: Geo.bearing(from: p, to: Pt(x: sh.lon, y: sh.lat)), roadMeters: nil, open: sh.open, inFloodArea: sh.inFloodplain)
+            shelters = Say.shelter(name: sh.title, straightMeters: m, bearing: Geo.bearing(from: p, to: Pt(x: sh.lon, y: sh.lat)), roadMeters: nil, open: sh.open,
+                                   inFloodArea: sh.inFloodplain, floodZone: sh.inFloodZone ? sh.fld_zone : nil, org: sh.orgName)
         }
 
         var gs: [String] = []
@@ -197,7 +198,10 @@ enum Assistant {
         guard let p = Store.shared.point,
               let r = await Router.shared.routeToNearestShelter(from: p, fromName: Store.shared.spotLabel, mode: .drive),
               let sh = (Store.shared.shelters?.value.shelters ?? []).min(by: { Geo.dist($0.coord, CLLocationCoordinate2D(latitude: r.to.y, longitude: r.to.x)) < Geo.dist($1.coord, CLLocationCoordinate2D(latitude: r.to.y, longitude: r.to.x)) }) else { return nil }
-        return Say.shelter(name: sh.title, straightMeters: Geo.dist(p, r.to), bearing: Geo.bearing(from: p, to: r.to), roadMeters: r.meters, open: sh.open, inFloodArea: sh.inFloodplain)
+        let skipped = Router.shared.lastSkippedInZone
+        return Say.shelter(name: sh.title, straightMeters: Geo.dist(p, r.to), bearing: Geo.bearing(from: p, to: r.to), roadMeters: r.meters, open: sh.open,
+                           inFloodArea: sh.inFloodplain, floodZone: sh.inFloodZone ? sh.fld_zone : nil, org: sh.orgName,
+                           skipped: skipped > 0 ? "Skipped \(skipped) closer site\(skipped == 1 ? "" : "s") in a FEMA flood zone." : nil)
     }
 
     static func tools(_ c: AskContext) -> [any Tool] {

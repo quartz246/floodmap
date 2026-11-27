@@ -183,6 +183,14 @@ final class Store {
         if online, pinned == nil, liveGround[key] == nil { Live.fetchGround(self, p) }
     }
 
+    /// FEMA zone at any point covered by a loaded region (destinations, shelters without a pack check).
+    func zoneAt(_ p: Pt) -> Zone? {
+        for r in regions where r.contains(lon: p.x, lat: p.y) {
+            if let d = regionData[r.id], let z = d.zone(at: p) { return z }
+        }
+        return nil
+    }
+
     func pinnedGround(_ p: Pt) -> GroundElev? {
         if case .preset(let pr) = spot, let g = pr.ground_1m {
             let at = When.parse(pr.ground_at)

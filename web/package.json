@@ -9,7 +9,7 @@
     "build": "node scripts/sync-data.mjs && vite build",
     "stage": "node scripts/stage-hosting.mjs",
     "serve": "node scripts/serve-hosting.mjs",
-    "test": "node --test test/"
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "firebase": "^13.4.0",

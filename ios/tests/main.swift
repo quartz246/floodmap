@@ -35,6 +35,12 @@ for warning in [true, false] {
                                 why: warning ? "Nearest by safe route under the active flood warning." : ""),
           contains: ["0.48 mi by road", "about 1 min driving"], not: ["no flooded or flood-zone segments"])
 }
+print("\n== Shelter in a flood zone (Hoboken HS is in AE per tools/annotate_shelters.py) ==")
+check("shelter zone warning + org", Say.shelter(name: "St. Peter & Paul Church", straightMeters: 0.46 * 1609.344, bearing: "east", roadMeters: 0.6 * 1609.344, open: false, inFloodArea: false,
+                                                floodZone: nil, org: "Red Cross Of Northern New Jersey", skipped: "Skipped 1 closer site in a FEMA flood zone."),
+      contains: ["run by Red Cross", "Skipped 1 closer site in a FEMA flood zone", "call 211"])
+check("in-zone shelter warned", Say.shelter(name: "Hoboken HS", straightMeters: 549, bearing: "northeast", roadMeters: 772, open: false, inFloodArea: true, floodZone: "AE"),
+      contains: ["Warning: it is in FEMA flood zone AE"])
 print("\n== Extra checks ==")
 check("urgent only with warning + knee-deep now/forecast", "\(Say.urgent(warningActive: true, depthNowOrForecast: 1.7, askedForHelp: false)) \(Say.urgent(warningActive: true, depthNowOrForecast: 0.5, askedForHelp: false)) \(Say.urgent(warningActive: false, depthNowOrForecast: 3, askedForHelp: false)) \(Say.urgent(warningActive: false, depthNowOrForecast: nil, askedForHelp: true))", contains: ["true false false true"])
 check("band 4.7", Depth.band(4.7), contains: ["Chest to shoulder-deep"])

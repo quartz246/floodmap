@@ -86,6 +86,7 @@ struct HereView: View {
     @Binding var picking: Bool
     @State private var scrolled = false
     @State private var routeTo: SearchItem?
+    @State private var choosing = false
 
     var body: some View {
         ScrollViewReader { sv in
@@ -112,6 +113,10 @@ struct HereView: View {
                                     .font(.title3.weight(.bold)).frame(maxWidth: .infinity).padding(14)
                                     .background(Color.blue, in: .rect(cornerRadius: 14)).foregroundStyle(.white)
                             }.buttonStyle(.plain)
+                            Button { choosing = true } label: {
+                                Label("Choose another shelter", systemImage: "list.bullet").font(.headline).frame(maxWidth: .infinity).padding(10)
+                                    .background(Color.card, in: .rect(cornerRadius: 14))
+                            }.buttonStyle(.plain)
                         }
                     } else if !store.locationOff {
                         Text("Finding your location…")
@@ -123,6 +128,7 @@ struct HereView: View {
             }
             .background(Color.black)
             .sheet(item: $routeTo) { RouteSheet(store: store, presetTo: $0) }
+            .sheet(isPresented: $choosing) { RouteSheet(store: store, openShelters: true) }
             .onChange(of: store.report?.label) { _, _ in scrollIfAsked(sv) }
             .onAppear { scrollIfAsked(sv) }
         }
@@ -245,7 +251,8 @@ struct ShelterRow: View {
             }
             Text(shelter.title).font(.title3.weight(.bold))
             Text("\(Geo.miles(meters)) away (straight line) \(Geo.bearing(from: from, to: Pt(x: shelter.lon, y: shelter.lat))) · \(shelter.addressLine)").font(.subheadline)
-            if shelter.inFloodplain { Label("FEMA lists this site in a flood or surge area", systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.orange) }
+            if let w = shelter.zoneWarning { Label(w, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.orange) }
+            if let o = shelter.orgName { Text(o).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: .rect(cornerRadius: 16))
     }
@@ -357,16 +364,18 @@ struct MapScreen: View {
                     }
                 }
                 if let r = Router.shared.current {
-                    HStack {
-                        Text(r.summary).font(.subheadline.weight(.bold)).lineLimit(4)
-                        Spacer()
-                        if store.online {
-                            Button { if let u = r.googleURL { UIApplication.shared.open(u) } } label: { Text("Google Maps").font(.headline) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(r.summary).font(.subheadline.weight(.bold)).fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            if store.online {
+                                Button { if let u = r.googleURL { UIApplication.shared.open(u) } } label: { Text("Google Maps").font(.headline) }
+                            }
+                            Button { directions = true } label: { Text("Steps").font(.headline) }
+                            Spacer()
+                            Button { Router.shared.clear() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
                         }
-                        Button { directions = true } label: { Text("Steps").font(.headline) }
-                        Button { Router.shared.clear() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
                     }
-                    .padding(10).background(.ultraThinMaterial, in: .rect(cornerRadius: 12))
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 12))
                 }
                 if fema && zoom < 10.5 && Router.shared.current == nil && !TileStats.shared.recentlyDrawn {
                     Text("Zoom in to a city to see FEMA flood zones").font(.headline).padding(10).background(.ultraThinMaterial, in: .capsule)
@@ -377,7 +386,7 @@ struct MapScreen: View {
             }
             .padding(12)
         }
-        .overlay(alignment: .bottom) { MapFooter(store: store, fema: fema, outline: outline) }
+        .overlay(alignment: .bottom) { MapFooter(store: store, fema: fema, outline: outline, osm: engine == "osm") }
         .onAppear { store.loadAllRegions() }
         .task { roads = await Router.shared.graphForMap() }
         .sheet(item: $gauge) { GaugeSheet(gauge: $0) }
@@ -390,6 +399,14 @@ struct MapFooter: View {
     let store: Store
     let fema: Bool
     let outline: Bool
+    var osm = false
+    var baseLine: String {
+        if osm {
+            let src = store.point.map { Basemap.sourceLabel(center: .init(latitude: $0.y, longitude: $0.x), zoom: 14) } ?? "national"
+            return "Base: OpenStreetMap (" + (src == "national" ? "national overview" : "offline pack " + src.replacingOccurrences(of: "pmtiles(", with: "").replacingOccurrences(of: ")", with: "")) + ")"
+        }
+        return outline ? "Base: offline outline (US states, saved streets)" : "Base: Apple Maps"
+    }
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { ctx in
             VStack(alignment: .leading, spacing: 4) {
@@ -402,7 +419,7 @@ struct MapFooter: View {
                 Text(nationalLine(ctx.date)).font(.caption.weight(.semibold))
                 Text(fema ? "Flood zones: FEMA NFHL live tiles · \(TileStats.shared.summaryShort)" : "Flood zones: saved pack (FEMA NFHL, downloaded \(store.report?.zonesFetched.map(When.short) ?? "Nov 27"))")
                     .font(.caption).foregroundStyle(.secondary)
-                Text(outline ? "Base: offline outline (US states, saved streets)" : "Base: Apple Maps").font(.caption).foregroundStyle(.secondary)
+                Text(baseLine).font(.caption).foregroundStyle(.secondary)
             }
             .padding(12).frame(maxWidth: .infinity, alignment: .leading)
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 14)).padding(10)
@@ -481,13 +498,21 @@ struct GaugeSheet: View {
 struct ShelterSheet: View {
     let shelter: Shelter
     let from: Pt?
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             List {
                 Section {
                     Text(shelter.open ? "OPEN (FEMA shelter system)" : "Designated shelter facility. Not reported open.").font(.title3.weight(.heavy)).foregroundStyle(shelter.open ? .green : .secondary)
                     Text(shelter.addressLine).font(.title3)
-                    if let f = from { Text("\(Geo.miles(Geo.dist(f, Pt(x: shelter.lon, y: shelter.lat)))) \(Geo.bearing(from: f, to: Pt(x: shelter.lon, y: shelter.lat)))") }
+                    if let f = from { Text("\(Geo.miles(Geo.dist(f, Pt(x: shelter.lon, y: shelter.lat)))) away (straight line) \(Geo.bearing(from: f, to: Pt(x: shelter.lon, y: shelter.lat)))") }
+                    if let w = shelter.zoneWarning { Label(w, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                    if let f = from {
+                        Button {
+                            Task { await Router.shared.route(from: f, fromName: Store.shared.spotLabel, to: Pt(x: shelter.lon, y: shelter.lat), toName: shelter.title, mode: .drive) }
+                            dismiss()
+                        } label: { Label("Safe route there", systemImage: "arrow.triangle.turn.up.right.diamond.fill").font(.headline) }
+                    }
                 }
                 Section("Facility") {
                     if let c = shelter.capacity, c > 0 { HStack { Text("Evacuation capacity"); Spacer(); Text("\(c)") } }

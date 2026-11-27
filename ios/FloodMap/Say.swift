@@ -88,11 +88,16 @@ enum Say {
     }
 
     /// nearest_shelter.
-    static func shelter(name: String, straightMeters: Double, bearing: String, roadMeters: Double?, open: Bool, inFloodArea: Bool) -> String {
+    static func shelter(name: String, straightMeters: Double, bearing: String, roadMeters: Double?, open: Bool, inFloodArea: Bool,
+                        floodZone: String? = nil, org: String? = nil, skipped: String? = nil) -> String {
         var s = "Nearest shelter: \(name), \(mi(straightMeters)) away (straight line) to the \(bearing)"
         if let r = roadMeters { s += ", \(mi(r)) by road" }
-        s += open ? "; reported OPEN by FEMA." : "; a designated shelter, not reported open by FEMA; call 211 to confirm."
-        if inFloodArea { s += " FEMA lists this site in a flood or surge area." }
+        s += open ? "; reported OPEN by FEMA" : "; a designated shelter, not reported open by FEMA; call 211 to confirm"
+        if let o = org { s += " (run by \(o))" }
+        s += "."
+        if let z = floodZone { s += " Warning: it is in FEMA flood zone \(z)." }
+        else if inFloodArea { s += " FEMA lists this site in a flood or surge area." }
+        if let k = skipped { s += " \(k)" }
         return s
     }
 

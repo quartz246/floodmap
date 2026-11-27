@@ -455,24 +455,46 @@ final class Router {
 
     /// Open > unknown/designated > full, then by safe-route time over the nearest few by distance.
     func routeToNearestShelter(from p: Pt, fromName: String, mode: RouteMode) async -> RouteResult? {
-        let all = Store.shared.shelters?.value.shelters ?? []
-        func rank(_ s: Shelter) -> Int { s.open ? 0 : (s.status ?? "").uppercased().contains("FULL") ? 2 : 1 }
-        let cands = all.sorted { (rank($0), Geo.dist(p, Pt(x: $0.lon, y: $0.lat))) < (rank($1), Geo.dist(p, Pt(x: $1.lon, y: $1.lat))) }
-        let bestRank = cands.first.map(rank) ?? 1
-        let pool = Array(cands.filter { rank($0) == bestRank && !$0.inFloodplain }.prefix(4))
-        var best: RouteResult?
-        for s in pool.isEmpty ? Array(cands.prefix(3)) : pool {
-            let label = s.title + (s.open ? " (open)" : " (designated shelter, not reported open)")
-            guard let r = await route(from: p, fromName: fromName, to: Pt(x: s.lon, y: s.lat), toName: label, mode: mode, setCurrent: false) else { continue }
-            if best == nil || r.seconds < best!.seconds { best = r }
-        }
-        if var b = best {
-            let warned = Counties.at(p).map { Store.shared.warningCounties.contains($0.fips) } ?? false
-            b.why = warned ? "Nearest shelter by safe route under the active flood warning (flood-zone roads count as blocked)." : "Nearest shelter by safe route."
-            best = b
-        }
-        if let best { current = best; flog.notice("[Flood] nearest shelter by safe route: \(best.toName, privacy: .public) \(best.seconds / 60, format: .fixed(precision: 1)) min") }
+        let ranked = await rankShelters(from: p, mode: mode, limit: 4)
+        guard let top = ranked.first else { return nil }
+        var best = top.route
+        let warned = Counties.at(p).map { Store.shared.warningCounties.contains($0.fips) } ?? false
+        let skipped = ranked.isEmpty ? 0 : lastSkippedInZone
+        best.why = (warned ? "Nearest shelter by safe route under the active flood warning (flood-zone roads count as blocked)." : "Nearest shelter by safe route.")
+            + (skipped > 0 ? " Skipped \(skipped) closer site\(skipped == 1 ? "" : "s") in a FEMA flood zone." : "")
+            + (top.shelter.inFloodZone ? " Warning: this site is in flood zone \(top.shelter.fld_zone ?? "A")\(warned ? "; no reachable site outside the flood zone was found" : "")." : "")
+        current = best
+        flog.notice("[Flood] nearest shelter by safe route: \(best.toName, privacy: .public) \(best.seconds / 60, format: .fixed(precision: 1)) min zone=\(top.shelter.fld_zone ?? "not checked", privacy: .public)")
         return best
+    }
+
+    struct RankedShelter: Identifiable { let shelter: Shelter; let route: RouteResult; var id: Int { shelter.id } }
+    private(set) var lastSkippedInZone = 0
+
+    /// Shelters ranked for the picker and the nearest-shelter answer: open > designated > full, then safe-route
+    /// time. Sites in a FEMA high-risk zone are never picked under an active warning unless nothing else is
+    /// reachable, and otherwise count triple time.
+    func rankShelters(from p: Pt, mode: RouteMode, limit: Int = 8) async -> [RankedShelter] {
+        let all = Store.shared.shelters?.value.shelters ?? []
+        func status(_ s: Shelter) -> Int { s.open ? 0 : (s.status ?? "").uppercased().contains("FULL") ? 2 : 1 }
+        let byDist = all.sorted { Geo.dist(p, Pt(x: $0.lon, y: $0.lat)) < Geo.dist(p, Pt(x: $1.lon, y: $1.lat)) }
+        let cands = Array(byDist.prefix(limit + 4))
+        let warned = Counties.at(p).map { Store.shared.warningCounties.contains($0.fips) } ?? false
+        var out: [RankedShelter] = []
+        for s in cands {
+            let label = s.title + (s.open ? " (open)" : " (designated shelter, not reported open)")
+            guard let r = await route(from: p, fromName: Store.shared.spotLabel, to: Pt(x: s.lon, y: s.lat), toName: label, mode: mode, setCurrent: false) else { continue }
+            out.append(RankedShelter(shelter: s, route: r))
+        }
+        let nearestDry = out.filter { !$0.shelter.inFloodZone }.map(\.route.seconds).min()
+        lastSkippedInZone = out.filter { $0.shelter.inFloodZone && $0.route.seconds < (nearestDry ?? 0) }.count
+        func key(_ x: RankedShelter) -> (Int, Int, Double) {
+            let zoneBlock = x.shelter.inFloodZone && warned && nearestDry != nil ? 1 : 0
+            return (zoneBlock, status(x.shelter), x.route.seconds * (x.shelter.inFloodZone ? 3 : 1))
+        }
+        out.sort { key($0) < key($1) }
+        flog.notice("[Flood] shelters ranked n=\(out.count) warning=\(warned) in_zone=\(out.filter { $0.shelter.inFloodZone }.count) skipped_closer_in_zone=\(self.lastSkippedInZone) first=\(out.first?.shelter.title ?? "-", privacy: .public)")
+        return Array(out.prefix(limit))
     }
 
     /// Text answer for the assistant's route tool.
@@ -497,6 +519,12 @@ final class Router {
         return "\(s.title): " + String(format: "%.1f mi by road (%@, %d min, flood-avoiding)", r.meters / 1609.344, mode == .drive ? "drive" : "walk", max(1, Int((r.seconds / 60).rounded())))
     }
 
+    nonisolated static func oneEdit(_ a: String, _ b: String) -> Bool {
+        let x = Array(a), y = Array(b)
+        guard x.count == y.count else { return false }
+        return zip(x, y).filter { $0 != $1 }.count <= 1
+    }
+
     // MARK: offline search
 
     func find(_ q: String, limit: Int = 25) async -> [SearchItem] {
@@ -511,19 +539,37 @@ final class Router {
         if s.contains("shelter") {
             for (sh, _) in Store.shared.nearestShelters(5) { out.append(SearchItem(name: sh.title, kind: sh.open ? "open shelter" : "designated shelter", p: Pt(x: sh.lon, y: sh.lat))) }
         }
+        // prefix + fuzzy: every typed word must start a word of the entry (tolerating one typo in words of 5+ letters)
         let tokens = s.split(separator: " ").map(String.init)
-        let hits = search.lazy.filter { item in tokens.allSatisfy { item.lower.contains($0) } }.prefix(limit * 4)
+        func wordMatch(_ tok: String, _ words: [Substring]) -> Bool {
+            words.contains { w in w.hasPrefix(tok) || (tok.count >= 5 && w.count >= tok.count && Self.oneEdit(String(w.prefix(tok.count)), tok)) }
+        }
+        let hits = search.lazy.filter { item in
+            let words = item.lower.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "," })
+            return tokens.allSatisfy { wordMatch($0, words) }
+        }.prefix(limit * 4)
         let ranked = hits.sorted { ($0.lower.hasPrefix(s) ? 0 : 1, $0.lower.count) < ($1.lower.hasPrefix(s) ? 0 : 1, $1.lower.count) }
         out += ranked.prefix(limit)
         return Array(out.prefix(limit))
     }
 
-    /// "Manville", "40.5,-74.6", "nearest shelter", a saved place, a POI or an address.
+    /// "Manville", "40.5,-74.6", "nearest shelter", a saved place, a POI or an address. Offline index first;
+    /// online, Apple's MKLocalSearch (no key) when the saved area has no match.
     func resolve(_ text: String) async -> SearchItem? {
         let t = text.lowercased()
         if t == "here" || t == "me" || t.contains("my location") || t.contains("current"), let p = Store.shared.point { return SearchItem(name: Store.shared.spotLabel, kind: "spot", p: p) }
         if let pr = Store.shared.presets.first(where: { $0.id == t }) { return SearchItem(name: pr.name, kind: "demo place", p: Pt(x: pr.lon, y: pr.lat)) }
-        return await find(text, limit: 1).first
+        let off = await find(text, limit: 5)
+        if let f = off.first {
+            flog.notice("[Flood] search q=\(text, privacy: .public) results=\(off.count) source=offline first=\(f.name, privacy: .public)")
+            return f
+        }
+        if Store.shared.online, let on = await OnlineSearch.first(text, near: Store.shared.point) {
+            flog.notice("[Flood] search q=\(text, privacy: .public) results=1 source=online first=\(on.name, privacy: .public)")
+            return on
+        }
+        flog.notice("[Flood] search q=\(text, privacy: .public) results=0 source=\(Store.shared.online ? "online" : "offline", privacy: .public) first=-")
+        return nil
     }
 }
 

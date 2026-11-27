@@ -280,8 +280,24 @@ struct Shelter: Codable, Sendable, Identifiable, Hashable {
     let ada, wheelchair, pets, generator, fp100, fp500, surge: String?
     let org: String
     let region: String
+    /// Flood check from tools/annotate_shelters.py (docs/PACK_FORMAT.md §8); nil = not checked.
+    var fld_zone: String? = nil
+    var zone_sub: String? = nil
+    var zone_risk: String? = nil
+    var ground_1m: Double? = nil
+    var bfe: Double? = nil
+    var depth100: Double? = nil
     var coord: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
-    var inFloodplain: Bool { fp100 == "YES" || surge == "YES" }
+    /// In a FEMA high-risk zone (A/AE/AO/VE/floodway), or FEMA's own shelter record says floodplain/surge.
+    var inFloodZone: Bool { ["high", "floodway", "high_coastal"].contains(zone_risk ?? "") }
+    var inFloodplain: Bool { inFloodZone || fp100 == "YES" || surge == "YES" }
+    /// "⚠ in flood zone AE" or nil.
+    var zoneWarning: String? {
+        guard inFloodZone, let z = fld_zone else { return fp100 == "YES" || surge == "YES" ? "⚠ FEMA lists this site in a flood or surge area" : nil }
+        let d = depth100.map { $0 > 0.05 ? String(format: ", about %.1f ft deep in a 100-year flood", $0) : "" } ?? ""
+        return "⚠ in flood zone \(z)\((zone_sub ?? "").uppercased().contains("FLOODWAY") ? " (floodway)" : "")\(d)"
+    }
+    var orgName: String? { org.trimmingCharacters(in: .whitespaces).isEmpty ? nil : org.capitalized }
     var title: String { name.capitalized }
     var addressLine: String { [address.capitalized, city.capitalized, state ?? ""].filter { !$0.isEmpty }.joined(separator: ", ") }
 }
