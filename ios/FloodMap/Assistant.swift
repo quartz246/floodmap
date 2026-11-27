@@ -277,7 +277,7 @@ enum Assistant {
 
     nonisolated static func modelStatus() -> String {
         switch SystemLanguageModel.default.availability {
-        case .available: "Apple on-device model ready"
+        case .available: "on-device model ready (Firebase AI Logic)"
         case .unavailable(.appleIntelligenceNotEnabled): "Turn on Apple Intelligence for the on-device assistant"
         case .unavailable(.modelNotReady): "On-device model downloading"
         case .unavailable(.deviceNotEligible): "No on-device model on this iPhone"

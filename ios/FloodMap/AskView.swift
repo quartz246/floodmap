@@ -187,8 +187,8 @@ struct SourceBadge: View {
     let ms: Int?
     var body: some View {
         let (icon, label, color): (String, String, Color) = switch source {
-        case .cloud: ("cloud.fill", "Gemini · Firebase AI", .blue)
-        case .onDevice: ("iphone", "On this iPhone", .green)
+        case .cloud: ("cloud.fill", "Gemini · Firebase AI Logic", .blue)
+        case .onDevice: ("iphone", "On device · Firebase AI Logic", .green)
         case .rules: ("internaldrive", "Saved data only", .gray)
         }
         HStack(spacing: 5) {
@@ -219,7 +219,7 @@ struct Thinking: View {
     var body: some View {
         HStack(spacing: 10) {
             ProgressView().tint(.cyan)
-            Text(online ? "Asking Gemini…" : "Thinking on this iPhone…").font(.headline).foregroundStyle(.secondary)
+            Text(online ? "Asking Gemini…" : "Thinking on device…").font(.headline).foregroundStyle(.secondary)
         }
         .padding(14).background(Color.card, in: .rect(cornerRadius: 20))
     }
