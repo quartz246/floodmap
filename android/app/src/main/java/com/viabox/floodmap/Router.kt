@@ -43,6 +43,9 @@ class RoadGraph {
     lateinit var gLat: IntArray; lateinit var gLon: IntArray
     val names = ArrayList<String>()
     val counties = ArrayList<String>()
+    /** First edge index and edge count of each county graph in the merged arrays (inundation libraries index per county). */
+    val edgeBase = HashMap<String, Int>()
+    val edgeCountOf = HashMap<String, Int>()
     lateinit var adjStart: IntArray; lateinit var adj: IntArray
     private val cell = HashMap<Long, IntBuf>()
 
@@ -84,6 +87,8 @@ class RoadGraph {
                 }
                 val geomBase = gLat.n
                 val eOff = o; val gOff = o + nE * 32
+                g.edgeBase[rid] = ea.n
+                g.edgeCountOf[rid] = nE
                 for (i in 0 until nE) {
                     val q = eOff + i * 32
                     ea.add(local[b.getInt(q)]); eb.add(local[b.getInt(q + 4)])
@@ -176,14 +181,37 @@ class FloodRules {
     var hotGauges = ArrayList<Pt>()       // gauges at/forecast >= minor: SFHA edges within radius blocked
     var gaugeRadius = 2000.0
     var waterLevels = ArrayList<WaterLevel>() // the below-water test
+    /** Inundation libraries: per county edge range, per source the edge's flood level and the current level index. */
+    var inund = ArrayList<InundRule>()
+
+    class InundRule(val base: Int, val count: Int, val levels: ByteArray, val index: Int, val low: ByteArray?)
 
     enum class Verdict { ok, zone, blocked }
     data class V(val mult: Double, val v: Verdict, val why: String)
+
+    companion object { const val underwater = "forecast underwater (inundation map)" }
 
     fun verdict(g: RoadGraph, e: Int): V {
         if (g.flag(e) and 16 != 0) return V(1.0, Verdict.ok, "bridge")   // elevated over the floodplain
         val z = g.zone(e)
         val inSFHA = z and 1 != 0
+        // Inundation library first: blocked only where the map shows water at the current/forecast level; a covered
+        // edge that stays dry gets the ordinary flood-zone penalty, not a block.
+        var covered = false
+        for (r in inund) {
+            if (e < r.base || e >= r.base + r.count) continue
+            val b = r.levels[e - r.base].toInt() and 0xff
+            if (b == 254) continue
+            covered = true
+            if (b < 254 && b <= r.index) return V(blockedFactor, Verdict.blocked, underwater)
+            val low = r.low
+            if (low != null) { val l = low[e - r.base].toInt() and 0xff; if (l < 254 && l <= r.index) return V(sfha * 2, Verdict.zone, "low-lying, not connected to the water") }
+        }
+        if (covered) {
+            if (z and 2 != 0) return V(floodway, Verdict.zone, "floodway")
+            if (inSFHA) return V(sfha, Verdict.zone, "FEMA flood zone")
+            return V(1.0, Verdict.ok, "")
+        }
         val p = g.pt(g.ea[e])
         if (inSFHA && warningCounty) return V(blockedFactor, Verdict.blocked, "flood zone under an active warning")
         if (inSFHA && hotGauges.any { Geo.dist(p, it) <= gaugeRadius }) return V(blockedFactor, Verdict.blocked, "flood zone next to a gauge at flood stage")
@@ -215,9 +243,11 @@ data class RouteResult(
     val why: String = "",
     /** Google Maps waypoints at the decision points where the safe route leaves the plain shortest path. */
     val handoffWaypoints: List<Pt> = emptyList(), val divergences: Int = 0,
+    /** Street segments on the plain shortest path that the inundation map puts under water, avoided here. */
+    val underwaterAvoided: Int = 0, val underwaterUsed: Int = 0, val inundNote: String = "",
 ) {
     /** Same builder as the assistant's route sentence, so the card always matches the counts. */
-    val summary: String get() = Say.route(toName, meters, seconds, mode.name, blockedUsed, zoneUsed, avoided, why)
+    val summary: String get() = Say.route(toName, meters, seconds, mode.name, blockedUsed, zoneUsed, avoided, why, underwaterAvoided, underwaterUsed, inundNote)
 
     /** Google Maps directions URL (no key): the safe route's decision points as waypoints, so Google is steered
      *  onto the flood-avoiding streets. Google may still route differently between them. */
@@ -369,7 +399,41 @@ object Router {
             val level = listOfNotNull(g.latest?.v, g.crest()?.v).maxOrNull()
             if (level != null) g.navd88(level)?.let { r.waterLevels.add(WaterLevel(pt, it, g.tidal)) }
         }
+        inundNote = addInundation(r, graph, p, Store.gauges?.value?.gauges)
         return r
+    }
+
+    private val inundLibs = HashMap<String, InundCounty>()
+    /** "NOAA coastal inundation map, The Battery forecast 6.9 ft" for the spot's county (empty if none). */
+    var inundNote by mutableStateOf("")
+        private set
+
+    private fun lib(rid: String): InundCounty = synchronized(inundLibs) { inundLibs.getOrPut(rid) { Inundation.load(rid) ?: InundCounty(rid, emptyList()) } }
+
+    /** Adds the inundation rules for every county in the graph; returns the note for the spot's county. */
+    fun addInundation(r: FloodRules, graph: RoadGraph?, p: Pt, gauges: Map<String, Gauge>?): String {
+        val g = graph ?: return ""
+        val notes = ArrayList<String>()
+        for (rid in g.counties) {
+            val lib = lib(rid)
+            val base = g.edgeBase[rid] ?: continue; val n = g.edgeCountOf[rid] ?: continue
+            if (lib.sources.isEmpty()) continue
+            for (st in Inundation.states(lib, gauges)) {
+                if (st.source.edgeLevel.size != n) continue
+                r.inund.add(FloodRules.InundRule(base, n, st.source.edgeLevel, st.index, st.source.lowLevel?.takeIf { it.size == n }))
+                val blocked = if (st.index < 0) 0 else st.source.edgeLevel.count { val b = it.toInt() and 0xff; b < 254 && b <= st.index }
+                flog.notice("[Flood] inundation source=${st.source.id} gauge=${st.source.gauge} water=${st.water?.let { fmt(it, 2) } ?: "-"} level=${st.levelText} levels=${st.source.levels.size} blocked_edges=$blocked county=$rid")
+                if (Counties.at(p)?.let { "c${it.fips}" } == rid) notes.add("${st.label}, ${st.gaugeText}")
+            }
+        }
+        if (r.inund.isEmpty()) flog.notice("[Flood] inundation: no library for these counties; using the FEMA-zone rule")
+        return notes.firstOrNull() ?: ""
+    }
+
+    /** Current inundation level per library for the map layer. */
+    fun inundStates(): List<Pair<String, InundState>> {
+        val gs = Store.gauges?.value?.gauges
+        return Counties.list.map { "c${it.fips}" }.flatMap { rid -> Inundation.states(lib(rid), gs).map { rid to it } }
     }
 
     /** Route from A to B avoiding flooding. Logs one [Flood] route line. */
@@ -384,14 +448,15 @@ object Router {
                 return null
             }
             val rules = withContext(Dispatchers.Main) { rules(from) }
-            val r = withContext(Dispatchers.Default) { plan(g, from, fromName, to, toName, mode, rules, t0) }
+            val note = inundNote
+            val r = withContext(Dispatchers.Default) { plan(g, from, fromName, to, toName, mode, rules, t0) }?.copy(inundNote = note)
             if (r == null) {
                 withContext(Dispatchers.Main) { lastError = "No ${if (mode == RouteMode.drive) "driving" else "walking"} route found between these points on the saved road map." }
                 flog.error("[Flood] route to $toName mode=${mode.name} failed: no path")
                 return null
             }
             if (setCurrent) withContext(Dispatchers.Main) { current = r }
-            flog.notice("[Flood] route${if (setCurrent) "" else " candidate"} to $toName mode=${mode.name} mi=${fmt(r.meters / 1609.344, 2)} km=${fmt(r.meters / 1000, 2)} min=${fmt(r.seconds / 60, 1)} blocked_edges=${r.blockedUsed} zone_edges=${r.zoneUsed} avoided_zone_edges=${r.avoided} steps=${r.steps.size} ms=${r.ms}")
+            flog.notice("[Flood] route${if (setCurrent) "" else " candidate"} to $toName mode=${mode.name} mi=${fmt(r.meters / 1609.344, 2)} km=${fmt(r.meters / 1000, 2)} min=${fmt(r.seconds / 60, 1)} blocked_edges=${r.blockedUsed} zone_edges=${r.zoneUsed} avoided_zone_edges=${r.avoided} underwater_avoided=${r.underwaterAvoided} underwater_used=${r.underwaterUsed} inund=${r.inundNote.ifEmpty { "none" }} steps=${r.steps.size} ms=${r.ms}")
             return r
         } finally {
             withContext(Dispatchers.Main) { busy = false }
@@ -421,13 +486,15 @@ object Router {
         val avoided = plain.count { !safeSet.contains(it.first) && rules.verdict(g, it.first).v != FloodRules.Verdict.ok }
         val steps = steps(g, safe, toName)
         val (wps, div) = decisionPoints(g, safe, plain)
+        val uwAvoided = plain.count { !safeSet.contains(it.first) && rules.verdict(g, it.first).why == FloodRules.underwater }
+        val uwUsed = safe.count { rules.verdict(g, it.first).why == FloodRules.underwater }
         val note = when {
             blocked > 0 -> "$blocked road segment${if (blocked == 1) "" else "s"} on this route may be flooded and could not be avoided (often right at the start or end). Check before you go."
             zoneN > 0 -> "Passes through $zoneN segment${if (zoneN == 1) "" else "s"} in a FEMA flood zone (no active flooding reported there)."
             else -> ""
         }
         return RouteResult(from, to, fromName, toName, mode, meters, secs, pts, risky, blockedSeg, blocked, zoneN, avoided, steps,
-            When.ms(t0), note, handoffWaypoints = wps, divergences = div)
+            When.ms(t0), note, handoffWaypoints = wps, divergences = div, underwaterAvoided = uwAvoided, underwaterUsed = uwUsed)
     }
 
     /** Where the safe route leaves the plain shortest path: one waypoint just after each divergence and one in the

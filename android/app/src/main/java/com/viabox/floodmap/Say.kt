@@ -107,8 +107,17 @@ object Say {
     private fun pl(n: Int) = if (n == 1) "" else "s"
 
     /** Route card summary and the route tool's sentence (same logic, so the card never contradicts the counts). */
-    fun route(to: String, meters: Double, seconds: Double, mode: String, blocked: Int, zone: Int, avoided: Int, why: String): String {
+    fun route(to: String, meters: Double, seconds: Double, mode: String, blocked: Int, zone: Int, avoided: Int, why: String,
+              underwaterAvoided: Int = 0, underwaterUsed: Int = 0, inund: String = ""): String {
         var s = "$to: ${mi(meters)} by road, ${minutes(seconds)} ${if (mode == "walk") "walking" else "driving"}"
+        if (inund.isNotEmpty()) {
+            // inundation map in use: only streets the map puts under water count as flooded
+            s += if (underwaterAvoided > 0) ", avoids $underwaterAvoided street segment${pl(underwaterAvoided)} forecast to be underwater at the crest ($inund)"
+            else ", no street on the direct way is forecast underwater ($inund)"
+            if (underwaterUsed > 0) s += "; still crosses $underwaterUsed forecast underwater (no dry way exists)"
+            else if (zone > 0) s += "; $zone segment${pl(zone)} in a FEMA flood zone but not forecast underwater"
+            return s + "." + (if (why.isEmpty()) "" else " $why")
+        }
         if (blocked > 0) {
             s += if (avoided > 0) ", avoids $avoided flooded road segment${pl(avoided)} but still passes $blocked that may be flooded (no fully dry way exists)"
             else ", passes $blocked road segment${pl(blocked)} that may be flooded (no fully dry way exists)"

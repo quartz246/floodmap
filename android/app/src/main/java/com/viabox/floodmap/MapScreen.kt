@@ -186,6 +186,28 @@ fun MapScreen() {
             vis("zones-line", !fema)
             flog.notice("[Flood] map flood zones: ${if (fema) "FEMA NFHL live tiles" else "offline pack"}")
         }
+        // "Forecast flooding": the inundation map image for the current/forecast level (blue), per library.
+        val inund = remember(gs, styleReady) { Router.inundStates() }
+        val ikey = inund.joinToString(",") { "${it.first}-${it.second.source.id}-${it.second.index}" }
+        LaunchedEffect(styleReady, ikey) {
+            val st = holder.style ?: return@LaunchedEffect
+            st.layers.filter { it.id.startsWith("inund-") }.forEach { st.removeLayer(it) }
+            st.sources.filter { it.id.startsWith("inund-") }.forEach { st.removeSource(it) }
+            var shown = 0
+            for ((rid, s) in inund) {
+                val b = s.source.imageBbox
+                val file = s.imageFile ?: continue
+                if (b.size != 4) continue
+                val bytes = withContext(Dispatchers.IO) { Pack.bytes(file) } ?: continue
+                val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
+                val quad = org.maplibre.android.geometry.LatLngQuad(LatLng(b[3], b[0]), LatLng(b[3], b[2]), LatLng(b[1], b[2]), LatLng(b[1], b[0]))
+                val id = "inund-$rid-${s.source.id}"
+                st.addSource(org.maplibre.android.style.sources.ImageSource(id, quad, bmp))
+                st.addLayerBelow(org.maplibre.android.style.layers.RasterLayer(id, id).withProperties(PropertyFactory.rasterOpacity(0.75f)), "natalerts-fill")
+                shown++
+            }
+            flog.notice("[Flood] maplibre forecast flooding layers=$shown [${inund.joinToString(", ") { "${it.second.source.id}@${it.second.levelText}" }}]")
+        }
         LaunchedEffect(UI.mapRecenter) {
             if (UI.mapRecenter > 0) Store.report?.point?.let { holder.map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(it.y, it.x), 15.0)) }
         }
@@ -268,6 +290,8 @@ fun MapFooter(fema: Boolean) {
 fun Legend(fema: Boolean, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xCC1C1C1E)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         @Composable fun sw(c: Color, t: String) { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(14.dp, 10.dp).background(c.copy(alpha = 0.8f))); Spacer(Modifier.width(5.dp)); Text(t, color = Color.White, fontSize = 11.sp) } }
+        Text("Forecast flooding", color = Secondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
+        sw(Color(40 / 255f, 120 / 255f, 1f), Router.inundNote.ifEmpty { "inundation map (where available)" })
         Text("NWS flood alerts", color = Secondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
         sw(Color(0xFFFF3B30), "Warning"); sw(Color(0xFFFF9E1A), "Advisory"); sw(Color(0xFFFFE633), "Watch")
         Text("Gauges: action→major", color = Secondary, fontSize = 10.sp, fontWeight = FontWeight.Black)
