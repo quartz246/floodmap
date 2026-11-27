@@ -469,7 +469,7 @@ final class Router {
 
     /// Route from A to B avoiding flooding. Logs one [Flood] route line.
     @discardableResult
-    func route(from: Pt, fromName: String, to: Pt, toName: String, mode: RouteMode, setCurrent: Bool = true, originText: String? = nil) async -> RouteResult? {
+    func route(from: Pt, fromName: String, to: Pt, toName: String, mode: RouteMode, setCurrent: Bool = true, originText: String? = nil, destText: String? = nil) async -> RouteResult? {
         busy = true; lastError = nil
         defer { busy = false }
         let t0 = Date()
@@ -504,6 +504,7 @@ final class Router {
         if let sh = (Store.shared.shelters?.value.shelters ?? []).first(where: { Geo.dist(Pt(x: $0.lon, y: $0.lat), to) < 40 }) {
             r.toText = "\(sh.title), \(sh.addressLine)"
         }
+        if let destText, !destText.isEmpty { r.toText = destText }
         r.fromText = originText ?? Self.intersectionText(g, from)
         flog.notice("[Flood] google ends origin='\(r.fromText.isEmpty ? "coords" : r.fromText, privacy: .public)' destination='\(r.toText.isEmpty ? "coords" : r.toText, privacy: .public)'")
         if setCurrent { current = r }

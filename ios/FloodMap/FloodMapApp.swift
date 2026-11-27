@@ -74,15 +74,15 @@ enum Demo {
     /// cobbs: the junction Beverly Blvd & Garrett Rd (Upper Darby side of Cobbs Creek) -> East Lansdowne Elementary.
     /// Measured 2026-11-27 with the bundled graph: shortest 1.49 mi crosses 20 FEMA-zone + 10 floodway segments;
     /// safe 2.04 mi, 2 zone, 0 floodway (+0.55 mi). A named junction, so Google geocodes the origin text to it.
-    static var safetyPair: (from: Pt, to: String, name: String, originText: String?)? {
+    static var safetyPair: (from: Pt, to: String, name: String, originText: String?, destText: String?)? {
         guard let v = env["FLOOD_DEMO_SAFETY_PAIR"], !v.isEmpty else { return nil }
         if v.lowercased() == "cobbs" {
-            return (Pt(x: -75.273712, y: 39.955389), "East Lansdowne Elementary", "Beverly Blvd & Garrett Rd (Cobbs Creek)", "Beverly Blvd & Garrett Rd, Upper Darby, PA 19082")
+            return (Pt(x: -75.273712, y: 39.955389), "East Lansdowne Elementary", "Beverly Blvd & Garrett Rd (Cobbs Creek)", "Beverly Blvd & Garrett Rd, Upper Darby, PA 19082", "East Lansdowne Elementary School, 401 Emerson Avenue, East Lansdowne, PA 19050")
         }
         let parts = v.split(separator: ">", maxSplits: 1).map(String.init)
         let ll = parts.first?.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) } ?? []
         guard parts.count == 2, ll.count == 2 else { return nil }
-        return (Pt(x: ll[1], y: ll[0]), parts[1], "Start", nil)
+        return (Pt(x: ll[1], y: ll[0]), parts[1], "Start", nil, nil)
     }
     static var bgRefresh: Bool { env["FLOOD_DEMO_BGREFRESH"] == "1" }
     static var routeShelter: Bool { env["FLOOD_DEMO_ROUTE"] == "1" }
@@ -175,7 +175,7 @@ enum Demo {
             LayerPrefs.shared.setTemporarily("alerts", visible: false)          // display only, for this scene
             try? await Task.sleep(for: .seconds(1))
             if let dest = await Router.shared.resolve(pair.to) {
-                await Router.shared.route(from: pair.from, fromName: pair.name, to: dest.p, toName: dest.name, mode: .drive, originText: pair.originText)
+                await Router.shared.route(from: pair.from, fromName: pair.name, to: dest.p, toName: dest.name, mode: .drive, originText: pair.originText, destText: pair.destText)
             } else { flog.error("[Flood] safety pair destination '\(pair.to, privacy: .public)' not found") }
         } else {
             await Safety.go(store)
