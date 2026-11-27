@@ -433,7 +433,7 @@ struct MapScreen: View {
             if MapUI.shared.legendOpen {
                 // tap anywhere outside the legend closes it
                 Color.black.opacity(0.001).ignoresSafeArea()
-                    .onTapGesture { MapUI.shared.legendOpen = false; flog.notice("[Flood] legend closed by outside tap") }
+                    .onTapGesture { MapUI.shared.setLegend(false, why: "outside tap") }
             }
             VStack(spacing: 8) {
                 HStack(alignment: .top) {
@@ -471,6 +471,21 @@ struct MapScreen: View {
                 if !store.loading.isEmpty { ProgressView("Loading zones…").padding(10).background(.ultraThinMaterial, in: .capsule) }
             }
             .padding(12)
+        }
+        .overlay(alignment: .bottomLeading) {
+            GeometryReader { geo in
+                let bottomPad: CGFloat = Router.shared.current == nil ? 22 : 250
+                VStack(alignment: .leading) {
+                    Spacer(minLength: 0)
+                    if let a = MapUI.shared.activeLayer { LegendActiveChip(id: a) }
+                    else if MapUI.shared.legendOpen {
+                        LegendCard(fema: fema, maxW: geo.size.width * MapUI.cardShare, maxH: geo.size.height * 0.35)
+                    }
+                }
+                .padding(.leading, 10).padding(.bottom, bottomPad)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomLeading)
+            }
+            .allowsHitTesting(MapUI.shared.legendOpen && MapUI.shared.activeLayer == nil)
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
@@ -538,14 +553,13 @@ struct LegendChip: View {
     var body: some View {
         let ui = MapUI.shared
         VStack(alignment: .leading, spacing: 6) {
-            Button { ui.legendOpen.toggle(); flog.notice("[Flood] legend \(ui.legendOpen ? "opened" : "closed", privacy: .public) by tap") } label: {
+            Button { ui.setLegend(!ui.legendOpen, why: "chip tap") } label: {
                 Label("Legend", systemImage: ui.legendOpen ? "chevron.up" : "list.bullet").font(.caption.weight(.bold))
                     .padding(.horizontal, 10).padding(.vertical, 6).background(.ultraThinMaterial, in: .capsule)
             }.buttonStyle(.plain)
-            if ui.legendOpen { Legend(fema: fema) }
         }
-        .onAppear { if !Demo.layersShotRunning { ui.legendOpen = false } }      // starts collapsed
-        .onChange(of: Router.shared.current?.id) { _, _ in if !Demo.layersShotRunning { ui.legendOpen = false } }   // a new route never opens it
+        .onAppear { ui.legendOpen = false }      // starts collapsed
+        .onChange(of: Router.shared.current?.id) { _, _ in ui.legendOpen = false }   // a new route never opens it
     }
 }
 
@@ -553,6 +567,19 @@ struct LegendChip: View {
 @MainActor @Observable final class MapUI {
     static let shared = MapUI()
     var legendOpen = false
+    /// Demo shots: the one layer being shown (small highlighted chip instead of the open legend).
+    var activeLayer: String?
+    /// Legend card width as a share of the screen; the route fit leaves this much room on the left.
+    static let cardShare: CGFloat = 0.4
+
+    func setLegend(_ open: Bool, why: String) {
+        legendOpen = open
+        flog.notice("[Flood] legend \(open ? "opened" : "closed", privacy: .public) (\(why, privacy: .public))")
+        // the card sits bottom-left: refit a shown route so no part of it is under the card
+        if let r = Router.shared.current, let w = MapCamera.shared.view?.bounds.width {
+            MapCamera.shared.tiltRoute(r, seconds: 0.6, left: open ? w * Self.cardShare + 24 : 40)
+        }
+    }
 }
 
 /// Two-line route card above the status card; tap to expand the explanation.
@@ -605,60 +632,115 @@ struct RouteCard: View {
     }
 }
 
-struct Legend: View {
+/// One legend row: layer id, 1-2 word label, the demo chip text, and its real swatch.
+struct LegendItem: Identifiable {
+    let id: String
+    let label: String
+    let chip: String
+    var indent = false
+}
+
+struct LegendSection: Identifiable {
+    let cap: String
+    let items: [LegendItem]
+    var id: String { cap }
+}
+
+enum LegendSpec {
+    static let sections: [LegendSection] = [
+        LegendSection(cap: "FORECAST", items: [LegendItem(id: "forecast", label: "Forecast water", chip: "Forecast water")]),
+        LegendSection(cap: "FEMA", items: [LegendItem(id: "fema.ae", label: "AE 1%", chip: "AE · 1% a year"),
+                  LegendItem(id: "fema.ve", label: "VE waves", chip: "VE · coastal waves"),
+                  LegendItem(id: "fema.floodway", label: "Floodway", chip: "Floodway"),
+                  LegendItem(id: "fema.x02", label: "0.2%", chip: "0.2% · 500-year")]),
+        LegendSection(cap: "LIVE", items: [LegendItem(id: "alerts", label: "Alerts", chip: "NWS alerts"),
+                  LegendItem(id: "alerts.warning", label: "Warnings", chip: "Warnings", indent: true),
+                  LegendItem(id: "alerts.advisory", label: "Advisories", chip: "Advisories", indent: true),
+                  LegendItem(id: "alerts.watch", label: "Watches", chip: "Watches", indent: true),
+                  LegendItem(id: "gauges", label: "Gauges", chip: "Gauges"),
+                  LegendItem(id: "shelters", label: "Shelters", chip: "Shelters"),
+                  LegendItem(id: "route", label: "Route", chip: "Route")]),
+    ]
+    static func item(_ id: String) -> LegendItem? { sections.flatMap(\.items).first { $0.id == id } }
+    static let rowH: CGFloat = 28, capH: CGFloat = 14
+    static var contentHeight: CGFloat { CGFloat(sections.flatMap(\.items).count) * rowH + CGFloat(sections.count) * capH + 12 }
+
+    /// 16 pt swatch with the map's real pattern / colour.
+    @MainActor @ViewBuilder static func swatch(_ id: String) -> some View {
+        switch id {
+        case "forecast": RoundedRectangle(cornerRadius: 3).fill(Color(uiColor: Palette.forecastBlue).opacity(0.6)).frame(width: 16, height: 11)
+        case "fema.ae": pattern("hatch", Palette.amber)
+        case "fema.ve": pattern("hatch", Palette.magenta)
+        case "fema.floodway": pattern("cross", Palette.redOrange)
+        case "fema.x02": pattern("dots", Palette.tan)
+        case "alerts", "alerts.warning": RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "W")), lineWidth: 2).frame(width: 16, height: 11)
+        case "alerts.advisory": RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "Y")), lineWidth: 2).frame(width: 16, height: 11)
+        case "alerts.watch": RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "A")), lineWidth: 2).frame(width: 16, height: 11)
+        case "gauges": Circle().fill(Color(uiColor: Palette.category(.moderate))).frame(width: 10, height: 10).frame(width: 16)
+        case "shelters": Circle().fill(Color(uiColor: UIColor(red: 0.1, green: 0.75, blue: 0.35, alpha: 1))).frame(width: 10, height: 10).frame(width: 16)
+        case "route": Capsule().fill(Color(uiColor: UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 1))).frame(width: 16, height: 4)
+        default: Color.clear.frame(width: 16, height: 11)
+        }
+    }
+    @MainActor static func pattern(_ kind: String, _ c: UIColor) -> some View {
+        Image(uiImage: Palette.pattern(kind, c)).resizable(resizingMode: .tile).frame(width: 16, height: 11)
+            .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color(uiColor: c), lineWidth: 1))
+    }
+}
+
+/// The open legend: a small floating card (max 40% wide, 35% tall), one 28 pt row per layer, scrolls inside.
+struct LegendCard: View {
     let fema: Bool
+    let maxW: CGFloat
+    let maxH: CGFloat
     @State private var prefs = LayerPrefs.shared
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Tap to show / hide").font(.caption2).foregroundStyle(.secondary)
-                Spacer()
-                if !prefs.hidden.isEmpty { Button("Show all") { prefs.showAll() }.font(.caption2.weight(.bold)) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(LegendSpec.sections) { sec in
+                    Text(sec.cap).font(.system(size: 9, weight: .heavy)).foregroundStyle(.secondary)
+                        .frame(height: LegendSpec.capH, alignment: .bottom)
+                    ForEach(sec.items) { it in row(it) }
+                }
             }
-            Text("FORECAST (NOAA)").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
-            row("forecast") {
-                RoundedRectangle(cornerRadius: 3).fill(Color(uiColor: Palette.forecastBlue).opacity(0.6)).frame(width: 18, height: 12)
-                Text("Forecast water")
-            }
-            Text("FEMA ZONES").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).padding(.top, 2)
-            row("fema.ae") { swatch("hatch", Palette.amber); Text("AE · 1% a year") }
-            row("fema.ve") { swatch("hatch", Palette.magenta); Text("VE · coastal waves") }
-            row("fema.floodway") { swatch("cross", Palette.redOrange); Text("Floodway") }
-            row("fema.x02") { swatch("dots", Palette.tan); Text("0.2% · 500-year") }
-            if fema { Text("FEMA online map").font(.caption2).foregroundStyle(.secondary) }
-            Text("LIVE").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).padding(.top, 2)
-            row("alerts") { RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "W")), lineWidth: 2).frame(width: 18, height: 12); Text("NWS alerts") }
-            row("alerts.warning", indent: true) { Text("Warnings") }
-            row("alerts.advisory", indent: true) { Text("Advisories") }
-            row("alerts.watch", indent: true) { Text("Watches") }
-            row("gauges") {
-                ForEach([FloodCategory.action, .minor, .moderate, .major], id: \.self) { c in Circle().fill(Color(uiColor: Palette.category(c))).frame(width: 9, height: 9) }
-                Text("Gauges")
-            }
-            row("shelters") { Circle().fill(Color(uiColor: UIColor(red: 0.1, green: 0.75, blue: 0.35, alpha: 1))).frame(width: 10, height: 10); Text("Shelters") }
-            row("route") { Capsule().fill(Color(uiColor: UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 1))).frame(width: 18, height: 5); Text("Route") }
+            .padding(.horizontal, 8).padding(.vertical, 6)
         }
-        .font(.caption.weight(.semibold)).padding(8).background(.ultraThinMaterial, in: .rect(cornerRadius: 10))
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: maxW, height: min(maxH, LegendSpec.contentHeight))
+        .background(.thinMaterial, in: .rect(cornerRadius: 12))
     }
 
-    func row<C: View>(_ id: String, indent: Bool = false, @ViewBuilder _ content: () -> C) -> some View {
-        let on = prefs.isOn(id)
-        return Button { prefs.toggle(id) } label: {
+    func row(_ it: LegendItem) -> some View {
+        let on = prefs.isOn(it.id)
+        return Button { prefs.toggle(it.id) } label: {
             HStack(spacing: 6) {
-                Image(systemName: on ? "eye" : "eye.slash").font(.caption2).frame(width: 14)
-                content()
+                LegendSpec.swatch(it.id)
+                Text(it.label).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 2)
+                Image(systemName: on ? "eye" : "eye.slash").font(.caption2).foregroundStyle(.secondary)
             }
-            .padding(.leading, indent ? 18 : 0)
+            .padding(.leading, it.indent ? 10 : 0)
+            .frame(height: LegendSpec.rowH)
             .opacity(on ? 1 : 0.4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(LayerPrefs.all.first { $0.id == id }?.label ?? id), \(on ? "shown" : "hidden")")
+        .accessibilityLabel("\(it.label), \(on ? "shown" : "hidden")")
     }
+}
 
-    func swatch(_ kind: String, _ c: UIColor) -> some View {
-        Image(uiImage: Palette.pattern(kind, c)).resizable(resizingMode: .tile).frame(width: 18, height: 12)
-            .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color(uiColor: c), lineWidth: 1))
+/// Demo shots: one highlighted legend row as a small chip ("● AE · 1% a year") instead of the whole legend.
+struct LegendActiveChip: View {
+    let id: String
+    var body: some View {
+        HStack(spacing: 6) {
+            LegendSpec.swatch(id)
+            Text(LegendSpec.item(id)?.chip ?? id).font(.caption.weight(.bold)).lineLimit(1)
+        }
+        .padding(.horizontal, 10).frame(height: 28)
+        .background(.thinMaterial, in: .capsule)
+        .overlay(Capsule().stroke(Color.white.opacity(0.7), lineWidth: 1))
+        .allowsHitTesting(false)
     }
 }
 

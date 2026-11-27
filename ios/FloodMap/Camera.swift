@@ -41,13 +41,14 @@ final class MapCamera {
 
     /// Both routes (safe + shortest), tilted ~45°, heading along the trip (start at the bottom, destination up),
     /// all of it above the bottom card. The pitch is held (pitch-follows-zoom pauses) for the scene.
-    func tiltRoute(_ r: RouteResult, pitch: CGFloat = 45, seconds: Double = 2.5, hold: TimeInterval = 120) {
+    /// `left`: extra room on the left (the open legend card sits bottom-left).
+    func tiltRoute(_ r: RouteResult, pitch: CGFloat = 45, seconds: Double = 2.5, hold: TimeInterval = 120, left: CGFloat = 40) {
         guard let m = view, r.points.count >= 2 else { return }
         let all = r.points + (r.showsAlternative ? r.plainPoints : [])
         let lats = all.map(\.y), lons = all.map(\.x)
         let b = MLNCoordinateBounds(sw: .init(latitude: lats.min()!, longitude: lons.min()!), ne: .init(latitude: lats.max()!, longitude: lons.max()!))
         // padding: top buttons ~110, bottom route card + status ~330 (the tilt adds room at the top)
-        let fit = m.cameraThatFitsCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 110, left: 40, bottom: 330, right: 40))
+        let fit = m.cameraThatFitsCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 110, left: left, bottom: 330, right: 40))
         let k = cos(r.from.y * .pi / 180)
         let heading = atan2((r.to.x - r.from.x) * k, r.to.y - r.from.y) * 180 / .pi
         fit.heading = (heading + 360).truncatingRemainder(dividingBy: 360)

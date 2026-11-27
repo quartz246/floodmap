@@ -331,8 +331,6 @@ extension Demo {
 
 extension Demo {
     static var layersShot: String? { env["FLOOD_DEMO_LAYERS"].flatMap { $0.isEmpty ? nil : $0.lowercased() } }
-    /// While the layers shot runs the legend stays open (LegendChip does not collapse it).
-    nonisolated(unsafe) static var layersShotRunning = false
 
     struct LayerStep {
         let ids: [String]
@@ -352,12 +350,12 @@ extension Demo {
         Router.shared.clear()
         setTab(0)
         await Tour.ready(store)
-        layersShotRunning = true
-        MapUI.shared.legendOpen = true
-        defer { layersShotRunning = false }
+        MapUI.shared.legendOpen = false            // the map stays visible: one small chip per layer instead
+        defer { MapUI.shared.activeLayer = nil }
         func only(_ ids: [String]) { for id in all { LayerPrefs.shared.setTemporarily(id, visible: ids.contains(id)) } }
         func go(_ s: LayerStep, _ caption: String, _ name: String) async {
             only(s.ids)
+            MapUI.shared.activeLayer = s.ids.first
             await MapCamera.shared.keyframe(.init(latitude: s.lat, longitude: s.lon), zoom: s.zoom, pitch: s.pitch, heading: s.heading, seconds: 2.0, label: "layers \(name)")
             DemoPrompt.shared.caption = caption
             flog.notice("[Flood] layer step \(name, privacy: .public) caption=\(caption, privacy: .public)")
@@ -402,7 +400,7 @@ extension Demo {
         await go(LayerStep(ids: ["shelters"], lat: 40.725, lon: -73.99, zoom: 13.2, pitch: 0, heading: 0), "Shelters · \(ns) in Manhattan", "shelters")
 
         // 9. Route: nearest safe shelter from the Lower Manhattan demo address, on the phone
-        only(["route"])
+        only(["route"]); MapUI.shared.activeLayer = "route"
         var rcap = "Route"
         if let p = store.point, let r = await Router.shared.routeToNearestShelter(from: p, fromName: store.spotLabel, mode: .drive) {
             rcap = "Safe route · \(Say.mi(r.meters))"
@@ -414,12 +412,11 @@ extension Demo {
         try? await Task.sleep(for: .seconds(hold))
 
         // 10. All layers
-        LayerPrefs.shared.showAll()
+        LayerPrefs.shared.showAll(); MapUI.shared.activeLayer = nil
         DemoPrompt.shared.caption = "All layers"
         await MapCamera.shared.keyframe(.init(latitude: 40.7075, longitude: -74.008), zoom: 14.2, pitch: 45, heading: 20, seconds: 2.5, label: "layers all")
         try? await Task.sleep(for: .seconds(hold + 1))
         DemoPrompt.shared.caption = nil
-        MapUI.shared.legendOpen = false
         flog.notice("[Flood] layers shot done")
     }
 }
