@@ -19,7 +19,7 @@ PRESETS = [
     {"id": "hoboken", "name": "Hoboken NJ (west side)", "region": "hoboken", "lon": -74.0330, "lat": 40.7420},
     {"id": "oceancity", "name": "Ocean City NJ (bay side)", "region": "oceancity", "lon": -74.5795, "lat": 39.2770},
     {"id": "eastwick", "name": "Philadelphia Eastwick", "region": "philadelphia", "lon": -75.2350, "lat": 39.9000},
-    {"id": "manayunk", "name": "Philadelphia Manayunk", "region": "philadelphia", "lon": -75.2196, "lat": 40.0236},
+    {"id": "manayunk", "name": "Philadelphia Manayunk (riverside)", "region": "philadelphia", "lon": -75.2240, "lat": 40.0254},
 ]
 
 UA = {"User-Agent": "floodmap-demo/1.0"}

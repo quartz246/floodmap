@@ -54,7 +54,7 @@ struct WaterCard: View {
 struct WaterFigure: View, Animatable {
     var depth: Double
     var known: Bool
-    var animatableData: Double {
+    nonisolated var animatableData: Double {
         get { depth }
         set { depth = newValue }
     }

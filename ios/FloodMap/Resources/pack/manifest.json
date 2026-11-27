@@ -85,10 +85,10 @@
   },
   {
    "id": "manayunk",
-   "name": "Philadelphia Manayunk",
+   "name": "Philadelphia Manayunk (riverside)",
    "region": "philadelphia",
-   "lon": -75.2196,
-   "lat": 40.0236,
+   "lon": -75.224,
+   "lat": 40.0254,
    "zone": "PAZ071",
    "county": "PAC101"
   }
@@ -175,9 +175,9 @@
    "bytes": 2703071
   },
   "places.json": {
-   "fetched": "2026-11-27T06:33:58+00:00",
+   "fetched": "2026-11-27T06:46:14+00:00",
    "source": "NWS api.weather.gov/points",
-   "bytes": 921
+   "bytes": 932
   },
   "shelters.json": {
    "fetched": "2026-11-27T06:31:49+00:00",
