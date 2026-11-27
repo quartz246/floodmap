@@ -75,7 +75,7 @@ final class GeminiVoice {
                         flog.notice("[Flood] voice source=gemini first_audio_ms=\(When.ms(since: t0)) voice=\(Self.voiceName, privacy: .public)")
                         startEngine()
                     }
-                    player.scheduleBuffer(buf)
+                    player.scheduleBuffer(buf, completionHandler: nil)
                     if !player.isPlaying { player.play() }
                 }
                 if c.isTurnComplete { break }
