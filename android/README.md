@@ -119,3 +119,10 @@ The Android app is registered: `1:60686610782:android:6bbc5bde1e9dd7e220dfcf`, p
 
 Attribution shown on the map: "© OpenStreetMap contributors · Protomaps · FEMA NFHL". No tile.openstreetmap.org, no
 Google Places, no Nominatim; online address lookup uses the free US Census geocoder only for typed street addresses.
+
+## Screenshots (JVM-rendered, not a device)
+
+`docs/screenshots/` are the real Compose screens rendered by `ScreenshotTest` (Robolectric native graphics +
+Roborazzi) with the real pack data and the network reported down (OFFLINE). They are not from a phone or an
+emulator (this build box has no KVM access), and the MapLibre map cannot render there. Regenerate with
+`./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*'` (writes `app/build/screenshots/`).
