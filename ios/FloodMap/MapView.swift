@@ -5,10 +5,11 @@ import UIKit
 enum Palette {
     static func risk(_ r: Risk) -> UIColor {
         switch r {
-        case .high_coastal: UIColor(red: 0.60, green: 0.30, blue: 1.00, alpha: 1)
-        case .floodway: UIColor(red: 0.05, green: 0.30, blue: 1.00, alpha: 1)
-        case .high: UIColor(red: 0.20, green: 0.55, blue: 1.00, alpha: 1)
-        case .moderate: UIColor(red: 1.00, green: 0.70, blue: 0.10, alpha: 1)
+        // docs/STYLE.md: FEMA risk zones never use blue (blue = NOAA forecast water now)
+        case .high_coastal: Palette.magenta
+        case .floodway: Palette.redOrange
+        case .high: Palette.amber
+        case .moderate: Palette.tan
         case .minimal: UIColor(white: 0.6, alpha: 1)
         case .undetermined: UIColor(white: 0.5, alpha: 1)
         case .water: UIColor(red: 0.1, green: 0.3, blue: 0.5, alpha: 1)
@@ -32,6 +33,37 @@ enum Palette {
         default: UIColor(red: 1.0, green: 0.9, blue: 0.2, alpha: 1)
         }
     }
+    static let amber = UIColor(red: 1.0, green: 0.702, blue: 0.0, alpha: 1)        // #FFB300  A / AE / AO
+    static let magenta = UIColor(red: 0.878, green: 0.251, blue: 0.984, alpha: 1)   // #E040FB  VE
+    static let redOrange = UIColor(red: 1.0, green: 0.341, blue: 0.133, alpha: 1)   // #FF5722  floodway
+    static let tan = UIColor(red: 0.824, green: 0.706, blue: 0.549, alpha: 1)       // #D2B48C  0.2% (500-yr)
+    static let forecastBlue = UIColor(red: 0.118, green: 0.565, blue: 1.0, alpha: 1) // #1E90FF  NOAA forecast water
+
+    /// 16x16 fill patterns, drawn in code (work offline): diagonal hatch, cross-hatch, sparse dots.
+    static func pattern(_ kind: String, _ c: UIColor) -> UIImage {
+        let s: CGFloat = 16
+        let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 2; fmt.opaque = false
+        return UIGraphicsImageRenderer(size: CGSize(width: s, height: s), format: fmt).image { ctx in
+            let g = ctx.cgContext
+            g.setStrokeColor(c.withAlphaComponent(0.75).cgColor); g.setFillColor(c.withAlphaComponent(0.8).cgColor)
+            switch kind {
+            case "cross":
+                g.setLineWidth(2)
+                for o in stride(from: -s, through: s, by: 8) {
+                    g.move(to: CGPoint(x: o, y: s)); g.addLine(to: CGPoint(x: o + s, y: 0))
+                    g.move(to: CGPoint(x: o, y: 0)); g.addLine(to: CGPoint(x: o + s, y: s))
+                }
+                g.strokePath()
+            case "dots":
+                g.fillEllipse(in: CGRect(x: 2, y: 2, width: 3, height: 3)); g.fillEllipse(in: CGRect(x: 10, y: 10, width: 3, height: 3))
+            default:   // diagonal hatch
+                g.setLineWidth(2.5)
+                for o in stride(from: -s, through: s, by: 8) { g.move(to: CGPoint(x: o, y: s)); g.addLine(to: CGPoint(x: o + s, y: 0)) }
+                g.strokePath()
+            }
+        }
+    }
+
     static let offlineLand = UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
     static let offlineWater = UIColor(red: 0.10, green: 0.22, blue: 0.36, alpha: 1)
 }

@@ -155,12 +155,12 @@ def edge_levels(masks, geo, samples, covered=None):
     return out
 
 
-def overlay_png(mask, path, color=(40, 120, 255), maxside=1400):
+def overlay_png(mask, path, color=(30, 144, 255), maxside=1400):
     h, w = mask.shape
     s = max(1, int(math.ceil(max(w, h) / maxside)))
     small = mask[::s, ::s]
     img = np.zeros((small.shape[0], small.shape[1], 4), dtype=np.uint8)
-    img[small] = (*color, 170)
+    img[small] = (*color, 200)   # docs/STYLE.md forecast blue #1E90FF
     Image.fromarray(img, "RGBA").save(path, optimize=True)
 
 

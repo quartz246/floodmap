@@ -322,7 +322,14 @@ struct MapScreen: View {
     var base: BaseMode { BaseMode(rawValue: baseRaw) ?? .auto }
     var zoneMode: ZoneMode { ZoneMode(rawValue: zoneRaw) ?? .auto }
     var outline: Bool { base == .outline || (base == .auto && !store.online) }
-    var fema: Bool { zoneMode == .fema || (zoneMode == .auto && store.online) }
+    /// FEMA raster only when asked, or online where no saved county pack covers the spot (pack polygons
+    /// carry the hatch style; the raster's own colours are FEMA's).
+    var fema: Bool {
+        if zoneMode == .fema { return true }
+        if zoneMode == .pack { return false }
+        let covered = store.point.map { p in store.regions.contains { $0.contains(lon: p.x, lat: p.y) } } ?? false
+        return store.online && !covered
+    }
 
     var body: some View {
         let loaded = store.regions.compactMap { store.regionData[$0.id] }
@@ -490,33 +497,30 @@ struct Legend: View {
     let fema: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Forecast flooding").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
-            swatch(UIColor(red: 40 / 255, green: 120 / 255, blue: 1, alpha: 1), Router.shared.inundNote.isEmpty ? "inundation map (where available)" : Router.shared.inundNote)
-            Text("NWS flood alerts").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
-            swatch(Palette.alert(sig: "W"), "Warning")
-            swatch(Palette.alert(sig: "Y"), "Advisory")
-            swatch(Palette.alert(sig: "A"), "Watch")
-            Text("Gauges").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
+            Text("WATER FORECAST NOW (NOAA)").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
+            HStack(spacing: 6) { RoundedRectangle(cornerRadius: 3).fill(Color(uiColor: Palette.forecastBlue).opacity(0.6)).frame(width: 18, height: 12)
+                Text(Router.shared.inundNote.isEmpty ? "where an inundation map exists" : Router.shared.inundNote) }
+            Text("FLOOD RISK ZONES (FEMA, long-term)").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).padding(.top, 2)
+            pattern("hatch", Palette.amber, "A / AE: 1%-a-year (hatched)")
+            pattern("hatch", Palette.magenta, "VE: coastal waves (hatched)")
+            pattern("cross", Palette.redOrange, "Floodway (cross-hatched)")
+            pattern("dots", Palette.tan, "0.2% / 500-yr (dots, dashed edge)")
+            if fema { Text("FEMA raster online: its colours rotated away from blue").font(.caption2).foregroundStyle(.secondary) }
+            Text("NWS ALERTS · GAUGES").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).padding(.top, 2)
+            HStack(spacing: 6) { RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "W")), lineWidth: 2).frame(width: 18, height: 12); Text("warning outline") }
             HStack(spacing: 6) {
                 ForEach([FloodCategory.action, .minor, .moderate, .major], id: \.self) { c in Circle().fill(Color(uiColor: Palette.category(c))).frame(width: 10, height: 10) }
-                Text("action→major")
-            }
-            Text(fema ? "FEMA zones (FEMA colors)" : "Saved zones").font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
-            if fema {
-                swatch(UIColor(red: 0.45, green: 0.85, blue: 1, alpha: 1), "1% (100-yr)")
-                swatch(UIColor(red: 1, green: 0.8, blue: 0.6, alpha: 1), "0.2% (500-yr)")
-                swatch(UIColor(red: 1, green: 0.55, blue: 0.6, alpha: 1), "Floodway (hatched)")
-            } else {
-                swatch(Palette.risk(.high_coastal), "VE coastal")
-                swatch(Palette.risk(.high), "A / AE high risk")
-                swatch(Palette.risk(.floodway), "Floodway")
-                swatch(Palette.risk(.moderate), "0.2% (500-yr)")
+                Text("gauge: action → major")
             }
         }
         .font(.caption.weight(.semibold)).padding(8).background(.ultraThinMaterial, in: .rect(cornerRadius: 10))
     }
-    func swatch(_ c: UIColor, _ t: String) -> some View {
-        HStack(spacing: 6) { RoundedRectangle(cornerRadius: 3).fill(Color(uiColor: c).opacity(0.8)).frame(width: 16, height: 11); Text(t) }
+    func pattern(_ kind: String, _ c: UIColor, _ t: String) -> some View {
+        HStack(spacing: 6) {
+            Image(uiImage: Palette.pattern(kind, c)).resizable(resizingMode: .tile).frame(width: 18, height: 12)
+                .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color(uiColor: c), lineWidth: 1))
+            Text(t)
+        }
     }
 }
 

@@ -101,6 +101,9 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     l.minimumZoomLevel = Float(z)
                     if z < 14 { l.maximumZoomLevel = Float(z + 1) }
                     l.rasterOpacity = NSExpression(forConstantValue: 0.7)
+                    // FEMA's own raster draws AE in cyan/blue: rotate hues so blue stays reserved for forecast water
+                    l.rasterHueRotation = NSExpression(forConstantValue: 180)
+                    l.rasterMinimumBrightness = NSExpression(forConstantValue: 0.1)
                     style.addLayer(l)
                 }
             }
@@ -118,16 +121,30 @@ struct MapLibreFloodMap: UIViewRepresentable {
                 }
                 let src = setShape(style, "zones", MLNShapeCollectionFeature(shapes: feats))
                 if style.layer(withIdentifier: "zones-fill") == nil {
-                    let fill = MLNFillStyleLayer(identifier: "zones-fill", source: src)
-                    fill.fillColor = NSExpression(format: "MLN_MATCH(risk, 'high_coastal', %@, 'floodway', %@, 'high', %@, 'moderate', %@, %@)",
-                                                  Palette.risk(.high_coastal), Palette.risk(.floodway), Palette.risk(.high), Palette.risk(.moderate), Palette.risk(.undetermined))
-                    fill.fillOpacity = NSExpression(forConstantValue: 0.3)
-                    style.addLayer(fill)
-                    let line = MLNLineStyleLayer(identifier: "zones-line", source: src)
-                    line.lineColor = fill.fillColor
-                    line.lineWidth = NSExpression(forConstantValue: 1.2)
-                    line.minimumZoomLevel = 12
-                    style.addLayer(line)
+                    // FEMA long-term risk: patterns, never blue (docs/STYLE.md). One layer per class.
+                    style.setImage(Palette.pattern("hatch", Palette.amber), forName: "fm-hatch-amber")
+                    style.setImage(Palette.pattern("hatch", Palette.magenta), forName: "fm-hatch-magenta")
+                    style.setImage(Palette.pattern("cross", Palette.redOrange), forName: "fm-cross-redorange")
+                    style.setImage(Palette.pattern("dots", Palette.tan), forName: "fm-dots-tan")
+                    let classes: [(String, String, String, UIColor, Double, [NSNumber]?)] = [
+                        ("moderate", "zones-fill", "fm-dots-tan", Palette.tan, 0.5, [3, 2]),
+                        ("high", "zones-ae", "fm-hatch-amber", Palette.amber, 0.35, nil),
+                        ("high_coastal", "zones-ve", "fm-hatch-magenta", Palette.magenta, 0.35, nil),
+                        ("floodway", "zones-fw", "fm-cross-redorange", Palette.redOrange, 0.45, nil)]
+                    for (risk, id, img, color, op, dash) in classes {
+                        let fill = MLNFillStyleLayer(identifier: id, source: src)
+                        fill.predicate = NSPredicate(format: "risk == %@", risk)
+                        fill.fillPattern = NSExpression(forConstantValue: img)
+                        fill.fillOpacity = NSExpression(forConstantValue: op)
+                        style.addLayer(fill)
+                        let line = MLNLineStyleLayer(identifier: id + "-line", source: src)
+                        line.predicate = NSPredicate(format: "risk == %@", risk)
+                        line.lineColor = NSExpression(forConstantValue: color)
+                        line.lineWidth = NSExpression(forConstantValue: 1.0)
+                        if let dash { line.lineDashPattern = NSExpression(forConstantValue: dash) }
+                        line.minimumZoomLevel = 11
+                        style.addLayer(line)
+                    }
                 }
                 flog.notice("[Flood] maplibre zones polygons=\(feats.count)")
             }
@@ -149,7 +166,8 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     let src = MLNImageSource(identifier: id, coordinateQuad: quad, url: url)
                     style.addSource(src)
                     let layer = MLNRasterStyleLayer(identifier: id, source: src)
-                    layer.rasterOpacity = NSExpression(forConstantValue: 0.75)
+                    // NOAA forecast water now: the only solid blue on the map (PNG mask, see docs/STYLE.md)
+                    layer.rasterOpacity = NSExpression(forConstantValue: 0.8)
                     if let below = style.layer(withIdentifier: "alerts-fill") { style.insertLayer(layer, below: below) } else { style.addLayer(layer) }
                     shown += 1
                 }
@@ -325,7 +343,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
         }
 
         func offlineCheck(_ mapView: MLNMapView, reason: String) {
-            let overlayIds: Set<String> = ["zones-fill", "alerts-fill", "alerts-line", "route-line", "route-risky", "gauges", "shelters", "shelters-open", "spot"]
+            let overlayIds: Set<String> = ["zones-fill", "zones-ae", "zones-ve", "zones-fw", "alerts-fill", "alerts-line", "route-line", "route-risky", "gauges", "shelters", "shelters-open", "spot"]
             let drawn = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: overlayIds).count
             let routeDrawn = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: ["route-line"]).count
             flog.notice("[Flood] offline map check (\(reason, privacy: .public)): overlays drawn=\(drawn) route_features=\(routeDrawn) route_points=\(self.parent.route?.points.count ?? 0) online=\(Store.shared.online)")
