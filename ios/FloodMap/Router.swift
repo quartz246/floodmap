@@ -539,17 +539,29 @@ final class Router {
         if s.contains("shelter") {
             for (sh, _) in Store.shared.nearestShelters(5) { out.append(SearchItem(name: sh.title, kind: sh.open ? "open shelter" : "designated shelter", p: Pt(x: sh.lon, y: sh.lat))) }
         }
-        // prefix + fuzzy: every typed word must start a word of the entry (tolerating one typo in words of 5+ letters)
-        let tokens = s.split(separator: " ").map(String.init)
-        func wordMatch(_ tok: String, _ words: [Substring]) -> Bool {
-            words.contains { w in w.hasPrefix(tok) || (tok.count >= 5 && w.count >= tok.count && Self.oneEdit(String(w.prefix(tok.count)), tok)) }
+        // Tiered offline match on normalized words (city/state/zip stripped, Terrace<->Ter etc.):
+        // 1 full address/POI/street, 2 the street alone (house number not in OSM), 3 place names (most words).
+        let tokens = SearchNorm.query(q)
+        guard !tokens.isEmpty else { return Array(out.prefix(limit)) }
+        func wordMatch(_ tok: String, _ words: [String]) -> Bool {
+            words.contains { w in w == tok || (!tok.allSatisfy(\.isNumber) && w.hasPrefix(tok)) || (tok.count >= 5 && w.count >= tok.count && Self.oneEdit(String(w.prefix(tok.count)), tok)) }
         }
-        let hits = search.lazy.filter { item in
-            let words = item.lower.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "," })
-            return tokens.allSatisfy { wordMatch($0, words) }
-        }.prefix(limit * 4)
-        let ranked = hits.sorted { ($0.lower.hasPrefix(s) ? 0 : 1, $0.lower.count) < ($1.lower.hasPrefix(s) ? 0 : 1, $1.lower.count) }
-        out += ranked.prefix(limit)
+        func rank(_ a: [SearchItem]) -> [SearchItem] { a.sorted { ($0.words.count, $0.name.count) < ($1.words.count, $1.name.count) } }
+        var tier = "full"
+        var hits = Array(search.lazy.filter { item in tokens.allSatisfy { wordMatch($0, item.words) } }.prefix(limit * 4))
+        if hits.isEmpty, let first = tokens.first, first.allSatisfy(\.isNumber), tokens.count > 1 {
+            let rest = Array(tokens.dropFirst())
+            hits = search.filter { $0.kind == "street" && rest.allSatisfy { t in wordMatch(t, $0.words) } }
+            tier = "street"
+        }
+        if hits.isEmpty {
+            let name = tokens.filter { !SearchNorm.streetTypes.contains($0) && !$0.allSatisfy(\.isNumber) }
+            let need = max(1, name.count - 1)
+            hits = Array(search.lazy.filter { $0.kind != "address" && $0.kind != "street" }.filter { item in name.filter { wordMatch($0, item.words) }.count >= need }.prefix(limit * 4))
+            tier = "place"
+        }
+        out += rank(hits).prefix(limit)
+        flog.notice("[Flood] search offline q=\(q, privacy: .public) tokens=[\(tokens.joined(separator: " "), privacy: .public)] tier=\(hits.isEmpty ? "none" : tier, privacy: .public) results=\(hits.count)")
         return Array(out.prefix(limit))
     }
 
@@ -577,7 +589,14 @@ struct SearchItem: Sendable, Identifiable, Hashable {
     let name: String
     let kind: String
     let p: Pt
+    /// Normalized words (lowercase, no punctuation, street types abbreviated) for matching.
+    let words: [String]
     var lower: String { name.lowercased() }
+
+    init(name: String, kind: String, p: Pt) {
+        self.name = name; self.kind = kind; self.p = p
+        self.words = SearchNorm.words(name)
+    }
     var id: String { "\(kind)|\(name)|\(p.x),\(p.y)" }
 
     nonisolated static func load(rids: [String]) -> [SearchItem] {
@@ -597,5 +616,32 @@ struct SearchItem: Sendable, Identifiable, Hashable {
         }
         flog.notice("[Flood] search index \(out.count) entries from [\(rids.joined(separator: ","), privacy: .public)]")
         return out
+    }
+}
+
+
+/// Query / index normalization for offline search.
+enum SearchNorm {
+    static let abbrev: [String: String] = [
+        "street": "st", "avenue": "ave", "av": "ave", "terrace": "ter", "terr": "ter", "road": "rd", "boulevard": "blvd", "drive": "dr",
+        "place": "pl", "lane": "ln", "court": "ct", "highway": "hwy", "parkway": "pkwy", "square": "sq", "circle": "cir",
+        "north": "n", "south": "s", "east": "e", "west": "w", "saint": "st", "mount": "mt", "route": "rt", "expressway": "expy", "turnpike": "tpke"]
+    static let streetTypes: Set<String> = ["st", "ave", "ter", "rd", "blvd", "dr", "pl", "ln", "ct", "hwy", "pkwy", "sq", "cir", "n", "s", "e", "w", "rt"]
+    static let places: Set<String> = ["hoboken", "philadelphia", "philly", "manville", "jersey", "city", "union", "weehawken", "ocean", "cape", "may",
+                                      "somerset", "nj", "pa", "ny", "new", "usa", "us", "county"]
+
+    static func words(_ s: String) -> [String] {
+        let cleaned = s.lowercased().map { $0.isLetter || $0.isNumber ? $0 : " " }
+        return String(cleaned).split(separator: " ").map { abbrev[String($0)] ?? String($0) }
+    }
+
+    /// "1 Castle Point Terrace, Hoboken, NJ 07030" -> ["1", "castle", "point", "ter"]
+    static func query(_ q: String) -> [String] {
+        let parts = q.split(separator: ",")
+        let main = parts.first.map(String.init) ?? q
+        var w = words(main)
+        // a single-part query may end with a city/state/zip
+        if parts.count <= 1 { while let last = w.last, w.count > 1, places.contains(last) || (last.count == 5 && last.allSatisfy(\.isNumber)) { w.removeLast() } }
+        return w
     }
 }

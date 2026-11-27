@@ -120,12 +120,12 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     let fill = MLNFillStyleLayer(identifier: "zones-fill", source: src)
                     fill.fillColor = NSExpression(format: "MLN_MATCH(risk, 'high_coastal', %@, 'floodway', %@, 'high', %@, 'moderate', %@, %@)",
                                                   Palette.risk(.high_coastal), Palette.risk(.floodway), Palette.risk(.high), Palette.risk(.moderate), Palette.risk(.undetermined))
-                    fill.fillOpacity = NSExpression(forConstantValue: 0.42)
+                    fill.fillOpacity = NSExpression(forConstantValue: 0.3)
                     style.addLayer(fill)
                     let line = MLNLineStyleLayer(identifier: "zones-line", source: src)
                     line.lineColor = fill.fillColor
-                    line.lineWidth = NSExpression(forConstantValue: 0.8)
-                    line.minimumZoomLevel = 13
+                    line.lineWidth = NSExpression(forConstantValue: 1.2)
+                    line.minimumZoomLevel = 12
                     style.addLayer(line)
                 }
                 flog.notice("[Flood] maplibre zones polygons=\(feats.count)")
@@ -147,6 +147,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     let c = NSExpression(format: "MLN_MATCH(sig, 'W', %@, 'Y', %@, %@)", Palette.alert(sig: "W"), Palette.alert(sig: "Y"), Palette.alert(sig: "A"))
                     let fill = MLNFillStyleLayer(identifier: "alerts-fill", source: src)
                     fill.fillColor = c; fill.fillOpacity = NSExpression(forConstantValue: 0.18)
+                    fill.maximumZoomLevel = 9   // zoomed in, a red fill over blue AE reads as purple (VE): outline only
                     style.addLayer(fill)
                     let line = MLNLineStyleLayer(identifier: "alerts-line", source: src)
                     line.lineColor = c; line.lineWidth = NSExpression(forConstantValue: 1.5)
@@ -226,12 +227,20 @@ struct MapLibreFloodMap: UIViewRepresentable {
                 }
                 let src = setShape(style, "shelters", MLNShapeCollectionFeature(shapes: feats))
                 if style.layer(withIdentifier: "shelters") == nil {
+                    let open = MLNCircleStyleLayer(identifier: "shelters-open", source: src)
+                    open.predicate = NSPredicate(format: "open == 1")
+                    open.circleColor = Self.color(UIColor(red: 0.1, green: 0.75, blue: 0.35, alpha: 1))
+                    open.circleRadius = NSExpression(forConstantValue: 8)
+                    open.circleStrokeColor = NSExpression(format: "MLN_MATCH(zone, 1, %@, %@)", UIColor.orange, UIColor.white)
+                    open.circleStrokeWidth = NSExpression(forConstantValue: 2)
+                    style.addLayer(open)
                     let c = MLNCircleStyleLayer(identifier: "shelters", source: src)
+                    c.predicate = NSPredicate(format: "open == 0")
                     c.circleColor = NSExpression(format: "MLN_MATCH(open, 1, %@, %@)", UIColor(red: 0.1, green: 0.75, blue: 0.35, alpha: 1), UIColor(white: 0.55, alpha: 1))
                     c.circleRadius = NSExpression(forConstantValue: 6)
                     c.circleStrokeColor = NSExpression(format: "MLN_MATCH(zone, 1, %@, %@)", UIColor.orange, UIColor.white)
                     c.circleStrokeWidth = NSExpression(format: "MLN_MATCH(zone, 1, 3, 1)")
-                    c.minimumZoomLevel = 9
+                    c.minimumZoomLevel = 13   // designated (not open) sites only when zoomed in: no clutter at z11
                     style.addLayer(c)
                 }
             }
@@ -289,19 +298,27 @@ struct MapLibreFloodMap: UIViewRepresentable {
         }
 
         func offlineCheck(_ mapView: MLNMapView, reason: String) {
-            let overlayIds: Set<String> = ["zones-fill", "alerts-fill", "route-line", "route-risky", "gauges", "shelters", "spot"]
+            let overlayIds: Set<String> = ["zones-fill", "alerts-fill", "alerts-line", "route-line", "route-risky", "gauges", "shelters", "shelters-open", "spot"]
             let drawn = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: overlayIds).count
             let routeDrawn = mapView.visibleFeatures(in: mapView.bounds, styleLayerIdentifiers: ["route-line"]).count
             flog.notice("[Flood] offline map check (\(reason, privacy: .public)): overlays drawn=\(drawn) route_features=\(routeDrawn) route_points=\(self.parent.route?.points.count ?? 0) online=\(Store.shared.online)")
         }
 
         @objc func tap(_ g: UITapGestureRecognizer) {
-            guard let m = g.view as? MLNMapView else { return }
+            // Only a real tap on a drawn shelter/gauge opens a sheet: ended state, map loaded, after launch settles.
+            guard g.state == .ended, styleReady, Date().timeIntervalSince(started) > 2, let m = g.view as? MLNMapView else { return }
             let pt = g.location(in: m)
-            let feats = m.visibleFeatures(at: pt, styleLayerIdentifiers: ["shelters", "gauges"])
+            let box = CGRect(x: pt.x - 12, y: pt.y - 12, width: 24, height: 24)
+            let feats = m.visibleFeatures(in: box, styleLayerIdentifiers: ["shelters", "shelters-open", "gauges"])
             for f in feats {
-                if let sid = (f.attribute(forKey: "sid") as? NSNumber)?.intValue, let s = parent.shelters.first(where: { $0.id == sid }) { parent.onSelectShelter(s); return }
-                if let lid = f.attribute(forKey: "lid") as? String, let gg = parent.gauges.first(where: { $0.lid == lid }) { parent.onSelectGauge(gg); return }
+                if let sid = (f.attribute(forKey: "sid") as? NSNumber)?.intValue, let s = parent.shelters.first(where: { $0.id == sid }) {
+                    flog.notice("[Flood] shelter sheet open reason=tap shelter=\(s.title, privacy: .public) zoom=\(m.zoomLevel, format: .fixed(precision: 1))")
+                    parent.onSelectShelter(s); return
+                }
+                if let lid = f.attribute(forKey: "lid") as? String, let gg = parent.gauges.first(where: { $0.lid == lid }) {
+                    flog.notice("[Flood] gauge sheet open reason=tap gauge=\(lid, privacy: .public)")
+                    parent.onSelectGauge(gg); return
+                }
             }
         }
 
