@@ -109,9 +109,9 @@ struct MapLibreFloodMap: UIViewRepresentable {
             let idx = ids.firstIndex(of: "route-line") ?? -1
             let vis = style.layer(withIdentifier: "route-line")?.isVisible ?? false
             let rendered = m.visibleFeatures(in: m.bounds, styleLayerIdentifiers: ["route-line"]).count
-            let shapes = ((style.source(withIdentifier: "route") as? MLNShapeSource)?.shape as? MLNShapeCollectionFeature)?.shapes ?? []
-            let pts = shapes.compactMap { ($0 as? MLNPolylineFeature)?.pointCount }.reduce(0, +)
-            flog.notice("[Flood] route proof (\(reason, privacy: .public)): layer index=\(idx)/\(ids.count) visible=\(vis) rendered_features=\(rendered) source_points=\(pts) route_hidden_pref=\(self.parent.hiddenLayers.contains("route")) has_route=\(self.parent.route != nil) zoom=\(m.zoomLevel, format: .fixed(precision: 2))")
+            // MLNShapeSource.shape does not read back what was set on device; count the route we gave it
+            let pts = self.parent.route?.points.count ?? 0
+            flog.notice("[Flood] route proof (\(reason, privacy: .public)): layer index=\(idx)/\(ids.count) visible=\(vis) rendered_features=\(rendered) route_points=\(pts) route_hidden_pref=\(self.parent.hiddenLayers.contains("route")) has_route=\(self.parent.route != nil) zoom=\(m.zoomLevel, format: .fixed(precision: 2))")
         }
 
         func sync(_ m: MLNMapView) {
@@ -269,8 +269,13 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     rl.lineCap = NSExpression(forConstantValue: "round")
                     style.addLayer(rl)
                 }
+                let isNewRoute = p.route != nil && p.route?.id != routeId
                 routeId = p.route?.id
-                raiseRoute(style, visible: !p.hiddenLayers.contains("route"))
+                // a NEW route is always shown, even if the user hid the route layer earlier
+                raiseRoute(style, visible: isNewRoute || !p.hiddenLayers.contains("route"))
+                if isNewRoute && p.hiddenLayers.contains("route") {
+                    DispatchQueue.main.async { LayerPrefs.shared.set("route", visible: true) }
+                }
                 if let r = p.route { flog.notice("[Flood] maplibre route points=\(r.points.count) risky=\(r.riskySegments.count)") }
             }
 
@@ -451,7 +456,10 @@ final class LayerPrefs {
     private(set) var hidden: Set<String>
 
     init() {
-        var h = Set(UserDefaults.standard.stringArray(forKey: "hiddenLayers") ?? [])
+        let env = ProcessInfo.processInfo.environment
+        // demo/test runs start with every layer on unless a flag says otherwise (no leftovers from earlier runs)
+        let demo = env.keys.contains(where: { $0.hasPrefix("FLOOD_DEMO_") })
+        var h = demo ? Set<String>() : Set(UserDefaults.standard.stringArray(forKey: "hiddenLayers") ?? [])
         if let flag = ProcessInfo.processInfo.environment["FLOOD_DEMO_HIDE"], !flag.isEmpty {
             h = Set(flag.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
             flog.notice("[Flood] layers hidden by FLOOD_DEMO_HIDE: \(h.sorted().joined(separator: ","), privacy: .public)")
