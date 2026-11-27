@@ -56,20 +56,41 @@ struct AskView: View {
             VStack(spacing: 0) {
                 ScrollViewReader { sv in
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(Assistant.modelStatus()).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 14) {
+                            ModelStrip(online: store.online)
                             if lines.isEmpty {
-                                Text("Ask about flooding where you are. Works with no internet: answers come from Apple's on-device model and the flood data saved on this phone.")
-                                    .font(.title3).foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Image(systemName: "water.waves").font(.system(size: 44)).foregroundStyle(.cyan)
+                                    Text("Ask about flooding where you are.").font(.title2.bold())
+                                    Text("Every number comes from the flood data saved on this phone, so it works with no signal.")
+                                        .font(.body).foregroundStyle(.secondary)
+                                }
+                                .padding(.vertical, 12)
                             }
                             ForEach(lines) { l in Bubble(line: l).id(l.id) }
-                            if busy { ProgressView().padding(.leading, 8) }
+                            if busy { Thinking(online: store.online).id("thinking") }
                         }
                         .padding(16)
                     }
                     .onChange(of: lines.count) { _, _ in if let last = lines.last { withAnimation { sv.scrollTo(last.id, anchor: .bottom) } } }
+                    .onChange(of: busy) { _, b in if b { withAnimation { sv.scrollTo("thinking", anchor: .bottom) } } }
                 }
-                // 4 big suggestion chips (2 x 2), 56 pt tall
+                // 4 big suggestion chips: a 2 x 2 grid before the first question, one scrolling row after
+                if !lines.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(Self.examples, id: \.self) { q in
+                                Button { send(q) } label: {
+                                    Text(q).font(.headline).padding(.horizontal, 16).frame(minHeight: 48)
+                                        .background(Color.card, in: .capsule).overlay(Capsule().stroke(Color.cyan.opacity(0.5), lineWidth: 1))
+                                }
+                                .buttonStyle(.plain).disabled(busy)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                    .padding(.vertical, 6)
+                } else {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                     ForEach(Self.examples, id: \.self) { q in
                         Button { send(q) } label: {
@@ -80,6 +101,7 @@ struct AskView: View {
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 6)
+                }
                 HStack(spacing: 10) {
                     TextField("Type a question", text: $input, axis: .vertical)
                         .font(.title3).lineLimit(1...3).focused($typing)
@@ -121,23 +143,85 @@ struct AskView: View {
 struct Bubble: View {
     let line: ChatLine
     var body: some View {
-        HStack {
-            if line.mine { Spacer(minLength: 40) }
-            VStack(alignment: .leading, spacing: 6) {
-                if let s = line.source {
-                    HStack(spacing: 6) {
-                        Text(s.rawValue).font(.caption.weight(.heavy)).padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(s == .cloud ? Color.blue : Color.green, in: .capsule).foregroundStyle(.white)
-                        if let ms = line.ms { Text(String(format: "%.1f s", Double(ms) / 1000)).font(.caption).foregroundStyle(.secondary) }
-                    }
-                }
-                if line.mine { Text(line.text).font(.title3).textSelection(.enabled) }
-                else { Text(boldKeyNumber(line.text)).font(.title2).textSelection(.enabled) }
+        if line.mine {
+            HStack {
+                Spacer(minLength: 48)
+                Text(line.text).font(.title3).foregroundStyle(.white).textSelection(.enabled)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .background(Color.blue, in: .rect(cornerRadius: 20))
             }
-            .padding(14)
-            .background(line.mine ? Color.blue.opacity(0.35) : Color.card, in: .rect(cornerRadius: 16))
-            if !line.mine { Spacer(minLength: 20) }
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "water.waves").font(.headline).foregroundStyle(.black)
+                        .frame(width: 30, height: 30).background(Color.cyan, in: .circle)
+                    if let s = line.source { SourceBadge(source: s, ms: line.ms) }
+                    Spacer()
+                    Button { Speaker.shared.say(line.text) } label: {
+                        Image(systemName: "speaker.wave.2.fill").font(.title3).frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Read aloud")
+                }
+                if let key = keyNumber(line.text) {
+                    Text(key).font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(.cyan)
+                }
+                Text(line.text).font(.title3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.card, in: .rect(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.08), lineWidth: 1))
         }
+    }
+
+    /// The first number with a unit ("4.5 ft", "0.88 mi", "2 min") as the headline of the answer.
+    func keyNumber(_ s: String) -> String? {
+        guard let r = s.range(of: #"\d+(\.\d+)?\s?(ft|in|mi|min)\b"#, options: .regularExpression) else { return nil }
+        return String(s[r])
+    }
+}
+
+/// Where the answer came from, in words a judge or a stressed user can read at a glance.
+struct SourceBadge: View {
+    let source: AskSource
+    let ms: Int?
+    var body: some View {
+        let (icon, label, color): (String, String, Color) = switch source {
+        case .cloud: ("cloud.fill", "Gemini · Firebase AI", .blue)
+        case .onDevice: ("iphone", "On this iPhone", .green)
+        case .rules: ("internaldrive", "Saved data only", .gray)
+        }
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+            Text(label)
+            if let ms { Text(String(format: "· %.1f s", Double(ms) / 1000)).monospacedDigit() }
+        }
+        .font(.caption.weight(.bold)).foregroundStyle(.white)
+        .padding(.horizontal, 10).padding(.vertical, 5).background(color, in: .capsule)
+    }
+}
+
+/// Which brain will answer right now: Gemini through Firebase when online, Apple's model on this iPhone otherwise.
+struct ModelStrip: View {
+    let online: Bool
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: online ? "cloud.fill" : "airplane").foregroundStyle(online ? .blue : .orange)
+            Text(online ? "Online · answers from Gemini via Firebase AI Logic" : "Offline · \(Assistant.modelStatus())")
+                .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Typing indicator that says who is thinking.
+struct Thinking: View {
+    let online: Bool
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgressView().tint(.cyan)
+            Text(online ? "Asking Gemini…" : "Thinking on this iPhone…").font(.headline).foregroundStyle(.secondary)
+        }
+        .padding(14).background(Color.card, in: .rect(cornerRadius: 20))
     }
 }
 
@@ -162,7 +246,11 @@ struct TalkButton: View {
 final class Speaker {
     static let shared = Speaker()
     private let synth = AVSpeechSynthesizer()
+    /// Gemini voice through Firebase AI Logic when online; Apple's system voice offline or on failure.
     func say(_ text: String) {
+        GeminiVoice.shared.say(text) { [weak self] in self?.system(text) }
+    }
+    private func system(_ text: String) {
         let s = AVAudioSession.sharedInstance()
         try? s.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
         try? s.setActive(true)
@@ -171,9 +259,9 @@ final class Speaker {
         u.voice = AVSpeechSynthesisVoice(language: "en-US")
         u.rate = AVSpeechUtteranceDefaultSpeechRate
         synth.speak(u)
-        flog.notice("[Flood] speak chars=\(text.count)")
+        flog.notice("[Flood] speak system voice chars=\(text.count)")
     }
-    func stop() { synth.stopSpeaking(at: .immediate) }
+    func stop() { GeminiVoice.shared.stop(); synth.stopSpeaking(at: .immediate) }
 }
 
 // MARK: - Voice in (on-device speech recognition when the iPhone supports it, so it works offline)
