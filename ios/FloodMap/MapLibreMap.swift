@@ -104,7 +104,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     l.rasterOpacity = NSExpression(forConstantValue: 0.7)
                     // FEMA's own raster draws AE in cyan/blue: rotate hues so blue stays reserved for forecast water
                     l.rasterHueRotation = NSExpression(forConstantValue: 180)
-                    l.rasterMinimumBrightness = NSExpression(forConstantValue: 0.1)
+                    l.minimumRasterBrightness = NSExpression(forConstantValue: 0.1)
                     style.addLayer(l)
                 }
             }
