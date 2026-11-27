@@ -195,7 +195,9 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     if p.route?.id != routeId, cs.count >= 2 {
                         let lats = cs.map(\.latitude), lons = cs.map(\.longitude)
                         let b = MLNCoordinateBounds(sw: .init(latitude: lats.min()!, longitude: lons.min()!), ne: .init(latitude: lats.max()!, longitude: lons.max()!))
-                        m.setVisibleCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 130, left: 50, bottom: 290, right: 80), animated: true, completionHandler: nil)
+                        m.setVisibleCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 130, left: 50, bottom: 290, right: 80), animated: true) { [weak m] in
+                            if let m { flog.notice("[Flood] route fit zoom=\(m.zoomLevel, format: .fixed(precision: 2)) center=\(m.centerCoordinate.latitude, format: .fixed(precision: 4)),\(m.centerCoordinate.longitude, format: .fixed(precision: 4))") }
+                        }
                         // log the overlay check once the route is on screen
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak m] in if let m { self?.offlineCheck(m, reason: "route drawn") } }
                     }

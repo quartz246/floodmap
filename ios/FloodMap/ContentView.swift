@@ -379,7 +379,7 @@ struct MapScreen: View {
         .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
                 if let r = Router.shared.current { RouteCard(route: r, online: store.online, steps: { directions = true }).padding(.horizontal, 10) }
-                MapFooter(store: store, fema: fema, outline: outline, osm: engine == "osm")
+                MapFooter(store: store, fema: fema, outline: outline, osm: engine == "osm", zoom: zoom)
             }
         }
         .onAppear { store.loadAllRegions() }
@@ -395,6 +395,7 @@ struct MapFooter: View {
     let fema: Bool
     let outline: Bool
     var osm = false
+    var zoom: Double = 14
     var zonesLine: String {
         if fema { return osm ? "Flood zones: FEMA NFHL live (online raster)" : "Flood zones: FEMA NFHL live tiles · \(TileStats.shared.summaryShort)" }
         let rid = store.currentRegion?.id ?? "-"
@@ -403,7 +404,8 @@ struct MapFooter: View {
     }
     var baseLine: String {
         if osm {
-            let src = store.point.map { Basemap.sourceLabel(center: .init(latitude: $0.y, longitude: $0.x), zoom: 14) } ?? "national"
+            // the archive actually drawn at the current zoom (county layers start at z6)
+            let src = store.point.map { Basemap.sourceLabel(center: .init(latitude: $0.y, longitude: $0.x), zoom: zoom) } ?? "national"
             return "Base: OpenStreetMap (" + (src == "national" ? "national overview" : "offline pack " + src.replacingOccurrences(of: "pmtiles(", with: "").replacingOccurrences(of: ")", with: "")) + ")"
         }
         return outline ? "Base: offline outline (US states, saved streets)" : "Base: Apple Maps"
@@ -445,6 +447,7 @@ struct LegendChip: View {
             }.buttonStyle(.plain)
             if open { Legend(fema: fema) }
         }
+        .onAppear { open = false }   // always starts collapsed
     }
 }
 
@@ -457,7 +460,7 @@ struct RouteCard: View {
     var short: String {
         let risk: String
         if !route.inundNote.isEmpty {
-            risk = route.underwaterUsed > 0 ? "⚠ \(route.underwaterUsed) forecast underwater"
+            risk = route.underwaterUsed > 0 ? "⚠ \(route.underwaterUsed) segment\(route.underwaterUsed == 1 ? "" : "s") forecast underwater (no dry way)"
                 : route.underwaterAvoided > 0 ? "avoids \(route.underwaterAvoided) underwater" : "none forecast underwater"
         } else {
             risk = route.blockedUsed > 0 ? "⚠ \(route.blockedUsed) risky segment\(route.blockedUsed == 1 ? "" : "s")"

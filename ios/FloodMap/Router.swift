@@ -534,6 +534,7 @@ final class Router {
             + (skipped > 0 ? " Skipped \(skipped) closer site\(skipped == 1 ? "" : "s") in a FEMA flood zone." : "")
             + (top.shelter.inFloodZone ? " Warning: this site is in flood zone \(top.shelter.fld_zone ?? "A")\(warned ? "; no reachable site outside the flood zone was found" : "")." : "")
         current = best
+        flog.notice("[Flood] route to \(best.toName, privacy: .public) (chosen) mode=\(mode.rawValue, privacy: .public) mi=\(best.meters / 1609.344, format: .fixed(precision: 2)) min=\(best.seconds / 60, format: .fixed(precision: 1)) underwater_used=\(best.underwaterUsed) underwater_avoided=\(best.underwaterAvoided) blocked_edges=\(best.blockedUsed)")
         flog.notice("[Flood] nearest shelter by safe route: \(best.toName, privacy: .public) \(best.seconds / 60, format: .fixed(precision: 1)) min zone=\(top.shelter.fld_zone ?? "not checked", privacy: .public)")
         return best
     }
