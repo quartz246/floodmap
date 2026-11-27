@@ -1,0 +1,659 @@
+{
+ "snapshot": {
+  "fetched": "2026-11-27T18:09:16+00:00",
+  "alerts": {
+   "34001": [
+    "coastal"
+   ],
+   "34009": [
+    "coastal"
+   ],
+   "34005": [
+    "coastal"
+   ],
+   "34029": [
+    "coastal",
+    "river"
+   ],
+   "34023": [
+    "coastal"
+   ],
+   "34025": [
+    "coastal",
+    "river"
+   ],
+   "10001": [
+    "coastal"
+   ],
+   "34011": [
+    "coastal"
+   ],
+   "10003": [
+    "coastal"
+   ],
+   "34033": [
+    "coastal"
+   ],
+   "34021": [
+    "coastal"
+   ],
+   "34015": [
+    "coastal"
+   ],
+   "34007": [
+    "coastal"
+   ],
+   "42045": [
+    "coastal"
+   ],
+   "42101": [
+    "coastal"
+   ],
+   "42017": [
+    "coastal"
+   ]
+  },
+  "gauges": {
+   "BATN6": [
+    4.78,
+    5.8
+   ],
+   "MNVN4": [
+    8.15,
+    8.4
+   ],
+   "BDKN4": [
+    22.94,
+    23.3
+   ],
+   "BKWN4": [
+    6.5,
+    7.1
+   ],
+   "MILN4": [
+    6.21,
+    6.6
+   ],
+   "ONCN4": [
+    3.96,
+    4.4
+   ],
+   "PHBP1": [
+    6.62,
+    9.2
+   ]
+  }
+ },
+ "top": [
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 59,
+   "from": {
+    "lat": 39.953266,
+    "lon": -75.272398,
+    "street": "Beverly Boulevard"
+   },
+   "to": {
+    "name": "East Lansdowne Elementary School",
+    "lat": 39.945397,
+    "lon": -75.264151,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 1.39,
+    "min": 3.3,
+    "underwater": 0,
+    "fema_zone": 26,
+    "floodway": 16
+   },
+   "safe": {
+    "mi": 2.2,
+    "min": 4.5,
+    "underwater": 0,
+    "fema_zone": 3,
+    "floodway": 0
+   },
+   "extra_mi": 0.81,
+   "rule": "under=1235 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 19.6,
+   "from": {
+    "lat": 39.953266,
+    "lon": -75.272398,
+    "street": "Beverly Boulevard"
+   },
+   "to": {
+    "name": "PENN WOOD HIGH SCHOOL GREEN AVE CAMPUS",
+    "lat": 39.945225,
+    "lon": -75.270985,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 1.17,
+    "min": 3.0,
+    "underwater": 0,
+    "fema_zone": 15,
+    "floodway": 10
+   },
+   "safe": {
+    "mi": 1.25,
+    "min": 3.1,
+    "underwater": 0,
+    "fema_zone": 3,
+    "floodway": 0
+   },
+   "extra_mi": 0.08,
+   "rule": "under=1235 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 9,
+   "from": {
+    "lat": 40.10575,
+    "lon": -75.281713,
+    "street": "West Germantown Pike"
+   },
+   "to": {
+    "name": "COLONIAL ELEMENTARY SCHOOL",
+    "lat": 40.103434,
+    "lon": -75.261128,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 1.59,
+    "min": 3.7,
+    "underwater": 0,
+    "fema_zone": 3,
+    "floodway": 2
+   },
+   "safe": {
+    "mi": 2.54,
+    "min": 4.6,
+    "underwater": 0,
+    "fema_zone": 0,
+    "floodway": 0
+   },
+   "extra_mi": 0.95,
+   "rule": "under=1235 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 1,
+    "divergences_after": 1,
+    "max_gap_m": 165
+   },
+   "fips": "42101",
+   "score": 8,
+   "from": {
+    "lat": 39.983365,
+    "lon": -75.206237,
+    "street": "Martin Luther King Junior Drive"
+   },
+   "to": {
+    "name": "Strawberry Mansion High School",
+    "lat": 39.989921,
+    "lon": -75.18438,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 1.91,
+    "min": 4.0,
+    "underwater": 0,
+    "fema_zone": 18,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 2.76,
+    "min": 5.2,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 0
+   },
+   "extra_mi": 0.85,
+   "rule": "under=1235 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": 7,
+   "from": {
+    "lat": 40.624984,
+    "lon": -74.43362,
+    "street": "Mountain Avenue"
+   },
+   "to": {
+    "name": "North Plainfield Vermeule Community Center",
+    "lat": 40.609833,
+    "lon": -74.45414,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 1.69,
+    "min": 4.0,
+    "underwater": 0,
+    "fema_zone": 25,
+    "floodway": 4
+   },
+   "safe": {
+    "mi": 2.1,
+    "min": 4.9,
+    "underwater": 0,
+    "fema_zone": 6,
+    "floodway": 0
+   },
+   "extra_mi": 0.41,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 7,
+   "from": {
+    "lat": 40.002525,
+    "lon": -75.08646,
+    "street": "Adams Avenue"
+   },
+   "to": {
+    "name": "Jules E Mastbaum Area VTS",
+    "lat": 39.992062,
+    "lon": -75.112183,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 2.04,
+    "min": 3.7,
+    "underwater": 1,
+    "fema_zone": 5,
+    "floodway": 4
+   },
+   "safe": {
+    "mi": 2.95,
+    "min": 5.0,
+    "underwater": 0,
+    "fema_zone": 3,
+    "floodway": 0
+   },
+   "extra_mi": 0.9,
+   "rule": "under=1235 river_alert=False"
+  },
+  {
+   "county": "Hudson",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 2,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34017",
+   "score": 6,
+   "from": {
+    "lat": 40.792121,
+    "lon": -74.055868,
+    "street": ""
+   },
+   "to": {
+    "name": "Secaucus Library",
+    "lat": 40.797692,
+    "lon": -74.058447,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 0.68,
+    "min": 1.5,
+    "underwater": 0,
+    "fema_zone": 26,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 1.11,
+    "min": 2.4,
+    "underwater": 0,
+    "fema_zone": 4,
+    "floodway": 0
+   },
+   "extra_mi": 0.43,
+   "rule": "under=194 river_alert=False"
+  },
+  {
+   "county": "Hudson",
+   "handoff": {
+    "waypoints": 3,
+    "divergences_before": 2,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34017",
+   "score": 6,
+   "from": {
+    "lat": 40.792121,
+    "lon": -74.055868,
+    "street": ""
+   },
+   "to": {
+    "name": "Hubert Street Elementary School",
+    "lat": 40.800732,
+    "lon": -74.058582,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 0.91,
+    "min": 2.0,
+    "underwater": 0,
+    "fema_zone": 26,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 1.33,
+    "min": 3.0,
+    "underwater": 0,
+    "fema_zone": 4,
+    "floodway": 0
+   },
+   "extra_mi": 0.43,
+   "rule": "under=194 river_alert=False"
+  },
+  {
+   "county": "Hudson",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34017",
+   "score": 5.3,
+   "from": {
+    "lat": 40.760029,
+    "lon": -74.027742,
+    "street": "Willow Avenue"
+   },
+   "to": {
+    "name": "Doric",
+    "lat": 40.756989,
+    "lon": -74.035973,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 1.56,
+    "min": 3.1,
+    "underwater": 0,
+    "fema_zone": 16,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 1.62,
+    "min": 3.4,
+    "underwater": 0,
+    "fema_zone": 0,
+    "floodway": 0
+   },
+   "extra_mi": 0.07,
+   "rule": "under=194 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": 1,
+   "from": {
+    "lat": 40.681232,
+    "lon": -74.435144,
+    "street": "Industrial Road"
+   },
+   "to": {
+    "name": "Mountain Park School",
+    "lat": 40.66864,
+    "lon": -74.452656,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 2.26,
+    "min": 5.4,
+    "underwater": 0,
+    "fema_zone": 3,
+    "floodway": 1
+   },
+   "safe": {
+    "mi": 2.77,
+    "min": 6.2,
+    "underwater": 0,
+    "fema_zone": 1,
+    "floodway": 0
+   },
+   "extra_mi": 0.51,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Philadelphia",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "42101",
+   "score": 1,
+   "from": {
+    "lat": 40.012146,
+    "lon": -75.205308,
+    "street": "Kelly Drive"
+   },
+   "to": {
+    "name": "E.W. Rhodes Elementary School",
+    "lat": 40.002565,
+    "lon": -75.178261,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 1.74,
+    "min": 3.3,
+    "underwater": 0,
+    "fema_zone": 21,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 2.17,
+    "min": 4.5,
+    "underwater": 0,
+    "fema_zone": 4,
+    "floodway": 0
+   },
+   "extra_mi": 0.43,
+   "rule": "under=1235 river_alert=False"
+  },
+  {
+   "county": "Somerset",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34035",
+   "score": 0,
+   "from": {
+    "lat": 40.505912,
+    "lon": -74.623731,
+    "street": "Hamilton Road"
+   },
+   "to": {
+    "name": "HILLSBOROUGH MIDDLE SCHOOL",
+    "lat": 40.51839,
+    "lon": -74.644427,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 2.36,
+    "min": 4.8,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 1
+   },
+   "safe": {
+    "mi": 2.63,
+    "min": 6.2,
+    "underwater": 0,
+    "fema_zone": 1,
+    "floodway": 0
+   },
+   "extra_mi": 0.27,
+   "rule": "under=14 river_alert=False"
+  },
+  {
+   "county": "Hudson",
+   "handoff": {
+    "waypoints": 2,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34017",
+   "score": -1.0,
+   "from": {
+    "lat": 40.74379,
+    "lon": -74.030808,
+    "street": "6th Street"
+   },
+   "to": {
+    "name": "Ps#8",
+    "lat": 40.741656,
+    "lon": -74.047188,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 1.51,
+    "min": 3.3,
+    "underwater": 0,
+    "fema_zone": 30,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 2.66,
+    "min": 5.4,
+    "underwater": 0,
+    "fema_zone": 4,
+    "floodway": 0
+   },
+   "extra_mi": 1.15,
+   "rule": "under=194 river_alert=False"
+  },
+  {
+   "county": "Hudson",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 1,
+    "max_gap_m": 287
+   },
+   "fips": "34017",
+   "score": -4,
+   "from": {
+    "lat": 40.710289,
+    "lon": -74.099133,
+    "street": "NJ 440"
+   },
+   "to": {
+    "name": "PS #38",
+    "lat": 40.709037,
+    "lon": -74.090202,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 0.67,
+    "min": 1.4,
+    "underwater": 0,
+    "fema_zone": 6,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 1.18,
+    "min": 2.6,
+    "underwater": 0,
+    "fema_zone": 2,
+    "floodway": 0
+   },
+   "extra_mi": 0.5,
+   "rule": "under=194 river_alert=False"
+  },
+  {
+   "county": "Hudson",
+   "handoff": {
+    "waypoints": 1,
+    "divergences_before": 1,
+    "divergences_after": 0,
+    "max_gap_m": 0
+   },
+   "fips": "34017",
+   "score": -4.0,
+   "from": {
+    "lat": 40.753802,
+    "lon": -74.162852,
+    "street": "Passaic Avenue"
+   },
+   "to": {
+    "name": "Harrison Senior Citizen Center",
+    "lat": 40.745999,
+    "lon": -74.159819,
+    "zone": "X"
+   },
+   "shortest": {
+    "mi": 0.83,
+    "min": 1.6,
+    "underwater": 0,
+    "fema_zone": 11,
+    "floodway": 0
+   },
+   "safe": {
+    "mi": 0.93,
+    "min": 1.8,
+    "underwater": 0,
+    "fema_zone": 1,
+    "floodway": 0
+   },
+   "extra_mi": 0.1,
+   "rule": "under=194 river_alert=False"
+  }
+ ]
+}

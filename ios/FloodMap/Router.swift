@@ -253,6 +253,24 @@ struct RouteResult: Sendable, Identifiable {
     var inundNote = ""
     /// Route edges an inundation library covers; 0 = no map for this route (FEMA rule used).
     var coveredEdges = 0
+    /// The plain shortest path (what a normal router picks), drawn dashed for comparison.
+    var plainPoints: [Pt] = []
+    var plainMeters = 0.0
+    var plainSeconds = 0.0
+    var plainZone = 0          // FEMA flood-zone / floodway segments on the plain path
+    var plainUnderwater = 0    // forecast-underwater segments on the plain path
+    /// Hand-off check: detours our plain router still takes when forced through the waypoints, and the max gap.
+    var handoffAfter = 0
+    var handoffGap = 0.0
+
+    /// True when the plain shortest path differs and crosses something the safe route avoids.
+    var showsAlternative: Bool { plainPoints.count >= 2 && divergences > 0 && (plainZone + plainUnderwater) > (zoneUsed + underwaterUsed) }
+    /// "+0.81 mi to stay out of flood zones" / "+0.4 mi to stay dry"
+    var extraLine: String? {
+        guard showsAlternative else { return nil }
+        let extra = max(0, meters - plainMeters)
+        return "+" + Say.mi(extra) + (plainUnderwater > underwaterUsed ? " to stay dry" : " to stay out of flood zones")
+    }
 
     /// Same builder as the assistant's route sentence, so the card always matches the counts.
     var summary: String { Say.route(to: toName, meters: meters, seconds: seconds, mode: mode.rawValue, blocked: blockedUsed, zone: zoneUsed, avoided: avoided, why: why,
@@ -278,7 +296,7 @@ struct RouteResult: Sendable, Identifiable {
         }
         c.queryItems = items
         let u = c.url
-        flog.notice("[Flood] google handoff waypoints=\(self.handoffWaypoints.count) divergences=\(self.divergences) url_len=\(u?.absoluteString.count ?? 0)")
+        flog.notice("[Flood] google handoff waypoints=\(self.handoffWaypoints.count) divergences_before=\(self.divergences) divergences_after=\(self.handoffAfter) max_gap_m=\(Int(self.handoffGap)) url_len=\(u?.absoluteString.count ?? 0)")
         return u
     }
 }
@@ -478,6 +496,9 @@ final class Router {
         if r.coveredEdges > 0 { r.inundNote = inundNote }
         else if !inundNote.isEmpty || !rules.inund.isEmpty { r.why = (r.why.isEmpty ? "" : r.why + " ") + "No inundation map for this area: FEMA flood-zone rule used." }
         if setCurrent { current = r }
+        if setCurrent && r.divergences > 0 {
+            flog.notice("[Flood] google handoff plan waypoints=\(r.handoffWaypoints.count) divergences_before=\(r.divergences) divergences_after=\(r.handoffAfter) max_gap_m=\(Int(r.handoffGap)) shortest_mi=\(r.plainMeters / 1609.344, format: .fixed(precision: 2)) safe_mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) shortest_zone=\(r.plainZone) shortest_underwater=\(r.plainUnderwater)")
+        }
         flog.notice("[Flood] route\(setCurrent ? "" : " candidate", privacy: .public) to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) km=\(r.meters / 1000, format: .fixed(precision: 2)) min=\(r.seconds / 60, format: .fixed(precision: 1)) blocked_edges=\(r.blockedUsed) zone_edges=\(r.zoneUsed) avoided_zone_edges=\(r.avoided) underwater_avoided=\(r.underwaterAvoided) underwater_used=\(r.underwaterUsed) inund=\(r.inundNote.isEmpty ? "none" : r.inundNote, privacy: .public) steps=\(r.steps.count) ms=\(r.ms)")
         return r
     }
@@ -503,7 +524,17 @@ final class Router {
         let safeSet = Set(safe.map(\.0))
         let avoided = plain.filter { !safeSet.contains($0.0) && rules.verdict(g, $0.0).v != .ok }.count
         let steps = Self.steps(g, safe, mode: mode, toName: toName)
-        let (wps, div) = Self.decisionPoints(g, safe: safe, plain: plain)
+        let hand = Self.decisionPoints(g, safe: safe, plain: plain, mode: mode)
+        // the plain shortest path, for the map's dashed "Shortest" line and the card's "+x mi"
+        var plainPts: [Pt] = [from]
+        var plainMeters = 0.0, plainSecs = 0.0, plainZone = 0, plainUnder = 0
+        for (e, fromNode) in plain {
+            plainPts += g.shape(e, from: fromNode)
+            plainMeters += Double(g.len[e]); plainSecs += Double(g.len[e]) / mode.speed(g.cls[e])
+            let v = rules.verdict(g, e)
+            if v.why == FloodRules.underwater { plainUnder += 1 } else if v.v != .ok { plainZone += 1 }
+        }
+        plainPts.append(to)
         let uwAvoided = plain.filter { !safeSet.contains($0.0) && rules.verdict(g, $0.0).why == FloodRules.underwater }.count
         let uwUsed = safe.filter { rules.verdict(g, $0.0).why == FloodRules.underwater }.count
         let coveredN = safe.filter { rules.covered($0.0) }.count
@@ -512,36 +543,65 @@ final class Router {
         else if zoneN > 0 { note = "Passes through \(zoneN) segment\(zoneN == 1 ? "" : "s") in a FEMA flood zone (no active flooding reported there)." }
         return RouteResult(from: from, to: to, fromName: fromName, toName: toName, mode: mode, meters: meters, seconds: secs, points: pts,
                            riskySegments: risky, blockedUsed: blocked, zoneUsed: zoneN, avoided: avoided, steps: steps, ms: When.ms(since: t0), note: note,
-                           handoffWaypoints: wps, divergences: div, underwaterAvoided: uwAvoided, underwaterUsed: uwUsed, coveredEdges: coveredN)
+                           handoffWaypoints: hand.points, divergences: hand.before, underwaterAvoided: uwAvoided, underwaterUsed: uwUsed, coveredEdges: coveredN,
+                           plainPoints: plainPts, plainMeters: plainMeters, plainSeconds: plainSecs, plainZone: plainZone, plainUnderwater: plainUnder,
+                           handoffAfter: hand.after, handoffGap: hand.maxGap)
     }
 
-    /// Where the safe route leaves the plain shortest path: one waypoint just after each divergence and one in
-    /// the middle of each detour (next to the avoided flood-zone edges), longest detours first, max 9, then in
-    /// route order. With no divergence, 2 points along the route keep Google on the same streets.
-    nonisolated static func decisionPoints(_ g: RoadGraph, safe: [(Int, Int32)], plain: [(Int, Int32)]) -> ([Pt], Int) {
+    /// Google hand-off waypoints. Our plain shortest path stands in for Google's choice (no Directions API: it needs
+    /// a key and billing). Each place where the safe route leaves it (a detour) gets one waypoint in the MIDDLE of a
+    /// safe-street segment (not at an intersection), longest detours first, at most 3 (Google Maps URLs allow 3 on
+    /// mobile browsers; there is no 'via'). Then we check: our plain router forced through those waypoints should
+    /// follow the safe route; detours left over are reported (before / after, max gap in metres).
+    nonisolated static func decisionPoints(_ g: RoadGraph, safe: [(Int, Int32)], plain: [(Int, Int32)], mode: RouteMode)
+        -> (points: [Pt], before: Int, after: Int, maxGap: Double) {
         func nodes(_ p: [(Int, Int32)]) -> [Int32] {
             guard let last = p.last else { return [] }
             return p.map(\.1) + [g.ea[last.0] == last.1 ? g.eb[last.0] : g.ea[last.0]]
         }
-        let sn = nodes(safe), pn = Set(nodes(plain))
-        var detours: [(start: Int, end: Int)] = []
-        var i = 0
-        while i < sn.count {
-            if !pn.contains(sn[i]) {
-                var j = i
-                while j + 1 < sn.count && !pn.contains(sn[j + 1]) { j += 1 }
-                detours.append((i, j)); i = j + 1
-            } else { i += 1 }
+        func detours(_ sn: [Int32], vs other: Set<Int32>) -> [(start: Int, end: Int)] {
+            var out: [(start: Int, end: Int)] = []
+            var i = 0
+            while i < sn.count {
+                if !other.contains(sn[i]) {
+                    var j = i
+                    while j + 1 < sn.count && !other.contains(sn[j + 1]) { j += 1 }
+                    out.append((i, j)); i = j + 1
+                } else { i += 1 }
+            }
+            return out
         }
-        var picks: [(idx: Int, len: Int)] = []
-        for d in detours.sorted(by: { ($0.end - $0.start) > ($1.end - $1.start) }) {
-            picks.append((d.start, d.end - d.start))
-            if d.end - d.start >= 2 { picks.append(((d.start + d.end) / 2, d.end - d.start)) }
-            if picks.count >= 9 { break }
+        /// Middle of the safe-route edge at the centre of a detour.
+        func midSegment(_ d: (start: Int, end: Int)) -> Pt {
+            let k = min(safe.count - 1, max(0, (d.start + d.end) / 2))
+            let shp = g.shape(safe[k].0, from: safe[k].1)
+            if shp.count >= 3 { return shp[shp.count / 2] }
+            return Pt(x: (shp[0].x + shp[shp.count - 1].x) / 2, y: (shp[0].y + shp[shp.count - 1].y) / 2)
         }
-        if detours.isEmpty, sn.count > 4 { picks = [(sn.count / 3, 0), (2 * sn.count / 3, 0)] }
-        let idx = Array(Set(picks.prefix(9).map(\.idx))).sorted()
-        return (idx.map { g.pt(sn[$0]) }, detours.count)
+        let sn = nodes(safe)
+        let before = detours(sn, vs: Set(nodes(plain)))
+        guard !before.isEmpty, let s = sn.first, let t = sn.last else { return ([], 0, 0, 0) }
+        var picks: [(start: Int, end: Int)] = []
+        var remaining = before
+        var after = before.count, gap = 0.0
+        while picks.count < 3, let next = remaining.max(by: { ($0.end - $0.start) < ($1.end - $1.start) }) {
+            if picks.contains(where: { $0.start == next.start && $0.end == next.end }) { break }
+            picks.append(next)
+            // our plain router through the waypoints in route order
+            let wps = picks.sorted { $0.start < $1.start }.map(midSegment)
+            var stops: [Int32] = [s] + wps.compactMap { g.nearest($0, mode: mode) } + [t]
+            stops = stops.enumerated().filter { $0.offset == 0 || $0.element != stops[$0.offset - 1] }.map(\.element)
+            var forced: [(Int, Int32)] = []
+            for (a, b) in zip(stops, stops.dropFirst()) { forced += AStar.run(g, from: a, to: b, mode: mode, rules: nil) ?? [] }
+            let fn = nodes(forced)
+            remaining = detours(sn, vs: Set(fn))
+            after = remaining.count
+            let fpts = fn.map(g.pt)
+            gap = sn.map { n in fpts.map { Geo.dist(g.pt(n), $0) }.min() ?? 0 }.max() ?? 0
+            if remaining.isEmpty || gap <= 50 { break }
+        }
+        let points = picks.sorted { $0.start < $1.start }.map(midSegment)
+        return (points, before.count, after, gap)
     }
 
     nonisolated static func steps(_ g: RoadGraph, _ path: [(Int, Int32)], mode: RouteMode, toName: String) -> [RouteStep] {

@@ -58,3 +58,17 @@ Starts at the Hoboken demo place (unless `FLOOD_DEMO_PLACE` is set) on the OpenS
 
 Ends with `[Flood] scene end epoch=…`. Hoboken under the warning depends on the live NWS alert at recording time;
 without an active warning the in-zone shelter still counts triple time, so the pick is normally the same.
+
+### Safety pair for the take (tools/find_safety_pair.py, live gauges + alerts 2026-11-27 ~17:30 UTC)
+
+| # | From → to | Shortest: mi / min / zone / floodway | Safe: mi / min / zone / floodway | Extra | Google waypoints (after check) |
+|---|---|---|---|---|---|
+| 1 (picked) | Beverly Blvd at Cobbs Creek, Philadelphia (39.953266,-75.272398) → East Lansdowne Elementary | 1.39 / 3.3 / 26 / 16 | 2.20 / 4.5 / 3 / 0 | +0.81 mi | 1 (0 detours left, 0 m gap) |
+| 2 | Mountain Ave, Somerset (40.624984,-74.43362) → North Plainfield Vermeule | 1.69 / 4.0 / 25 / 4 | 2.10 / 4.9 / 6 / 0 | +0.41 mi | 2 (0 left) |
+| 3 | North Bergen, Hudson (40.792121,-74.055868) → Secaucus Library | 0.68 / 1.5 / 26 / 0 | 1.11 / 2.4 / 4 / 0 | +0.43 mi | 3 (0 left) |
+
+No candidate's shortest path crossed forecast-underwater streets at this (low) tide: the difference comes from the
+FEMA flood-zone (x6) and floodway (x20) penalties, so the card says "flood-zone", not "flooded".
+Run: `FLOOD_DEMO_SCRIPT=1 FLOOD_DEMO_SAFETY_PAIR=cobbs` → scene 3 shows the dashed red "Shortest · through
+flood-zone streets" and the cyan "Safe route · avoids n flood-zone segments", card "+0.81 mi to stay out of flood
+zones", log `google handoff plan waypoints=1 divergences_before=1 divergences_after=0 max_gap_m=0`.

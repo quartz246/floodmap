@@ -70,6 +70,17 @@ enum Demo {
     static var zoom: Double? { env["FLOOD_DEMO_ZOOM"].flatMap(Double.init) }
     /// FLOOD_DEMO_MAP=osm opens the Map tab on the MapLibre / OSM basemap preview.
     static var osmMap: Bool { env["FLOOD_DEMO_MAP"]?.lowercased() == "osm" }
+    /// FLOOD_DEMO_SAFETY_PAIR="cobbs" (built in) or "lat,lon>destination text": the safety scene's route.
+    /// cobbs: Beverly Blvd at Cobbs Creek, Philadelphia -> East Lansdowne Elementary. Measured 2026-11-27 with the
+    /// bundled graph: shortest 1.39 mi crosses 26 FEMA-zone + 16 floodway segments; safe 2.20 mi, 3 zone, 0 floodway.
+    static var safetyPair: (from: Pt, to: String)? {
+        guard let v = env["FLOOD_DEMO_SAFETY_PAIR"], !v.isEmpty else { return nil }
+        if v.lowercased() == "cobbs" { return (Pt(x: -75.272398, y: 39.953266), "East Lansdowne Elementary") }
+        let parts = v.split(separator: ">", maxSplits: 1).map(String.init)
+        let ll = parts.first?.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) } ?? []
+        guard parts.count == 2, ll.count == 2 else { return nil }
+        return (Pt(x: ll[1], y: ll[0]), parts[1])
+    }
     static var bgRefresh: Bool { env["FLOOD_DEMO_BGREFRESH"] == "1" }
     static var routeShelter: Bool { env["FLOOD_DEMO_ROUTE"] == "1" }
     static var routeFrom: String? { env["FLOOD_DEMO_ROUTE_FROM"].flatMap { $0.isEmpty ? nil : $0 } }
@@ -149,7 +160,17 @@ enum Demo {
         await wait("map")
         // 3. Get me to safety: route skipping the in-zone shelter, then the Google Maps button
         scene(3, "safety"); setTab(1)
-        await Safety.go(store)
+        if let pair = safetyPair {
+            // A route where the shortest way crosses FEMA flood-zone/floodway streets and the safe one goes around
+            // (found by tools/find_safety_pair.py). Start pinned there so the map shows both lines.
+            store.spot = .pinned(.init(latitude: pair.from.y, longitude: pair.from.x))
+            try? await Task.sleep(for: .seconds(1))
+            if let dest = await Router.shared.resolve(pair.to) {
+                await Router.shared.route(from: pair.from, fromName: "Start", to: dest.p, toName: dest.name, mode: .drive)
+            } else { flog.error("[Flood] safety pair destination '\(pair.to, privacy: .public)' not found") }
+        } else {
+            await Safety.go(store)
+        }
         try? await Task.sleep(for: .seconds(1.5))
         if let r = Router.shared.current { MapCamera.shared.tiltRoute(r) }      // tilted route, both pins above the card
         if let r = Router.shared.current { flog.notice("[Flood] scene 3 route \(r.toName, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) google_button=\(store.online)") }

@@ -539,6 +539,13 @@ struct RouteCard: View {
                     .accessibilityLabel("Close route")
             }
             .contentShape(Rectangle()).onTapGesture { expanded.toggle() }
+            if let extra = route.extraLine {
+                HStack(spacing: 8) {
+                    Text(extra).font(.headline.weight(.heavy)).foregroundStyle(Color(red: 0.6, green: 1, blue: 1))
+                    Spacer()
+                    Text("shortest \(Say.mi(route.plainMeters))").font(.subheadline).foregroundStyle(Color(red: 1, green: 0.6, blue: 0.6))
+                }
+            }
             if online {
                 BigButton(title: "Open in Google Maps", icon: "arrow.up.forward.app.fill") { if let u = route.googleURL { UIApplication.shared.open(u) } }
             } else {

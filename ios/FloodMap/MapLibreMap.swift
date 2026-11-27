@@ -124,7 +124,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
         /// No remove/re-add: re-adding a removed layer wrapper left the route layer detached on device
         /// (visible=false, 0 source points). Later overlays go below the route via addBelowRoute instead.
         private func raiseRoute(_ style: MLNStyle, visible: Bool) {
-            for id in ["route-casing", "route-line", "route-risky"] { style.layer(withIdentifier: id)?.isVisible = visible }
+            for id in ["route-casing", "route-line", "route-risky", "route-label", "route-plain-line", "route-plain-label"] { style.layer(withIdentifier: id)?.isVisible = visible }
         }
 
         /// Proof that the route is on the map: layer index, visibility, rendered features and source points.
@@ -280,6 +280,34 @@ struct MapLibreFloodMap: UIViewRepresentable {
                         }
                     }
                 }
+                // the plain shortest path, dashed, for comparison (only when it crosses what the safe route avoids)
+                var plainShapes: [MLNShape & MLNFeature] = []
+                if let r = p.route, r.showsAlternative {
+                    var pc = r.plainPoints.map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }
+                    let f = MLNPolylineFeature(coordinates: &pc, count: UInt(pc.count))
+                    f.attributes = ["label": r.plainUnderwater > 0 ? "Shortest · through flooded streets" : "Shortest · through flood-zone streets"]
+                    plainShapes.append(f)
+                    if let first = shapes.first as? MLNPolylineFeature {
+                        let avoided = max(0, r.plainZone + r.plainUnderwater - r.zoneUsed - r.underwaterUsed)
+                        first.attributes = ["label": "Safe route · avoids \(avoided) \(r.plainUnderwater > 0 ? "flooded" : "flood-zone") segment\(avoided == 1 ? "" : "s")"]
+                    }
+                }
+                let ps = setShape(style, "route-plain", MLNShapeCollectionFeature(shapes: plainShapes))
+                if style.layer(withIdentifier: "route-plain-line") == nil {
+                    let dash = MLNLineStyleLayer(identifier: "route-plain-line", source: ps)
+                    dash.lineColor = Self.color(UIColor(red: 0.95, green: 0.42, blue: 0.42, alpha: 1))
+                    dash.lineWidth = NSExpression(forConstantValue: 5)
+                    dash.lineOpacity = NSExpression(forConstantValue: 0.9)
+                    dash.lineDashPattern = NSExpression(forConstantValue: [1.6, 1.2])
+                    // above zones and buildings, below the safe route
+                    if let casing = style.layer(withIdentifier: "route-casing") { style.insertLayer(dash, below: casing) } else { style.addLayer(dash) }
+                    let pl = MLNSymbolStyleLayer(identifier: "route-plain-label", source: ps)
+                    pl.text = NSExpression(forKeyPath: "label"); pl.symbolPlacement = NSExpression(forConstantValue: "line")
+                    pl.textFontNames = NSExpression(forConstantValue: ["NotoSans-Medium"]); pl.textFontSize = NSExpression(forConstantValue: 14)
+                    pl.textColor = Self.color(UIColor(red: 1, green: 0.6, blue: 0.6, alpha: 1)); pl.textHaloColor = Self.color(.black); pl.textHaloWidth = NSExpression(forConstantValue: 2)
+                    pl.symbolSpacing = NSExpression(forConstantValue: 400)
+                    style.addLayer(pl)
+                }
                 let rs = setShape(style, "route", MLNShapeCollectionFeature(shapes: shapes))
                 let rk = setShape(style, "route-risky", MLNShapeCollectionFeature(shapes: risky))
                 if style.layer(withIdentifier: "route-line") == nil {
@@ -291,6 +319,12 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     line.lineColor = Self.color(UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 1)); line.lineWidth = NSExpression(forConstantValue: 6)
                     line.lineCap = NSExpression(forConstantValue: "round"); line.lineJoin = NSExpression(forConstantValue: "round")
                     style.addLayer(line)
+                    let sl = MLNSymbolStyleLayer(identifier: "route-label", source: rs)
+                    sl.text = NSExpression(forKeyPath: "label"); sl.symbolPlacement = NSExpression(forConstantValue: "line")
+                    sl.textFontNames = NSExpression(forConstantValue: ["NotoSans-Medium"]); sl.textFontSize = NSExpression(forConstantValue: 15)
+                    sl.textColor = Self.color(UIColor(red: 0.6, green: 1, blue: 1, alpha: 1)); sl.textHaloColor = Self.color(.black); sl.textHaloWidth = NSExpression(forConstantValue: 2)
+                    sl.symbolSpacing = NSExpression(forConstantValue: 400)
+                    style.addLayer(sl)
                     let rl = MLNLineStyleLayer(identifier: "route-risky", source: rk)
                     rl.lineColor = Self.color(UIColor(red: 1, green: 0.45, blue: 0.1, alpha: 1)); rl.lineWidth = NSExpression(forConstantValue: 7)
                     rl.lineCap = NSExpression(forConstantValue: "round")
@@ -400,7 +434,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
                 let anyFema = ["fema.ae", "fema.ve", "fema.floodway", "fema.x02"].contains { !h.contains($0) }
                 for z in [11, 12, 13, 14] { show("fema\(z)", anyFema) }
                 for id in ["shelters", "shelters-open"] { show(id, !h.contains("shelters")) }
-                for id in ["route-casing", "route-line", "route-risky"] { show(id, !h.contains("route")) }
+                for id in ["route-casing", "route-line", "route-risky", "route-label", "route-plain-line", "route-plain-label"] { show(id, !h.contains("route")) }
             }
             if When.ms(since: t0) > 30 { flog.notice("[Flood] maplibre overlays synced in \(When.ms(since: t0)) ms") }
             changed = Date()
