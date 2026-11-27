@@ -318,7 +318,7 @@ final class PackManager {
 @Observable
 final class Watcher {
     static let shared = Watcher()
-    static let taskId = "com.viabox.floodmap.ig67b1.refresh"
+    nonisolated static let taskId = "com.viabox.floodmap.ig67b1.refresh"
     private(set) var banner: String?
     @ObservationIgnored private var running = false
     @ObservationIgnored private var seen: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "seenAlerts") ?? [])
