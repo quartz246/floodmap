@@ -73,6 +73,10 @@ final class TileStats: @unchecked Sendable {
         if let line { log.notice("[Flood] fema tiles \(line, privacy: .public)") }
         _ = n
     }
+    private var hits = 0
+    private var retries = 0
+    func cached() { lock.lock(); hits += 1; lock.unlock() }
+    func retried() { lock.lock(); retries += 1; lock.unlock() }
     var summary: String { lock.lock(); defer { lock.unlock() }; return summaryLocked() }
     var summaryShort: String {
         lock.lock(); defer { lock.unlock() }
@@ -84,7 +88,7 @@ final class TileStats: @unchecked Sendable {
         guard !ms.isEmpty else { return fails > 0 ? "0 ok, \(fails) failed" : "none loaded yet" }
         let s = ms.sorted()
         let zs = byZ.keys.sorted().map { "z\($0) \(byZ[$0]!.ms / max(1, byZ[$0]!.n)) ms×\(byZ[$0]!.n)" }.joined(separator: ", ")
-        return "n=\(s.count) failed=\(fails) median=\(s[s.count / 2]) ms p90=\(s[min(s.count - 1, s.count * 9 / 10)]) ms total=\(bytes / 1024) KB [\(zs)]"
+        return "n=\(s.count) failed=\(fails) retries=\(retries) cache_hits=\(hits) median=\(s[s.count / 2]) ms p90=\(s[min(s.count - 1, s.count * 9 / 10)]) ms total=\(bytes / 1024) KB [\(zs)]"
     }
 }
 
@@ -110,18 +114,48 @@ final class FEMATileOverlay: MKTileOverlay {
         return URL(string: "\(Self.export)?\(q)")!
     }
 
+    /// Own session: at most 4 connections to FEMA (more gets connection resets), 15 s per try.
+    static let session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.httpMaximumConnectionsPerHost = 4
+        c.timeoutIntervalForRequest = 15
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: c)
+    }()
+
+    /// FEMA answers max-age=0, so tiles are kept here: anything viewed online also shows offline later.
+    static let cacheDir: URL = {
+        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("fema-tiles", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+
     override func loadTile(at path: MKTileOverlayPath, result: @escaping (Data?, (any Error)?) -> Void) {
+        let file = Self.cacheDir.appendingPathComponent("\(path.z)_\(path.x)_\(path.y).png")
+        if let d = try? Data(contentsOf: file) { TileStats.shared.cached(); result(d, nil); return }
         let url = url(forTilePath: path)
         let z = path.z
         let t0 = Date()
-        var req = URLRequest(url: url, timeoutInterval: 25)
-        req.setValue("floodmap-demo/1.0", forHTTPHeaderField: "User-Agent")
         nonisolated(unsafe) let done = result
-        URLSession.shared.dataTask(with: req) { d, resp, err in
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            let ok = err == nil && code == 200 && d != nil
+        Self.fetch(url, tries: 3) { d, err in
+            let ok = d != nil
             TileStats.shared.add(z: z, ms: Int(Date().timeIntervalSince(t0) * 1000), bytes: d?.count ?? 0, ok: ok)
-            done(ok ? d : nil, err)
+            if let d { try? d.write(to: file, options: .atomic) }
+            done(d, err)
+        }
+    }
+
+    /// FEMA's server resets some connections under load: retry with a short back-off.
+    private static func fetch(_ url: URL, tries: Int, _ done: @escaping @Sendable (Data?, (any Error)?) -> Void) {
+        var req = URLRequest(url: url)
+        req.setValue("floodmap-demo/1.0", forHTTPHeaderField: "User-Agent")
+        session.dataTask(with: req) { d, resp, err in
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if err == nil, code == 200, let d, d.count > 0 { done(d, nil); return }
+            if tries > 1 {
+                TileStats.shared.retried()
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.4) { fetch(url, tries: tries - 1, done) }
+            } else { done(nil, err) }
         }.resume()
     }
 }

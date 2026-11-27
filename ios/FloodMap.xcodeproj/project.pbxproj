@@ -92,7 +92,7 @@
 			);
 			sourceTree = "<group>";
 		};
-		"TEMP_0D2B9026-2F46-4453-8222-4FEC6C126CDB" /* Resources */ = {
+		"TEMP_9F7C496F-F7F4-4936-B178-1592582A07D6" /* Resources */ = {
 			isa = PBXGroup;
 			children = (
 			);
@@ -132,7 +132,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1600;
+				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					029CAF695AE4AF22F140311A = {
 						ProvisioningStyle = Automatic;
