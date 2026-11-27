@@ -430,11 +430,6 @@ struct MapScreen: View {
                          onZoom: { z in if abs(z - zoom) > 0.25 { zoom = z } })
                 .ignoresSafeArea(edges: .horizontal)
             }
-            if MapUI.shared.legendOpen {
-                // tap anywhere outside the legend closes it
-                Color.black.opacity(0.001).ignoresSafeArea()
-                    .onTapGesture { MapUI.shared.setLegend(false, why: "outside tap") }
-            }
             VStack(spacing: 8) {
                 HStack(alignment: .top) {
                     LegendChip(fema: fema)
@@ -472,20 +467,11 @@ struct MapScreen: View {
             }
             .padding(12)
         }
-        .overlay(alignment: .bottomLeading) {
-            GeometryReader { geo in
-                let bottomPad: CGFloat = Router.shared.current == nil ? 22 : 250
-                VStack(alignment: .leading) {
-                    Spacer(minLength: 0)
-                    if let a = MapUI.shared.activeLayer { LegendActiveChip(id: a) }
-                    else if MapUI.shared.legendOpen {
-                        LegendCard(fema: fema, maxW: geo.size.width * MapUI.cardShare, maxH: geo.size.height * 0.35)
-                    }
-                }
-                .padding(.leading, 10).padding(.bottom, bottomPad)
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomLeading)
+        .overlay(alignment: .bottom) {
+            // legend row along the bottom edge, above the credit line; hidden while a route card is up (never overlaps)
+            if Router.shared.current == nil && (MapUI.shared.legendOpen || MapUI.shared.activeLayer != nil) {
+                LegendRow(active: MapUI.shared.activeLayer).padding(.horizontal, 10).padding(.bottom, 16)
             }
-            .allowsHitTesting(MapUI.shared.legendOpen && MapUI.shared.activeLayer == nil)
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
@@ -569,16 +555,10 @@ struct LegendChip: View {
     var legendOpen = false
     /// Demo shots: the one layer being shown (small highlighted chip instead of the open legend).
     var activeLayer: String?
-    /// Legend card width as a share of the screen; the route fit leaves this much room on the left.
-    static let cardShare: CGFloat = 0.4
 
     func setLegend(_ open: Bool, why: String) {
         legendOpen = open
         flog.notice("[Flood] legend \(open ? "opened" : "closed", privacy: .public) (\(why, privacy: .public))")
-        // the card sits bottom-left: refit a shown route so no part of it is under the card
-        if let r = Router.shared.current, let w = MapCamera.shared.view?.bounds.width {
-            MapCamera.shared.tiltRoute(r, seconds: 0.6, left: open ? w * Self.cardShare + 24 : 40)
-        }
     }
 }
 
@@ -665,82 +645,78 @@ enum LegendSpec {
     static let rowH: CGFloat = 28, capH: CGFloat = 14
     static var contentHeight: CGFloat { CGFloat(sections.flatMap(\.items).count) * rowH + CGFloat(sections.count) * capH + 12 }
 
-    /// 16 pt swatch with the map's real pattern / colour.
-    @MainActor @ViewBuilder static func swatch(_ id: String) -> some View {
+    /// Swatch with the map's real pattern / colour, `w` points wide.
+    @MainActor @ViewBuilder static func swatch(_ id: String, w: CGFloat = 16) -> some View {
+        let h = w * 0.7
         switch id {
-        case "forecast": RoundedRectangle(cornerRadius: 3).fill(Color(uiColor: Palette.forecastBlue).opacity(0.6)).frame(width: 16, height: 11)
-        case "fema.ae": pattern("hatch", Palette.amber)
-        case "fema.ve": pattern("hatch", Palette.magenta)
-        case "fema.floodway": pattern("cross", Palette.redOrange)
-        case "fema.x02": pattern("dots", Palette.tan)
-        case "alerts", "alerts.warning": RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "W")), lineWidth: 2).frame(width: 16, height: 11)
-        case "alerts.advisory": RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "Y")), lineWidth: 2).frame(width: 16, height: 11)
-        case "alerts.watch": RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "A")), lineWidth: 2).frame(width: 16, height: 11)
-        case "gauges": Circle().fill(Color(uiColor: Palette.category(.moderate))).frame(width: 10, height: 10).frame(width: 16)
-        case "shelters": Circle().fill(Color(uiColor: UIColor(red: 0.1, green: 0.75, blue: 0.35, alpha: 1))).frame(width: 10, height: 10).frame(width: 16)
-        case "route": Capsule().fill(Color(uiColor: UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 1))).frame(width: 16, height: 4)
-        default: Color.clear.frame(width: 16, height: 11)
+        case "forecast": RoundedRectangle(cornerRadius: 3).fill(Color(uiColor: Palette.forecastBlue).opacity(0.6)).frame(width: w, height: h)
+        case "fema.ae": pattern("hatch", Palette.amber, w)
+        case "fema.ve": pattern("hatch", Palette.magenta, w)
+        case "fema.floodway": pattern("cross", Palette.redOrange, w)
+        case "fema.x02": pattern("dots", Palette.tan, w)
+        case "alerts", "alerts.warning": RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "W")), lineWidth: 2).frame(width: w, height: h)
+        case "alerts.advisory": RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "Y")), lineWidth: 2).frame(width: w, height: h)
+        case "alerts.watch": RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "A")), lineWidth: 2).frame(width: w, height: h)
+        case "gauges": Circle().fill(Color(uiColor: Palette.category(.moderate))).frame(width: h, height: h).frame(width: w)
+        case "shelters": Circle().fill(Color(uiColor: UIColor(red: 0.1, green: 0.75, blue: 0.35, alpha: 1))).frame(width: h, height: h).frame(width: w)
+        case "route": Capsule().fill(Color(uiColor: UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 1))).frame(width: w, height: w * 0.25).frame(height: h)
+        default: Color.clear.frame(width: w, height: h)
         }
     }
-    @MainActor static func pattern(_ kind: String, _ c: UIColor) -> some View {
-        Image(uiImage: Palette.pattern(kind, c)).resizable(resizingMode: .tile).frame(width: 16, height: 11)
+    @MainActor static func pattern(_ kind: String, _ c: UIColor, _ w: CGFloat) -> some View {
+        Image(uiImage: Palette.pattern(kind, c)).resizable(resizingMode: .tile).frame(width: w, height: w * 0.7)
             .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color(uiColor: c), lineWidth: 1))
     }
 }
 
-/// The open legend: a small floating card (max 40% wide, 35% tall), one 28 pt row per layer, scrolls inside.
-struct LegendCard: View {
-    let fema: Bool
-    let maxW: CGFloat
-    let maxH: CGFloat
+/// The legend: one slim row of icon-only chips along the bottom edge (about 40 pt, translucent, scrolls sideways).
+/// Tap a chip: toggles the layer (dimmed when off) and shows its name for 1.5 s; long-press: just the name.
+/// Demo shots highlight the active chip.
+struct LegendRow: View {
+    var active: String?
     @State private var prefs = LayerPrefs.shared
+    @State private var tip: String?
+    @State private var tipTask: Task<Void, Never>?
+    static let items = LegendSpec.sections.flatMap(\.items)
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(LegendSpec.sections) { sec in
-                    Text(sec.cap).font(.system(size: 9, weight: .heavy)).foregroundStyle(.secondary)
-                        .frame(height: LegendSpec.capH, alignment: .bottom)
-                    ForEach(sec.items) { it in row(it) }
+        ScrollViewReader { sv in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Self.items) { it in chip(it).id(it.id) }
                 }
+                .padding(.horizontal, 8)
             }
-            .padding(.horizontal, 8).padding(.vertical, 6)
+            .onChange(of: active) { _, a in if let a { withAnimation { sv.scrollTo(a, anchor: .center) } } }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(width: maxW, height: min(maxH, LegendSpec.contentHeight))
-        .background(.thinMaterial, in: .rect(cornerRadius: 12))
+        .frame(height: 40)
+        .background(.ultraThinMaterial.opacity(0.85), in: .capsule)
+        .overlay(alignment: .top) {
+            if let t = tip ?? active.flatMap({ LegendSpec.item($0)?.chip }) {
+                Text(t).font(.caption2.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.black.opacity(0.75), in: .capsule).foregroundStyle(.white)
+                    .offset(y: -24).allowsHitTesting(false)
+            }
+        }
     }
 
-    func row(_ it: LegendItem) -> some View {
-        let on = prefs.isOn(it.id)
-        return Button { prefs.toggle(it.id) } label: {
-            HStack(spacing: 6) {
-                LegendSpec.swatch(it.id)
-                Text(it.label).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: 2)
-                Image(systemName: on ? "eye" : "eye.slash").font(.caption2).foregroundStyle(.secondary)
-            }
-            .padding(.leading, it.indent ? 10 : 0)
-            .frame(height: LegendSpec.rowH)
-            .opacity(on ? 1 : 0.4)
+    func chip(_ it: LegendItem) -> some View {
+        let on = prefs.isOn(it.id), hot = active == it.id
+        return LegendSpec.swatch(it.id, w: 24)
+            .frame(width: 32, height: 32)
+            .background(hot ? Color.white.opacity(0.28) : Color.clear, in: .rect(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(hot ? Color.white : .clear, lineWidth: 1.5))
+            .opacity(on ? 1 : 0.3)
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(it.label), \(on ? "shown" : "hidden")")
+            .onTapGesture { prefs.toggle(it.id); show(it.label) }
+            .onLongPressGesture(minimumDuration: 0.35) { show(it.label) }
+            .accessibilityElement().accessibilityLabel("\(it.label), \(on ? "shown" : "hidden")").accessibilityAddTraits(.isButton)
     }
-}
 
-/// Demo shots: one highlighted legend row as a small chip ("● AE · 1% a year") instead of the whole legend.
-struct LegendActiveChip: View {
-    let id: String
-    var body: some View {
-        HStack(spacing: 6) {
-            LegendSpec.swatch(id)
-            Text(LegendSpec.item(id)?.chip ?? id).font(.caption.weight(.bold)).lineLimit(1)
-        }
-        .padding(.horizontal, 10).frame(height: 28)
-        .background(.thinMaterial, in: .capsule)
-        .overlay(Capsule().stroke(Color.white.opacity(0.7), lineWidth: 1))
-        .allowsHitTesting(false)
+    func show(_ name: String) {
+        tip = name
+        tipTask?.cancel()
+        tipTask = Task { try? await Task.sleep(for: .seconds(1.5)); if !Task.isCancelled { tip = nil } }
     }
 }
 
