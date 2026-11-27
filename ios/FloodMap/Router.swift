@@ -133,7 +133,14 @@ enum RouteMode: String, CaseIterable, Identifiable, Sendable {
     var maxSpeed: Double { self == .walk ? 1.35 : 29 }
     var icon: String { self == .drive ? "car.fill" : "figure.walk" }
     /// One default for every entry point: drive, unless the user picked walk in Directions.
-    static var preferred: RouteMode { RouteMode(rawValue: UserDefaults.standard.string(forKey: "routeMode") ?? "drive") ?? .drive }
+    /// Demo/test runs (any FLOOD_DEMO_* flag) ignore a walk saved by an earlier run: FLOOD_DEMO_ROUTE_MODE, else drive.
+    static var preferred: RouteMode {
+        let env = ProcessInfo.processInfo.environment
+        if env.keys.contains(where: { $0.hasPrefix("FLOOD_DEMO_") }) {
+            return env["FLOOD_DEMO_ROUTE_MODE"].flatMap { RouteMode(rawValue: $0.lowercased()) } ?? .drive
+        }
+        return RouteMode(rawValue: UserDefaults.standard.string(forKey: "routeMode") ?? "drive") ?? .drive
+    }
 }
 
 // MARK: - Flood rules for one routing request (snapshot from the main actor)

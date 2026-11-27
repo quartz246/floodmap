@@ -90,13 +90,16 @@ struct MapLibreFloodMap: UIViewRepresentable {
             } else { style.addLayer(layer) }
         }
 
+        /// Zone/alert polygons rebuilt after a route exists must not cover it.
+        private func addOverlay(_ style: MLNStyle, _ layer: MLNStyleLayer) {
+            if let r = style.layer(withIdentifier: "route-casing") { style.insertLayer(layer, below: r) } else { style.addLayer(layer) }
+        }
+
         /// Route above every overlay, then the spot pin on top.
+        /// No remove/re-add: re-adding a removed layer wrapper left the route layer detached on device
+        /// (visible=false, 0 source points). Later overlays go below the route via addBelowRoute instead.
         private func raiseRoute(_ style: MLNStyle, visible: Bool) {
-            for id in ["route-casing", "route-line", "route-risky", "spot"] {
-                guard let l = style.layer(withIdentifier: id) else { continue }
-                style.removeLayer(l); style.addLayer(l)
-                if id != "spot" { l.isVisible = visible }
-            }
+            for id in ["route-casing", "route-line", "route-risky"] { style.layer(withIdentifier: id)?.isVisible = visible }
         }
 
         /// Proof that the route is on the map: layer index, visibility, rendered features and source points.
@@ -108,7 +111,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
             let rendered = m.visibleFeatures(in: m.bounds, styleLayerIdentifiers: ["route-line"]).count
             let shapes = ((style.source(withIdentifier: "route") as? MLNShapeSource)?.shape as? MLNShapeCollectionFeature)?.shapes ?? []
             let pts = shapes.compactMap { ($0 as? MLNPolylineFeature)?.pointCount }.reduce(0, +)
-            flog.notice("[Flood] route proof (\(reason, privacy: .public)): layer index=\(idx)/\(ids.count) visible=\(vis) rendered_features=\(rendered) source_points=\(pts) zoom=\(m.zoomLevel, format: .fixed(precision: 2))")
+            flog.notice("[Flood] route proof (\(reason, privacy: .public)): layer index=\(idx)/\(ids.count) visible=\(vis) rendered_features=\(rendered) source_points=\(pts) route_hidden_pref=\(self.parent.hiddenLayers.contains("route")) has_route=\(self.parent.route != nil) zoom=\(m.zoomLevel, format: .fixed(precision: 2))")
         }
 
         func sync(_ m: MLNMapView) {
@@ -166,14 +169,14 @@ struct MapLibreFloodMap: UIViewRepresentable {
                         fill.predicate = NSPredicate(format: "risk == %@", risk)
                         fill.fillPattern = NSExpression(forConstantValue: img)
                         fill.fillOpacity = NSExpression(forConstantValue: op)
-                        style.addLayer(fill)
+                        addOverlay(style, fill)
                         let line = MLNLineStyleLayer(identifier: id + "-line", source: src)
                         line.predicate = NSPredicate(format: "risk == %@", risk)
                         line.lineColor = NSExpression(forConstantValue: color)
                         line.lineWidth = NSExpression(forConstantValue: 1.0)
                         if let dash { line.lineDashPattern = NSExpression(forConstantValue: dash) }
                         line.minimumZoomLevel = 11
-                        style.addLayer(line)
+                        addOverlay(style, line)
                     }
                 }
                 flog.notice("[Flood] maplibre zones polygons=\(feats.count)")
@@ -221,10 +224,10 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     let fill = MLNFillStyleLayer(identifier: "alerts-fill", source: src)
                     fill.fillColor = c; fill.fillOpacity = NSExpression(forConstantValue: 0.18)
                     fill.maximumZoomLevel = 9   // zoomed in, a red fill over blue AE reads as purple (VE): outline only
-                    style.addLayer(fill)
+                    addOverlay(style, fill)
                     let line = MLNLineStyleLayer(identifier: "alerts-line", source: src)
                     line.lineColor = c; line.lineWidth = NSExpression(forConstantValue: 1.5)
-                    style.addLayer(line)
+                    addOverlay(style, line)
                 }
             }
 
