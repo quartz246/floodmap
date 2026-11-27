@@ -117,7 +117,7 @@ enum Demo {
 
     /// Scene durations in seconds; override with FLOOD_DEMO_SCENES="here=8,map=8,safety=12,airplane=15,offline=12,ask=15".
     static var sceneSeconds: [String: Double] {
-        var d: [String: Double] = ["here": 8, "map": 8, "safety": 12, "airplane": 15, "offline": 12, "ask": 15]
+        var d: [String: Double] = ["here": 8, "map": 8, "safety": 12, "airplane": 15, "offline": 12, "ask": 15, "google": 12]
         for part in (env["FLOOD_DEMO_SCENES"] ?? "").split(separator: ",") {
             let kv = part.split(separator: "=")
             if kv.count == 2, let v = Double(kv[1]) { d[String(kv[0]).trimmingCharacters(in: .whitespaces)] = v }
@@ -159,6 +159,16 @@ enum Demo {
         flog.notice("[Flood] script device model: \(Assistant.modelStatus(), privacy: .public)")
         await AskModel.shared.ask("How deep could it get here?", store: store, mode: .auto, speak: speak)
         await wait("ask")
+        // FLOOD_DEMO_ONLINE_ONLY=1: end with the Google Maps hand-off (same URL as the button) instead of the offline half
+        if env["FLOOD_DEMO_ONLINE_ONLY"] == "1" {
+            setTab(1); try? await Task.sleep(for: .seconds(3))      // the route card with its Google Maps button
+            let url = Router.shared.current?.googleURL
+            var opened = false
+            if let url { opened = await UIApplication.shared.open(url) }
+            flog.notice("[Flood] scene 5 google url=\(url?.absoluteString ?? "none", privacy: .public) opened=\(opened)")
+            scene(5, "google"); try? await Task.sleep(for: .seconds(t["google"] ?? 12))
+            return
+        }
         // 4. Airplane Mode: on-screen prompt, wait until the phone is really offline (max 60 s)
         flog.notice("[Flood] scene airplane cue epoch=\(Date().timeIntervalSince1970, format: .fixed(precision: 2)): toggle Airplane Mode now")
         scene(5, "airplane")
