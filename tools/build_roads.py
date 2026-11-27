@@ -15,7 +15,7 @@ FORMAT  header  "FMRG" u16 version=1 u16 0 u32 nNodes u32 nEdges u32 nGeom
         edges   nEdges x (u32 a, u32 b, f32 meters, u8 flags, u8 cls, u8 zone, u8 0, i16 minGround, u16 0,
                           u32 name, u32 geomStart, u16 geomCount, u16 0)            = 32 bytes
         geom    nGeom x (i32 lat*1e6, i32 lon*1e6)   interior shape points of each edge
-flags: 1 drive, 2 walk, 4 oneway forward (drive), 8 oneway backward (drive)
+flags: 1 drive, 2 walk, 4 oneway forward (drive), 8 oneway backward (drive), 16 bridge
 cls  : 0 motorway 1 trunk 2 primary 3 secondary 4 tertiary 5 unclassified/residential 6 service 7 living
        8 footway/path/pedestrian/steps 9 track 10 link
 """
@@ -82,7 +82,7 @@ def build(fips, version, pbf, margin=0.01):
                 ow = t.get("oneway")
                 fwd = drive and (ow in ("yes", "1", "true") or t.get("junction") == "roundabout" or hw in ("motorway",))
                 rev = drive and ow == "-1"
-                ways.append({"name": t.get("name") or t.get("ref") or "", "cls": CLS[hw], "drive": drive, "walk": walk, "fwd": fwd, "rev": rev, "pts": pts})
+                ways.append({"name": t.get("name") or t.get("ref") or "", "cls": CLS[hw], "bridge": t.get("bridge", "no") != "no", "drive": drive, "walk": walk, "fwd": fwd, "rev": rev, "pts": pts})
             elif "name" in t and any(k in t for k in POI_KEYS) and len(o.nodes) > 2:
                 try:
                     la = sum(nd.location.lat for nd in o.nodes) / len(o.nodes)
@@ -175,8 +175,33 @@ def build(fips, version, pbf, margin=0.01):
                     gstart = len(geom)
                     geom += [(int(round(la * 1e6)), int(round(lo * 1e6))) for lo, la in inner]
                     flags = (1 if wy["drive"] else 0) | (2 if wy["walk"] else 0) | (4 if wy["fwd"] else 0) | (8 if wy["rev"] else 0)
+                    if wy["bridge"]:   # elevated over the floodplain: no zone / ground penalty
+                        flags |= 16; zb = 0; gmin = None
                     edges.append((a, b, L, flags, wy["cls"], zb, gmin if gmin is not None else -32768, nm, gstart, len(inner)))
                 start = i
+    # Keep each mode's largest connected component: stray fragments (cut-off footpaths, private lots) would
+    # otherwise be picked as the nearest node and make routing fail.
+    for bit in (1, 2):
+        parent = list(range(len(nodes)))
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]; x = parent[x]
+            return x
+        for e_ in edges:
+            if e_[3] & bit:
+                ra, rb = find(e_[0]), find(e_[1])
+                if ra != rb: parent[ra] = rb
+        sizes = {}
+        for e_ in edges:
+            if e_[3] & bit:
+                r = find(e_[0]); sizes[r] = sizes.get(r, 0) + 1
+        if not sizes: continue
+        big = max(sizes, key=sizes.get)
+        cleared = 0
+        for i, e_ in enumerate(edges):
+            if e_[3] & bit and find(e_[0]) != big:
+                edges[i] = (e_[0], e_[1], e_[2], e_[3] & ~bit & ~(12 if bit == 1 else 0)) + tuple(e_[4:]); cleared += 1
+        print(f"  mode {'drive' if bit == 1 else 'walk'}: largest component {sizes[big]} edges, {cleared} stranded edges cleared", flush=True)
     out = os.path.join(d, f"roads_{rid}.bin")
     with open(out, "wb") as f:
         f.write(b"FMRG" + struct.pack("<HHIII", 1, 0, len(nodes), len(edges), len(geom)))

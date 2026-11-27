@@ -68,6 +68,9 @@ enum Demo {
     static var scrollPerson: Bool { env["FLOOD_DEMO_SCROLL"]?.lowercased() == "person" }
     static var speak: Bool { env["FLOOD_DEMO_SPEAK"] == "1" }
     static var bgRefresh: Bool { env["FLOOD_DEMO_BGREFRESH"] == "1" }
+    static var routeShelter: Bool { env["FLOOD_DEMO_ROUTE"] == "1" }
+    static var routeFrom: String? { env["FLOOD_DEMO_ROUTE_FROM"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var routeTo: String? { env["FLOOD_DEMO_ROUTE_TO"].flatMap { $0.isEmpty ? nil : $0 } }
 
     @MainActor static func run(store: Store, tab setTab: (Int) -> Void) async {
         let keys = env.keys.filter { $0.hasPrefix("FLOOD_DEMO_") }.sorted()
@@ -81,6 +84,20 @@ enum Demo {
         if let t = tab { setTab(t) } else if !asks.isEmpty { setTab(2) }
         if refresh { Live.refreshAll(store, reason: "demo flag") }
         if bgRefresh { Task { await Watcher.shared.check(reason: "demo flag") } }
+        if routeShelter || routeTo != nil {
+            if tab == nil { setTab(1) }
+            try? await Task.sleep(for: .seconds(1.5))
+            let mode = RouteMode(rawValue: (env["FLOOD_DEMO_ROUTE_MODE"] ?? "drive").lowercased()) ?? .drive
+            var start: SearchItem? = store.point.map { SearchItem(name: store.spotLabel, kind: "spot", p: $0) }
+            if let f = routeFrom { start = await Router.shared.resolve(f) }
+            if let s = start {
+                if let t = routeTo, let dest = await Router.shared.resolve(t) {
+                    await Router.shared.route(from: s.p, fromName: s.name, to: dest.p, toName: dest.name, mode: mode)
+                } else if routeShelter {
+                    await Router.shared.routeToNearestShelter(from: s.p, fromName: s.name, mode: mode)
+                } else { log.error("[Flood] demo route: destination '\(routeTo ?? "", privacy: .public)' not found") }
+            } else { log.error("[Flood] demo route: no start point") }
+        }
         guard !asks.isEmpty else { return }
         try? await Task.sleep(for: .seconds(2))
         for q in asks { await AskModel.shared.ask(q, store: store, mode: .auto, speak: speak) }

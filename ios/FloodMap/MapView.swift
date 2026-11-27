@@ -176,6 +176,7 @@ struct FloodMapView: UIViewRepresentable {
     let gauges: [Gauge]
     let shelters: [Shelter]
     let recenterToken: Int
+    var route: RouteResult? = nil
     var onLongPress: (CLLocationCoordinate2D) -> Void
     var onSelectGauge: (Gauge) -> Void
     var onSelectShelter: (Shelter) -> Void
@@ -216,6 +217,8 @@ struct FloodMapView: UIViewRepresentable {
         private var changedAt = Date()
         private var pendingRenderLog = false
         private var counts = (zones: 0, gauges: 0, shelters: 0, alerts: 0)
+        private var routeId: UUID?
+        private var routeOverlays: [MKOverlay] = []
 
         init(_ p: FloodMapView) { parent = p }
 
@@ -224,7 +227,7 @@ struct FloodMapView: UIViewRepresentable {
             let okey = "\(p.regions.map(\.region.id).sorted())|\(p.showOutline)|\(p.femaTiles)|\(p.national?.fetched ?? "")|\(p.states.count)"
             if okey != overlayKey {
                 let t0 = Date()
-                m.removeOverlays(m.overlays)
+                m.removeOverlays(m.overlays); routeId = nil
                 var list: [MKOverlay] = []
                 if p.showOutline {
                     list.append(SolidTiles.overlay())
@@ -256,6 +259,23 @@ struct FloodMapView: UIViewRepresentable {
                 counts.alerts = alertPolys
                 log.notice("[Flood] map overlays regions=\(p.regions.count) fema_tiles=\(p.femaTiles) outline=\(p.showOutline) zone_classes=\(zoneClasses) alert_polygons=\(alertPolys) states=\(p.states.count) built in \(When.ms(since: t0)) ms")
                 overlayKey = okey
+                markChanged()
+            }
+            if p.route?.id != routeId {
+                m.removeOverlays(routeOverlays); routeOverlays = []
+                if let r = p.route {
+                    let cs = r.points.map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }
+                    let line = MKPolyline(coordinates: cs, count: cs.count); line.title = "route"
+                    routeOverlays.append(line)
+                    if !r.riskySegments.isEmpty {
+                        let risky = MKMultiPolyline(r.riskySegments.map { s in MKPolyline(coordinates: s.map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }, count: s.count) })
+                        risky.title = "routeRisk"; routeOverlays.append(risky)
+                    }
+                    m.addOverlays(routeOverlays, level: .aboveLabels)
+                    m.setVisibleMapRect(line.boundingMapRect, edgePadding: UIEdgeInsets(top: 160, left: 40, bottom: 200, right: 60), animated: true)
+                    log.notice("[Flood] map shows route to \(r.toName, privacy: .public) points=\(r.points.count) risky=\(r.riskySegments.count)")
+                }
+                routeId = p.route?.id
                 markChanged()
             }
             m.showsUserLocation = !p.simulated
@@ -384,6 +404,16 @@ struct FloodMapView: UIViewRepresentable {
                     r.fillColor = c.withAlphaComponent(sig == "A" ? 0.08 : 0.22)
                     r.strokeColor = c.withAlphaComponent(0.95); r.lineWidth = sig == "W" ? 1.5 : 1
                 }
+                return r
+            }
+            if let pl = overlay as? MKPolyline, pl.title == "route" {
+                let r = MKPolylineRenderer(polyline: pl)
+                r.strokeColor = UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 0.95); r.lineWidth = 7; r.lineCap = .round; r.lineJoin = .round
+                return r
+            }
+            if let ml = overlay as? MKMultiPolyline, ml.title == "routeRisk" {
+                let r = MKMultiPolylineRenderer(multiPolyline: ml)
+                r.strokeColor = UIColor(red: 1, green: 0.45, blue: 0.1, alpha: 1); r.lineWidth = 8; r.lineCap = .round
                 return r
             }
             if let ml = overlay as? MKMultiPolyline {

@@ -85,6 +85,7 @@ struct HereView: View {
     let store: Store
     @Binding var picking: Bool
     @State private var scrolled = false
+    @State private var routeTo: SearchItem?
 
     var body: some View {
         ScrollViewReader { sv in
@@ -104,7 +105,14 @@ struct HereView: View {
                         ZoneCard(report: r)
                         ForEach(store.alertsHere) { AlertCard(alert: $0) }
                         WaterCard(report: r, kind: Binding(get: { store.scenario }, set: { store.scenario = $0 })).id("person")
-                        if let s = store.nearestShelters(1).first { ShelterRow(shelter: s.0, meters: s.1, from: r.point) }
+                        if let s = store.nearestShelters(1).first {
+                            ShelterRow(shelter: s.0, meters: s.1, from: r.point)
+                            Button { routeTo = SearchItem(name: s.0.title, kind: s.0.open ? "open shelter" : "designated shelter", p: Pt(x: s.0.lon, y: s.0.lat)) } label: {
+                                Label("Safe route there (avoids flooded roads)", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                                    .font(.title3.weight(.bold)).frame(maxWidth: .infinity).padding(14)
+                                    .background(Color.blue, in: .rect(cornerRadius: 14)).foregroundStyle(.white)
+                            }.buttonStyle(.plain)
+                        }
                     } else if !store.locationOff {
                         Text("Finding your location…")
                             .font(.title3).padding().frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: .rect(cornerRadius: 16))
@@ -114,6 +122,7 @@ struct HereView: View {
                 .padding(16)
             }
             .background(Color.black)
+            .sheet(item: $routeTo) { RouteSheet(store: store, presetTo: $0) }
             .onChange(of: store.report?.label) { _, _ in scrollIfAsked(sv) }
             .onAppear { scrollIfAsked(sv) }
         }
@@ -296,6 +305,7 @@ struct MapScreen: View {
     @State private var zoom = 3.0
     @State private var gauge: Gauge?
     @State private var shelter: Shelter?
+    @State private var directions = false
 
     var base: BaseMode { BaseMode(rawValue: baseRaw) ?? .auto }
     var zoneMode: ZoneMode { ZoneMode(rawValue: zoneRaw) ?? .auto }
@@ -309,6 +319,7 @@ struct MapScreen: View {
         ZStack(alignment: .top) {
             FloodMapView(regions: loaded, showOutline: outline, femaTiles: fema, states: store.states, national: store.national?.value,
                          spot: store.report?.coord, simulated: store.isSimulated, gauges: gs, shelters: sh, recenterToken: recenter,
+                         route: Router.shared.current,
                          onLongPress: { c in store.spot = .pinned(c) },
                          onSelectGauge: { gauge = $0 }, onSelectShelter: { shelter = $0 },
                          onZoom: { z in if abs(z - zoom) > 0.25 { zoom = z } })
@@ -324,7 +335,17 @@ struct MapScreen: View {
                         } label: { Image(systemName: "square.3.layers.3d").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
                         Button { recenter += 1 } label: { Image(systemName: "scope").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
                         Button { picking = true } label: { Image(systemName: "mappin.and.ellipse").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
+                        Button { directions = true } label: { Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
                     }
+                }
+                if let r = Router.shared.current {
+                    HStack {
+                        Text(r.summary).font(.subheadline.weight(.bold)).lineLimit(2)
+                        Spacer()
+                        Button { directions = true } label: { Text("Steps").font(.headline) }
+                        Button { Router.shared.clear() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
+                    }
+                    .padding(10).background(.ultraThinMaterial, in: .rect(cornerRadius: 12))
                 }
                 if fema && zoom < 11 {
                     Text("Zoom in to a city to see FEMA flood zones").font(.headline).padding(10).background(.ultraThinMaterial, in: .capsule)
@@ -339,6 +360,7 @@ struct MapScreen: View {
         .onAppear { store.loadAllRegions() }
         .sheet(item: $gauge) { GaugeSheet(gauge: $0) }
         .sheet(item: $shelter) { s in ShelterSheet(shelter: s, from: store.point) }
+        .sheet(isPresented: $directions) { RouteSheet(store: store) }
     }
 }
 

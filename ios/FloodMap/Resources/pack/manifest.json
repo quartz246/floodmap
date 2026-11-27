@@ -184,6 +184,26 @@
    "source": "NWS api.weather.gov/points",
    "bytes": 932
   },
+  "search_c34009.json": {
+   "fetched": null,
+   "source": null,
+   "bytes": 438759
+  },
+  "search_c34017.json": {
+   "fetched": null,
+   "source": null,
+   "bytes": 1205676
+  },
+  "search_c34035.json": {
+   "fetched": null,
+   "source": null,
+   "bytes": 2803978
+  },
+  "search_c42101.json": {
+   "fetched": null,
+   "source": null,
+   "bytes": 1554836
+  },
   "shelters.json": {
    "fetched": "2026-11-27T06:59:10+00:00",
    "source": "FEMA ESF#6 Shelter System (formerly National Shelter System), gis.fema.gov NSS/FEMA_NSS layers 0 (open) + 5 (all locations)",
@@ -230,7 +250,19 @@
   },
   "elev_philadelphia.bin": {
    "bytes": 1840312
+  },
+  "roads_c34009.bin": {
+   "bytes": 1139004
+  },
+  "roads_c34017.bin": {
+   "bytes": 2090900
+  },
+  "roads_c34035.bin": {
+   "bytes": 4784852
+  },
+  "roads_c42101.bin": {
+   "bytes": 6699964
   }
  },
- "total_mb": 13.24
+ "total_mb": 33.95
 }

@@ -109,6 +109,26 @@ final class ToolLog: @unchecked Sendable {
     var all: [String] { lock.lock(); defer { lock.unlock() }; return names }
 }
 
+@Generable
+struct RouteArgs {
+    @Guide(description: "Start: 'here' for the user's current spot, or a place, street, address or 'lat,lon'")
+    var from: String
+    @Guide(description: "Destination: a place, street, address, 'lat,lon', or 'nearest shelter'")
+    var to: String
+    @Guide(description: "Travel mode", .anyOf(["drive", "walk"]))
+    var mode: String
+}
+
+struct RouteTool: Tool {
+    let name = "route"
+    let description = "Directions between two places that avoid flooded roads and FEMA flood zones, computed on the phone from the saved road map. Use for 'how do I get to', 'route to the shelter', 'safe way to'."
+    func call(arguments: RouteArgs) async throws -> String {
+        log.notice("[Flood] tool route called from=\(arguments.from, privacy: .public) to=\(arguments.to, privacy: .public) mode=\(arguments.mode, privacy: .public)")
+        ToolLog.shared.add("route")
+        return await Router.toolRoute(from: arguments.from, to: arguments.to, mode: arguments.mode)
+    }
+}
+
 // MARK: - Hybrid assistant
 
 enum AssistantError: LocalizedError {
@@ -204,7 +224,7 @@ enum Assistant {
     }
 
     static func tools(_ c: AskContext) -> [any Tool] {
-        [MyZoneTool(ctx: c), WaterTool(ctx: c), ShelterTool(ctx: c), GaugeTool(ctx: c), TodoTool(ctx: c)]
+        [MyZoneTool(ctx: c), WaterTool(ctx: c), ShelterTool(ctx: c), GaugeTool(ctx: c), TodoTool(ctx: c), RouteTool()]
     }
 
     /// Cloud when online (richer answer), Apple's on-device model offline or if the cloud fails,
@@ -248,6 +268,7 @@ enum Assistant {
         let s = q.lowercased()
         func has(_ w: [String]) -> Bool { w.contains { s.contains($0) } }
         func use(_ tool: String, _ text: String) -> String { ToolLog.shared.add(tool); return text }
+        if has(["route", "directions", "how do i get", "way to", "drive to", "walk to"]) { return use("route", "Open Map → Directions for a flood-avoiding route; the assistant model is not available on this phone.") }
         if has(["shelter", "where should i go", "evacuat", "safe place"]) { return use("nearest_shelter", c.shelters) }
         if has(["deep", "high", "height", "how much water", "waist", "depth"]) { return use("water_height_at_me", c.water) }
         if has(["river", "gauge", "rising", "crest", "tide"]) { return use("gauge_status", c.gauges) }

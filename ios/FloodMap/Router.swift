@@ -1,0 +1,508 @@
+import Foundation
+import CoreLocation
+
+// MARK: - Road graph (OSM, built per county by tools/build_roads.py; © OpenStreetMap contributors, ODbL)
+
+/// Several county graphs merged into one: nodes shared by two packs (same OSM node, same coordinates) are joined,
+/// so a route can cross a county line when both packs are on the phone.
+final class RoadGraph: @unchecked Sendable {
+    var lat: [Int32] = [], lon: [Int32] = []
+    var ea: [Int32] = [], eb: [Int32] = []
+    var len: [Float] = []
+    var flags: [UInt8] = [], cls: [UInt8] = [], zone: [UInt8] = []
+    var ground: [Int16] = []
+    var name: [Int32] = []
+    var gStart: [Int32] = [], gCount: [UInt16] = []
+    var gLat: [Int32] = [], gLon: [Int32] = []
+    var names: [String] = []
+    var counties: [String] = []
+    var adjStart: [Int32] = [], adj: [Int32] = []
+    private var cell: [Int64: [Int32]] = [:]
+
+    var nodeCount: Int { lat.count }
+    var edgeCount: Int { ea.count }
+
+    func pt(_ n: Int32) -> Pt { Pt(x: Double(lon[Int(n)]) / 1e6, y: Double(lat[Int(n)]) / 1e6) }
+
+    static func load(rids: [String]) -> RoadGraph? {
+        let t0 = Date()
+        let g = RoadGraph()
+        var key: [Int64: Int32] = [:]
+        for rid in rids {
+            guard let u = Pack.url("roads_\(rid).bin"), let d = try? Data(contentsOf: u), d.count > 20, String(data: d.prefix(4), encoding: .ascii) == "FMRG" else { continue }
+            let nameBase = Int32(g.names.count)
+            if let su = Pack.url("search_\(rid).json"), let sd = try? Data(contentsOf: su),
+               let o = try? JSONSerialization.jsonObject(with: sd) as? [String: Any], let n = o["names"] as? [String] { g.names += n } else { g.names.append("") }
+            d.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+                func u32(_ o: Int) -> UInt32 { UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: o, as: UInt32.self)) }
+                func i32(_ o: Int) -> Int32 { Int32(littleEndian: raw.loadUnaligned(fromByteOffset: o, as: Int32.self)) }
+                let nN = Int(u32(8)), nE = Int(u32(12)), nG = Int(u32(16))
+                var o = 20
+                var local = [Int32](repeating: 0, count: nN)
+                for i in 0..<nN {
+                    let la = i32(o), lo = i32(o + 4); o += 8
+                    let k = Int64(la) << 32 | Int64(UInt32(bitPattern: lo))
+                    if let ex = key[k] { local[i] = ex } else {
+                        let id = Int32(g.lat.count); key[k] = id; local[i] = id
+                        g.lat.append(la); g.lon.append(lo)
+                    }
+                }
+                let geomBase = Int32(g.gLat.count)
+                let eOff = o, gOff = o + nE * 32
+                for i in 0..<nE {
+                    let b = eOff + i * 32
+                    g.ea.append(local[Int(u32(b))]); g.eb.append(local[Int(u32(b + 4))])
+                    g.len.append(Float(bitPattern: u32(b + 8)))
+                    g.flags.append(raw[b + 12]); g.cls.append(raw[b + 13]); g.zone.append(raw[b + 14])
+                    g.ground.append(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: b + 16, as: Int16.self)))
+                    g.name.append(Int32(u32(b + 20)) + nameBase)
+                    g.gStart.append(Int32(u32(b + 24)) + geomBase)
+                    g.gCount.append(UInt16(littleEndian: raw.loadUnaligned(fromByteOffset: b + 28, as: UInt16.self)))
+                }
+                for i in 0..<nG { g.gLat.append(i32(gOff + i * 8)); g.gLon.append(i32(gOff + i * 8 + 4)) }
+            }
+            g.counties.append(rid)
+        }
+        guard !g.counties.isEmpty else { return nil }
+        // adjacency (CSR), both directions
+        var deg = [Int32](repeating: 0, count: g.nodeCount + 1)
+        for i in 0..<g.edgeCount { deg[Int(g.ea[i])] += 1; deg[Int(g.eb[i])] += 1 }
+        g.adjStart = [Int32](repeating: 0, count: g.nodeCount + 1)
+        for i in 0..<g.nodeCount { g.adjStart[i + 1] = g.adjStart[i] + deg[i] }
+        var fill = g.adjStart
+        g.adj = [Int32](repeating: 0, count: Int(g.adjStart[g.nodeCount]))
+        for i in 0..<g.edgeCount {
+            let a = Int(g.ea[i]), b = Int(g.eb[i])
+            g.adj[Int(fill[a])] = Int32(i); fill[a] += 1
+            g.adj[Int(fill[b])] = Int32(i); fill[b] += 1
+        }
+        for i in 0..<g.nodeCount { g.cell[Self.cellKey(Double(g.lat[i]) / 1e6, Double(g.lon[i]) / 1e6), default: []].append(Int32(i)) }
+        log.notice("[Flood] road graph loaded [\(rids.joined(separator: ","), privacy: .public)] \(g.nodeCount) nodes \(g.edgeCount) edges in \(When.ms(since: t0)) ms")
+        return g
+    }
+
+    static func cellKey(_ la: Double, _ lo: Double) -> Int64 { Int64((la / 0.002).rounded(.down)) << 32 | Int64(UInt32(bitPattern: Int32((lo / 0.002).rounded(.down)))) }
+
+    /// Nearest node that has an edge usable in this mode.
+    func nearest(_ p: Pt, mode: RouteMode, maxMeters: Double = 800) -> Int32? {
+        var best: (Int32, Double)?
+        let cla = Int32((p.y / 0.002).rounded(.down)), clo = Int32((p.x / 0.002).rounded(.down))
+        for r in 0...3 {
+            for dy in -r...r { for dx in -r...r where abs(dy) == r || abs(dx) == r {
+                let k = Int64(cla + Int32(dy)) << 32 | Int64(UInt32(bitPattern: clo + Int32(dx)))
+                for n in cell[k] ?? [] {
+                    let d = Geo.dist(p, pt(n))
+                    if d < (best?.1 ?? .infinity), hasEdge(n, mode) { best = (n, d) }
+                }
+            } }
+            if best != nil && r >= 1 { break }
+        }
+        return best.flatMap { $0.1 <= maxMeters ? $0.0 : nil }
+    }
+
+    func hasEdge(_ n: Int32, _ mode: RouteMode) -> Bool {
+        for j in adjStart[Int(n)]..<adjStart[Int(n) + 1] where flags[Int(adj[Int(j)])] & mode.bit != 0 { return true }
+        return false
+    }
+
+    /// Edge shape from `from` node to the other end.
+    func shape(_ e: Int, from: Int32) -> [Pt] {
+        var pts = [pt(ea[e])]
+        let s = Int(gStart[e])
+        for i in 0..<Int(gCount[e]) { pts.append(Pt(x: Double(gLon[s + i]) / 1e6, y: Double(gLat[s + i]) / 1e6)) }
+        pts.append(pt(eb[e]))
+        return from == ea[e] ? pts : pts.reversed()
+    }
+}
+
+enum RouteMode: String, CaseIterable, Identifiable, Sendable {
+    case drive, walk
+    var id: String { rawValue }
+    var bit: UInt8 { self == .drive ? 1 : 2 }
+    var label: String { self == .drive ? "Drive" : "Walk" }
+    /// m/s by OSM class (0 motorway … 10 link) for driving; walking is 1.35 m/s.
+    func speed(_ c: UInt8) -> Double {
+        if self == .walk { return c == 8 ? 1.3 : 1.35 }
+        switch c { case 0: return 29; case 1: return 22; case 2: return 15.6; case 3: return 13.4; case 4, 5: return 11.2; case 10: return 15.6; case 9: return 6.7; default: return 6 }
+    }
+    var maxSpeed: Double { self == .walk ? 1.35 : 29 }
+}
+
+// MARK: - Flood rules for one routing request (snapshot from the main actor)
+
+struct FloodRules: Sendable {
+    var sfha = 6.0, floodway = 20.0, blockedFactor = 1000.0
+    var warningCounty = false          // active flood warning: SFHA edges blocked
+    var hotGauges: [Pt] = []           // gauges at/forecast >= minor: SFHA edges within radius blocked
+    var gaugeRadius = 2000.0
+    var waterLevels: [(Pt, Double, Bool)] = [] // (gauge, water NAVD88 ft, tidal) for the below-water test
+
+    enum Verdict { case ok, zone, blocked }
+
+    func verdict(_ g: RoadGraph, _ e: Int) -> (mult: Double, v: Verdict, why: String) {
+        if g.flags[e] & 16 != 0 { return (1, .ok, "bridge") }   // elevated over the floodplain
+        let z = g.zone[e]
+        let inSFHA = z & 1 != 0
+        let p = g.pt(g.ea[e])
+        if inSFHA && warningCounty { return (blockedFactor, .blocked, "flood zone under an active warning") }
+        if inSFHA, hotGauges.contains(where: { Geo.dist(p, $0) <= gaugeRadius }) { return (blockedFactor, .blocked, "flood zone next to a gauge at flood stage") }
+        let gr = g.ground[e]
+        if gr != Int16.min {
+            let ft = Double(gr) / 10
+            for (gp, w, tidal) in waterLevels where Geo.dist(p, gp) <= (tidal ? 25_000 : 3_000) && ft < w && (!tidal || ft < 20) {
+                return (blockedFactor, .blocked, "road below the current/forecast water level")
+            }
+        }
+        if z & 2 != 0 { return (floodway, .zone, "floodway") }
+        if inSFHA { return (sfha, .zone, "FEMA flood zone") }
+        return (1, .ok, "")
+    }
+}
+
+// MARK: - Route result
+
+struct RouteStep: Sendable, Identifiable {
+    let id = UUID()
+    let text: String
+    let meters: Double
+    let at: Pt
+}
+
+struct RouteResult: Sendable, Identifiable {
+    let id = UUID()
+    let from: Pt, to: Pt
+    let fromName: String, toName: String
+    let mode: RouteMode
+    let meters: Double
+    let seconds: Double
+    let points: [Pt]
+    let riskySegments: [[Pt]]      // parts of the route inside a flood zone (could not be avoided)
+    let blockedUsed: Int
+    let zoneUsed: Int
+    let avoided: Int               // flooded/zone segments on the plain shortest route that this route avoids
+    let steps: [RouteStep]
+    let ms: Int
+    let note: String
+
+    var summary: String {
+        let mi = meters / 1609.344, min = Int((seconds / 60).rounded())
+        var s = String(format: "%.1f mi · %d min %@", mi, max(1, min), mode == .drive ? "drive" : "walk")
+        s += avoided > 0 ? " · avoids \(avoided) flooded road segment\(avoided == 1 ? "" : "s")" : " · no flooded segments on the direct way"
+        return s
+    }
+
+    /// 3–8 points sampled along the safe route, for handing off to Google Maps.
+    func waypoints(_ n: Int = 6) -> [Pt] {
+        guard points.count > 2 else { return [] }
+        let k = min(8, max(3, n))
+        return (1...k).map { points[min(points.count - 2, $0 * points.count / (k + 1))] }
+    }
+
+    var googleURL: URL? {
+        var c = URLComponents(string: "https://www.google.com/maps/dir/")!
+        c.queryItems = [URLQueryItem(name: "api", value: "1"),
+                        URLQueryItem(name: "origin", value: String(format: "%.6f,%.6f", from.y, from.x)),
+                        URLQueryItem(name: "destination", value: String(format: "%.6f,%.6f", to.y, to.x)),
+                        URLQueryItem(name: "waypoints", value: waypoints().map { String(format: "%.6f,%.6f", $0.y, $0.x) }.joined(separator: "|")),
+                        URLQueryItem(name: "travelmode", value: mode == .drive ? "driving" : "walking")]
+        return c.url
+    }
+
+    var appleURL: URL? {
+        URL(string: String(format: "http://maps.apple.com/?saddr=%.6f,%.6f&daddr=%.6f,%.6f&dirflg=%@", from.y, from.x, to.y, to.x, mode == .drive ? "d" : "w"))
+    }
+}
+
+// MARK: - A*
+
+enum AStar {
+    struct Heap {
+        var items: [(Double, Int32)] = []
+        mutating func push(_ x: (Double, Int32)) {
+            items.append(x); var i = items.count - 1
+            while i > 0 { let p = (i - 1) / 2; if items[p].0 <= items[i].0 { break }; items.swapAt(p, i); i = p }
+        }
+        mutating func pop() -> (Double, Int32)? {
+            guard !items.isEmpty else { return nil }
+            let top = items[0]; let last = items.removeLast()
+            if !items.isEmpty {
+                items[0] = last; var i = 0
+                while true {
+                    let l = 2 * i + 1, r = l + 1; var m = i
+                    if l < items.count && items[l].0 < items[m].0 { m = l }
+                    if r < items.count && items[r].0 < items[m].0 { m = r }
+                    if m == i { break }
+                    items.swapAt(i, m); i = m
+                }
+            }
+            return top
+        }
+    }
+
+    /// Returns (edges as (edgeIndex, fromNode)) or nil.
+    static func run(_ g: RoadGraph, from s: Int32, to t: Int32, mode: RouteMode, rules: FloodRules?) -> [(Int, Int32)]? {
+        let n = g.nodeCount
+        var dist = [Double](repeating: .infinity, count: n)
+        var prevEdge = [Int32](repeating: -1, count: n)
+        var done = [Bool](repeating: false, count: n)
+        let target = g.pt(t)
+        var heap = Heap()
+        dist[Int(s)] = 0
+        heap.push((0, s))
+        var cache: [Int: Double] = [:]
+        while let (_, u) = heap.pop() {
+            if done[Int(u)] { continue }
+            done[Int(u)] = true
+            if u == t { break }
+            for j in g.adjStart[Int(u)]..<g.adjStart[Int(u) + 1] {
+                let e = Int(g.adj[Int(j)])
+                guard g.flags[e] & mode.bit != 0 else { continue }
+                let forward = g.ea[e] == u
+                if mode == .drive {
+                    if forward && g.flags[e] & 8 != 0 { continue }
+                    if !forward && g.flags[e] & 4 != 0 { continue }
+                }
+                let v = forward ? g.eb[e] : g.ea[e]
+                if done[Int(v)] { continue }
+                var mult = 1.0
+                if let rules {
+                    if let c = cache[e] { mult = c } else { mult = rules.verdict(g, e).mult; cache[e] = mult }
+                }
+                let nd = dist[Int(u)] + Double(g.len[e]) / mode.speed(g.cls[e]) * mult
+                if nd < dist[Int(v)] {
+                    dist[Int(v)] = nd; prevEdge[Int(v)] = Int32(e)
+                    heap.push((nd + Geo.dist(g.pt(v), target) / mode.maxSpeed, v))
+                }
+            }
+        }
+        guard dist[Int(t)] < .infinity else { return nil }
+        var path: [(Int, Int32)] = []
+        var cur = t
+        while cur != s {
+            let e = Int(prevEdge[Int(cur)])
+            let from = g.ea[e] == cur ? g.eb[e] : g.ea[e]
+            path.append((e, from)); cur = from
+        }
+        return path.reversed()
+    }
+}
+
+// MARK: - Router: graph management, search, shelters, logs
+
+@MainActor
+@Observable
+final class Router {
+    static let shared = Router()
+    private(set) var current: RouteResult?
+    private(set) var busy = false
+    private(set) var lastError: String?
+    @ObservationIgnored private var graph: RoadGraph?
+    @ObservationIgnored private var graphKey = ""
+    @ObservationIgnored private var search: [SearchItem] = []
+
+    /// County road graphs available on the phone (downloaded packs, then the ones shipped in the app).
+    var availableRids: [String] {
+        let all = Counties.list.map { "c\($0.fips)" }
+        return all.filter { Pack.url("roads_\($0).bin") != nil }
+    }
+
+    func clear() { current = nil }
+
+    private func ensureGraph() async -> RoadGraph? {
+        let rids = availableRids
+        let key = rids.joined(separator: ",")
+        if key == graphKey, let graph { return graph }
+        guard !rids.isEmpty else { return nil }
+        let g = await Task.detached(priority: .userInitiated) { RoadGraph.load(rids: rids) }.value
+        graph = g; graphKey = key
+        search = await Task.detached(priority: .utility) { SearchItem.load(rids: rids) }.value
+        return g
+    }
+
+    func rules(for p: Pt) -> FloodRules {
+        var r = FloodRules()
+        let rc = RemoteSettings.routing
+        r.sfha = rc["sfha"] ?? 6; r.floodway = rc["floodway"] ?? 20; r.gaugeRadius = rc["gauge_radius_m"] ?? 2000
+        let s = Store.shared
+        if (rc["warning_sfha_blocked"] ?? 1) > 0, let c = Counties.at(p), s.warningCounties.contains(c.fips) { r.warningCounty = true }
+        for g in s.gauges?.value.gauges.values.map({ $0 }) ?? [] {
+            let pt = Pt(x: g.lon, y: g.lat)
+            if g.worst >= .minor && g.worst != .unknown { r.hotGauges.append(pt) }
+            let level = [g.latest?.v, g.crest()?.v].compactMap { $0 }.max()
+            if let level, let w = g.navd88(level) { r.waterLevels.append((pt, w, g.tidal)) }
+        }
+        return r
+    }
+
+    /// Route from A to B avoiding flooding. Logs one [Flood] route line.
+    @discardableResult
+    func route(from: Pt, fromName: String, to: Pt, toName: String, mode: RouteMode) async -> RouteResult? {
+        busy = true; lastError = nil
+        defer { busy = false }
+        let t0 = Date()
+        guard let g = await ensureGraph() else {
+            lastError = "No road map on this phone for this area yet."
+            log.error("[Flood] route failed: no road graph on phone")
+            return nil
+        }
+        let rules = rules(for: from)
+        let result: RouteResult? = await Task.detached(priority: .userInitiated) {
+            Self.plan(g, from: from, fromName: fromName, to: to, toName: toName, mode: mode, rules: rules, t0: t0)
+        }.value
+        guard let r = result else {
+            lastError = "No \(mode == .drive ? "driving" : "walking") route found between these points on the saved road map."
+            log.error("[Flood] route to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) failed: no path")
+            return nil
+        }
+        current = r
+        log.notice("[Flood] route to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) km=\(r.meters / 1000, format: .fixed(precision: 2)) min=\(r.seconds / 60, format: .fixed(precision: 1)) blocked_edges=\(r.blockedUsed) zone_edges=\(r.zoneUsed) avoided_zone_edges=\(r.avoided) steps=\(r.steps.count) ms=\(r.ms)")
+        return r
+    }
+
+    nonisolated static func plan(_ g: RoadGraph, from: Pt, fromName: String, to: Pt, toName: String, mode: RouteMode, rules: FloodRules, t0: Date) -> RouteResult? {
+        guard let s = g.nearest(from, mode: mode), let t = g.nearest(to, mode: mode) else { return nil }
+        guard let safe = AStar.run(g, from: s, to: t, mode: mode, rules: rules) else { return nil }
+        let plain = AStar.run(g, from: s, to: t, mode: mode, rules: nil) ?? []
+        var pts: [Pt] = [from]
+        var risky: [[Pt]] = []
+        var meters = 0.0, secs = 0.0, blocked = 0, zoneN = 0
+        for (e, fromNode) in safe {
+            let shp = g.shape(e, from: fromNode)
+            pts += shp
+            meters += Double(g.len[e]); secs += Double(g.len[e]) / mode.speed(g.cls[e])
+            switch rules.verdict(g, e).v {
+            case .blocked: blocked += 1; risky.append(shp)
+            case .zone: zoneN += 1; risky.append(shp)
+            case .ok: break
+            }
+        }
+        pts.append(to)
+        let safeSet = Set(safe.map(\.0))
+        let avoided = plain.filter { !safeSet.contains($0.0) && rules.verdict(g, $0.0).v != .ok }.count
+        let steps = Self.steps(g, safe, mode: mode, toName: toName)
+        var note = ""
+        if blocked > 0 { note = "\(blocked) road segment\(blocked == 1 ? "" : "s") on this route may be flooded and could not be avoided (often right at the start or end). Check before you go." }
+        else if zoneN > 0 { note = "Passes through \(zoneN) segment\(zoneN == 1 ? "" : "s") in a FEMA flood zone (no active flooding reported there)." }
+        return RouteResult(from: from, to: to, fromName: fromName, toName: toName, mode: mode, meters: meters, seconds: secs, points: pts,
+                           riskySegments: risky, blockedUsed: blocked, zoneUsed: zoneN, avoided: avoided, steps: steps, ms: When.ms(since: t0), note: note)
+    }
+
+    nonisolated static func steps(_ g: RoadGraph, _ path: [(Int, Int32)], mode: RouteMode, toName: String) -> [RouteStep] {
+        var out: [RouteStep] = []
+        var curName = "", acc = 0.0, startPt: Pt?
+        var lastBearing: Double?
+        func bearing(_ a: Pt, _ b: Pt) -> Double { atan2((b.x - a.x) * cos(a.y * .pi / 180), b.y - a.y) * 180 / .pi }
+        func label(_ n: String) -> String { n.isEmpty ? "the unnamed road" : n }
+        for (i, (e, from)) in path.enumerated() {
+            let shp = g.shape(e, from: from)
+            let n = g.names.indices.contains(Int(g.name[e])) ? g.names[Int(g.name[e])] : ""
+            let b0 = bearing(shp[0], shp[1]), b1 = bearing(shp[shp.count - 2], shp[shp.count - 1])
+            if i == 0 {
+                curName = n; startPt = shp[0]
+                out.append(RouteStep(text: "Start on \(label(n))", meters: 0, at: shp[0]))
+            } else if n != curName {
+                var d = b0 - (lastBearing ?? b0)
+                while d > 180 { d -= 360 }; while d < -180 { d += 360 }
+                let turn = abs(d) < 25 ? "Continue onto" : abs(d) < 60 ? (d > 0 ? "Bear right onto" : "Bear left onto") : abs(d) < 150 ? (d > 0 ? "Turn right onto" : "Turn left onto") : "Make a U-turn onto"
+                if let last = out.indices.last { out[last] = RouteStep(text: out[last].text, meters: acc, at: out[last].at) }
+                out.append(RouteStep(text: "\(turn) \(label(n))", meters: 0, at: shp[0]))
+                curName = n; acc = 0
+            }
+            acc += Double(g.len[e]); lastBearing = b1
+        }
+        if let last = out.indices.last { out[last] = RouteStep(text: out[last].text, meters: acc, at: out[last].at) }
+        out.append(RouteStep(text: "Arrive at \(toName)", meters: 0, at: path.last.map { g.pt($0.1 == g.ea[$0.0] ? g.eb[$0.0] : g.ea[$0.0]) } ?? (startPt ?? Pt(x: 0, y: 0))))
+        return out
+    }
+
+    // MARK: shelters ranked by safe travel time
+
+    /// Open > unknown/designated > full, then by safe-route time over the nearest few by distance.
+    func routeToNearestShelter(from p: Pt, fromName: String, mode: RouteMode) async -> RouteResult? {
+        let all = Store.shared.shelters?.value.shelters ?? []
+        func rank(_ s: Shelter) -> Int { s.open ? 0 : (s.status ?? "").uppercased().contains("FULL") ? 2 : 1 }
+        let cands = all.sorted { (rank($0), Geo.dist(p, Pt(x: $0.lon, y: $0.lat))) < (rank($1), Geo.dist(p, Pt(x: $1.lon, y: $1.lat))) }
+        let bestRank = cands.first.map(rank) ?? 1
+        let pool = Array(cands.filter { rank($0) == bestRank && !$0.inFloodplain }.prefix(4))
+        var best: RouteResult?
+        for s in pool.isEmpty ? Array(cands.prefix(3)) : pool {
+            let label = s.title + (s.open ? " (open)" : " (designated shelter, not reported open)")
+            guard let r = await route(from: p, fromName: fromName, to: Pt(x: s.lon, y: s.lat), toName: label, mode: mode) else { continue }
+            if best == nil || r.seconds < best!.seconds { best = r }
+        }
+        if let best { current = best; log.notice("[Flood] nearest shelter by safe route: \(best.toName, privacy: .public) \(best.seconds / 60, format: .fixed(precision: 1)) min") }
+        return best
+    }
+
+    /// Text answer for the assistant's route tool.
+    static func toolRoute(from: String, to: String, mode: String) async -> String {
+        let r = Router.shared
+        let m = RouteMode(rawValue: mode.lowercased()) ?? .drive
+        guard let start = await r.resolve(from.isEmpty ? "here" : from) else { return "I could not find the start '\(from)' on the saved maps." }
+        let res: RouteResult?
+        if to.lowercased().contains("shelter") { res = await r.routeToNearestShelter(from: start.p, fromName: start.name, mode: m) }
+        else {
+            guard let dest = await r.resolve(to) else { return "I could not find '\(to)' on the saved maps." }
+            res = await r.route(from: start.p, fromName: start.name, to: dest.p, toName: dest.name, mode: m)
+        }
+        guard let res else { return r.lastError ?? "No route found." }
+        let steps = res.steps.prefix(6).map { s in s.meters > 0 ? "\(s.text) for \(Geo.miles(s.meters))" : s.text }.joined(separator: "; ")
+        return "Route from \(res.fromName) to \(res.toName): \(res.summary). \(res.note) Steps: \(steps). The route is shown on the Map tab."
+    }
+
+    // MARK: offline search
+
+    func find(_ q: String, limit: Int = 25) async -> [SearchItem] {
+        _ = await ensureGraph()
+        let s = q.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !s.isEmpty else { return [] }
+        var out: [SearchItem] = []
+        let parts = s.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        if parts.count == 2, abs(parts[0]) <= 90 { out.append(SearchItem(name: String(format: "%.5f, %.5f", parts[0], parts[1]), kind: "coordinates", p: Pt(x: parts[1], y: parts[0]))) }
+        for p in CloudStore.shared.places where p.name.lowercased().contains(s) { out.append(SearchItem(name: p.name, kind: "saved place", p: p.point)) }
+        for p in Store.shared.presets where p.name.lowercased().contains(s) || p.id.contains(s) { out.append(SearchItem(name: p.name, kind: "demo place", p: Pt(x: p.lon, y: p.lat))) }
+        if s.contains("shelter") {
+            for (sh, _) in Store.shared.nearestShelters(5) { out.append(SearchItem(name: sh.title, kind: sh.open ? "open shelter" : "designated shelter", p: Pt(x: sh.lon, y: sh.lat))) }
+        }
+        let tokens = s.split(separator: " ").map(String.init)
+        let hits = search.lazy.filter { item in tokens.allSatisfy { item.lower.contains($0) } }.prefix(limit * 4)
+        let ranked = hits.sorted { ($0.lower.hasPrefix(s) ? 0 : 1, $0.lower.count) < ($1.lower.hasPrefix(s) ? 0 : 1, $1.lower.count) }
+        out += ranked.prefix(limit)
+        return Array(out.prefix(limit))
+    }
+
+    /// "Manville", "40.5,-74.6", "nearest shelter", a saved place, a POI or an address.
+    func resolve(_ text: String) async -> SearchItem? {
+        let t = text.lowercased()
+        if t == "here" || t == "me" || t.contains("my location") || t.contains("current"), let p = Store.shared.point { return SearchItem(name: Store.shared.spotLabel, kind: "spot", p: p) }
+        if let pr = Store.shared.presets.first(where: { $0.id == t }) { return SearchItem(name: pr.name, kind: "demo place", p: Pt(x: pr.lon, y: pr.lat)) }
+        return await find(text, limit: 1).first
+    }
+}
+
+struct SearchItem: Sendable, Identifiable, Hashable {
+    let name: String
+    let kind: String
+    let p: Pt
+    var lower: String { name.lowercased() }
+    var id: String { "\(kind)|\(name)|\(p.x),\(p.y)" }
+
+    nonisolated static func load(rids: [String]) -> [SearchItem] {
+        var out: [SearchItem] = []
+        for rid in rids {
+            guard let u = Pack.url("search_\(rid).json"), let d = try? Data(contentsOf: u),
+                  let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { continue }
+            for s in o["streets"] as? [[Any]] ?? [] where s.count == 3 {
+                if let n = s[0] as? String, let la = (s[1] as? NSNumber)?.doubleValue, let lo = (s[2] as? NSNumber)?.doubleValue { out.append(SearchItem(name: n, kind: "street", p: Pt(x: lo, y: la))) }
+            }
+            for s in o["pois"] as? [[Any]] ?? [] where s.count == 4 {
+                if let n = s[0] as? String, let k = s[1] as? String, let la = (s[2] as? NSNumber)?.doubleValue, let lo = (s[3] as? NSNumber)?.doubleValue { out.append(SearchItem(name: n, kind: k, p: Pt(x: lo, y: la))) }
+            }
+            for s in o["addresses"] as? [[Any]] ?? [] where s.count == 4 {
+                if let h = s[0] as? String, let st = s[1] as? String, let la = (s[2] as? NSNumber)?.doubleValue, let lo = (s[3] as? NSNumber)?.doubleValue { out.append(SearchItem(name: "\(h) \(st)", kind: "address", p: Pt(x: lo, y: la))) }
+            }
+        }
+        log.notice("[Flood] search index \(out.count) entries from [\(rids.joined(separator: ","), privacy: .public)]")
+        return out
+    }
+}
