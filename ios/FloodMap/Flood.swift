@@ -62,46 +62,6 @@ struct FloodReport: Sendable {
     var risk: Risk? { zone?.risk }
 }
 
-enum Depth {
-    static let adultFt = 5.75  // 5'9"
-    static let doorFt = 80.0 / 12
-
-    /// Body landmarks for a 5'9" adult, in feet above the ground (Remote Config "depth_bands" can replace them).
-    nonisolated(unsafe) static var marks: [(name: String, ft: Double)] = [("ankle", 0.4), ("knee", 1.6), ("waist", 3.3), ("chest", 4.2), ("shoulder", 4.7), ("neck", 5.0), ("head", 5.75)]
-
-    /// Where the water reaches on a 5'9" adult. Between two landmarks it names both ("Chest to shoulder-deep");
-    /// a landmark is the upper bound of its band, so 4.7 ft is chest to shoulder, not neck.
-    static func band(_ ft: Double) -> String {
-        if ft < 0.05 { return "Dry at ground level" }
-        let m = marks
-        for i in m.indices where ft <= m[i].ft {
-            if i == 0 { return "\(m[0].name.capitalized)-deep" }
-            if m[i].name == "head" { return "\(m[i - 1].name.capitalized)-deep, over the mouth" }
-            return "\(m[i - 1].name.capitalized) to \(m[i].name)-deep"
-        }
-        return "Over an adult's head"
-    }
-
-    static func phrase(_ ft: Double) -> String {
-        ft < 0.05 ? "Dry at ground level" : "\(feet(ft)): \(band(ft).lowercased()) on an adult"
-    }
-
-    static func feet(_ ft: Double) -> String {
-        if ft < 1 && ft > 0 { return "\(Int((ft * 12).rounded())) in" }
-        return String(format: "%.1f ft", ft)
-    }
-
-    /// One line on cars and doors, from NWS Turn Around Don't Drown numbers.
-    static func carLine(_ ft: Double) -> String? {
-        switch ft {
-        case 2...: "2 ft of moving water carries away most vehicles, even SUVs and pickups."
-        case 1...: "1 ft of moving water floats most cars."
-        case 0.5...: "6 in of water reaches the bottom of most cars: stalling, loss of control."
-        default: nil
-        }
-    }
-}
-
 enum Flood {
     static let disclaimer = "Estimates for awareness, not an official forecast. Follow evacuation orders from local officials."
 

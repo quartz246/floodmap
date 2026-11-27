@@ -309,6 +309,7 @@ struct MapScreen: View {
     @State private var gauge: Gauge?
     @State private var shelter: Shelter?
     @State private var directions = false
+    @State private var roads: RoadGraph?
 
     var base: BaseMode { BaseMode(rawValue: baseRaw) ?? .auto }
     var zoneMode: ZoneMode { ZoneMode(rawValue: zoneRaw) ?? .auto }
@@ -322,7 +323,7 @@ struct MapScreen: View {
         ZStack(alignment: .top) {
             FloodMapView(regions: loaded, showOutline: outline, femaTiles: fema, states: store.states, national: store.national?.value,
                          spot: store.report?.coord, simulated: store.isSimulated, gauges: gs, shelters: sh, recenterToken: recenter,
-                         route: Router.shared.current,
+                         route: Router.shared.current, roads: roads,
                          onLongPress: { c in store.spot = .pinned(c) },
                          onSelectGauge: { gauge = $0 }, onSelectShelter: { shelter = $0 },
                          onZoom: { z in if abs(z - zoom) > 0.25 { zoom = z } })
@@ -343,7 +344,7 @@ struct MapScreen: View {
                 }
                 if let r = Router.shared.current {
                     HStack {
-                        Text(r.summary).font(.subheadline.weight(.bold)).lineLimit(2)
+                        Text(r.summary).font(.subheadline.weight(.bold)).lineLimit(4)
                         Spacer()
                         Button { directions = true } label: { Text("Steps").font(.headline) }
                         Button { Router.shared.clear() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
@@ -361,6 +362,7 @@ struct MapScreen: View {
         }
         .overlay(alignment: .bottom) { MapFooter(store: store, fema: fema, outline: outline) }
         .onAppear { store.loadAllRegions() }
+        .task { roads = await Router.shared.graphForMap() }
         .sheet(item: $gauge) { GaugeSheet(gauge: $0) }
         .sheet(item: $shelter) { s in ShelterSheet(shelter: s, from: store.point) }
         .sheet(isPresented: $directions) { RouteSheet(store: store) }

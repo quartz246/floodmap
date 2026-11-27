@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModels
+import CoreLocation
 import FirebaseAILogic
 
 // MARK: - Facts for one question (built on the main actor from local data; the tools only read it)
@@ -73,8 +74,7 @@ struct ShelterTool: Tool {
     func call(arguments: SpotArgs) async throws -> String {
         log.notice("[Flood] tool nearest_shelter called")
         ToolLog.shared.add("nearest_shelter")
-        let road = await Assistant.shelterRoad()
-        return ctx.shelters + (road.isEmpty ? "" : " By road: " + road)
+        return await Assistant.shelterSay() ?? ctx.shelters
     }
 }
 
@@ -144,91 +144,60 @@ enum Assistant {
         """
         You are Flood Map, a flood safety assistant on an iPhone, used during floods, often with no internet.
         The user is at: \(c.place).
-        Always call a tool to get facts. Use only numbers the tools give you; never guess depths, places or times.
-        Answer in at most three short sentences, plain words, no lists, no markdown.
-        When you give a distance, say whether it is straight line or by road, exactly as the tool says.
-        Say how old the data is when it matters, and say plainly when something is an estimate.
-        If life is in danger, tell them to call 911 and get to higher ground first.
+        Call the tool that answers the question. Each tool returns ready sentences.
+        Answer with the relevant tool sentence or sentences copied word for word, joined if needed.
+        Do not change, round, convert or add any number, and do not add advice that no tool gave.
+        Answer the question first. Plain text, no lists, no markdown.
         """
     }
 
-    @MainActor static func context(_ s: Store) -> AskContext {
+    /// Every tool text is a ready `say` sentence from Say.swift: deterministic numbers, labelled units.
+    @MainActor static func context(_ s: Store, question: String = "") -> AskContext {
         let r = s.report
-        var zone = "Place: \(s.spotLabel)\(s.isSimulated ? " (simulated location for the demo)" : "")."
-        if let r {
-            if let z = r.zone { zone += " FEMA flood zone \(z.zone): \(z.risk.title.lowercased()). \(Flood.zoneMeaning(z))" }
-            else { zone += r.region == nil ? " Outside the offline flood maps." : " No FEMA zone polygon here." }
-            if let g = r.ground { zone += String(format: " Ground %.1f ft above sea level (NAVD88, %@).", g.ft, g.source) }
-            zone += " Flood map: \(r.zonesSource), downloaded \(r.zonesFetched.map(When.short) ?? "?")."
-        }
         let here = s.alertsHere
-        if here.isEmpty { zone += " No active NWS alert covers this spot in the saved data." }
-        for a in here.prefix(3) { zone += " ACTIVE: \(a.event) until \(a.endDate.map(When.short) ?? "?") (\(a.sender)). \(a.headline)" }
-        if let f = s.alerts?.fetched { zone += " Alerts as of \(When.short(f)) (\(When.age(f)))\(s.online ? "" : ", phone is offline")." }
+        let warning = here.contains { $0.isFlood && $0.event.localizedCaseInsensitiveContains("warning") }
+        let nowOrForecast = [r?.scenario(.now)?.depthFt, r?.scenario(.forecast)?.depthFt].compactMap { $0 }.max()
+        let q = question.lowercased()
+        let asked = ["help", "trapped", "emergency", "911", "danger", "drowning", "stuck"].contains { q.contains($0) }
+        let urgent = Say.urgent(warningActive: warning, depthNowOrForecast: nowOrForecast, askedForHelp: asked)
+        let alerts = here.filter(\.isFlood).prefix(2).map { "\($0.event)\($0.endDate.map { " until " + When.short($0) } ?? "")" }
 
-        var water = ""
-        if let r {
-            for sc in r.scenarios {
-                if let d = sc.depthFt {
-                    let what = d > 0.05 ? "\(Depth.feet(d)) deep, \(Depth.band(d).lowercased()) on an adult 5'9\"" : "dry: water stays \(Depth.feet(-d)) below ground"
-                    let car: String = Depth.carLine(d) ?? ""
-                    let asOf: String = sc.asOf.map { " As of " + When.short($0) + "." } ?? ""
-                    water += sc.title + ": " + what + ". " + car + " Method: " + sc.method + asOf + " "
-                    if !sc.uncertainty.isEmpty {
-                        let u: String = sc.kind == .base ? "depth at the door can differ by a foot or more" : "bathtub estimate, can be several feet off"
-                        water += "Uncertainty: " + u + ". "
-                    }
-                } else {
-                    water += "\(sc.title): no estimate (\(sc.method)) "
-                }
-            }
-        } else { water = "No location yet." }
+        let zone = Say.zone(zone: r?.zone?.zone, subtype: r?.zone?.subtype ?? "", bfe: r?.bfe?.ft ?? r?.zone?.bfe, alerts: Array(alerts), urgent: urgent)
+        let labels: [ScenarioKind: String] = [.base: "100-year flood", .forecast: "forecast crest", .now: "water now", .record: "record crest"]
+        let water = r.map { rep in Say.water(ScenarioKind.allCases.map { k in (labels[k] ?? k.rawValue, rep.scenario(k)?.depthFt) }) } ?? "No location yet."
 
-        var shelters = ""
-        if let p = s.point {
-            let near = s.nearestShelters(3)
-            let open = s.shelters?.value.open_now ?? 0
-            shelters = open == 0 ? "FEMA reports no open shelters nearby right now; these are designated shelter buildings, not confirmed open (call 211 or check local news). " : ""
-            for (sh, m) in near {
-                let dir = Geo.bearing(from: p, to: Pt(x: sh.lon, y: sh.lat))
-                let status: String = sh.open ? "OPEN" : "not reported open"
-                let fp: String = sh.inFloodplain ? ", in a flood area" : ""
-                shelters += sh.title + ", " + Geo.miles(m) + " away (straight line) " + dir + ", " + sh.addressLine + ", " + status + fp + ". "
-            }
-            if let f = s.shelters?.fetched { shelters += "Shelter list as of \(When.short(f))." }
+        var shelters = "No shelter data for this spot."
+        if let p = s.point, let first = s.nearestShelters(1).first {
+            let (sh, m) = first
+            shelters = Say.shelter(name: sh.title, straightMeters: m, bearing: Geo.bearing(from: p, to: Pt(x: sh.lon, y: sh.lat)), roadMeters: nil, open: sh.open, inFloodArea: sh.inFloodplain)
         }
 
-        var gauges = ""
-        for n in (r?.gauges ?? []).prefix(4) {
-            let g = n.gauge
-            gauges += "\(g.name) (\(Geo.miles(n.meters)) away): "
-            if let o = g.latest { gauges += String(format: "now %.1f ft (%@), ", o.v, o.date.map { When.age($0) } ?? "") }
-            if let c = g.crest() { gauges += String(format: "forecast crest %.1f ft at %@ (%@), ", c.v, c.date.map(When.short) ?? "", g.category(of: c.v).label.lowercased()) }
-            if let m = g.categories.minor { gauges += String(format: "flood stage %.1f ft. ", m) } else { gauges += "no flood stage set. " }
-            if let c = g.crest(), let imp = g.impacts.filter({ $0.stage <= c.v }).max(by: { $0.stage < $1.stage }) { gauges += "NWS: at \(imp.stage) ft, \(imp.text) " }
+        var gs: [String] = []
+        for n in (r?.gauges ?? []).prefix(2) {
+            let g = n.gauge, c = g.crest()
+            gs.append(Say.gauge(name: g.name, nowStage: g.latest?.v, crestStage: c?.v, crestWhen: c?.date.map(When.short), floodStage: g.categories.minor, category: g.worst.label))
         }
-        if gauges.isEmpty { gauges = "No gauges near this spot in the saved data." }
-        else if let f = s.gauges?.fetched { gauges += "Gauge data as of \(When.short(f)) (\(When.age(f)))." }
+        let gauges = gs.isEmpty ? "No gauges near this spot in the saved data." : gs.joined(separator: " ")
 
         let g = s.guidance
-        let risky = (r?.risk).map { [.high, .high_coastal, .floodway].contains($0) } ?? false
-        var general = (g?.now ?? []).joined(separator: " ")
-        if risky && !here.isEmpty { general = "You are in a high-risk flood zone under an active alert: be ready to leave and go to higher ground now. " + general }
+        let lead = urgent ? Say.urgentLine + " " : ""
         let todo: [String: String] = [
-            "general": general + " " + (g?.facts.prefix(3).joined(separator: " ") ?? ""),
-            "driving": (g?.driving ?? []).joined(separator: " ") + " " + (g?.facts.dropFirst(1).prefix(3).joined(separator: " ") ?? ""),
-            "trapped": (g?.trapped ?? []).joined(separator: " "),
-            "evacuating": general + " " + (g?.driving.first ?? ""),
-            "after": (g?.water ?? []).joined(separator: " "),
+            "general": lead + (g?.now.dropFirst().prefix(2).joined(separator: " ") ?? "") + " " + (g?.facts.first ?? ""),
+            "driving": (g?.driving.prefix(2).joined(separator: " ") ?? "") + " " + (g?.facts.dropFirst(2).first ?? ""),
+            "trapped": Say.urgentLine + " " + (g?.trapped.prefix(2).joined(separator: " ") ?? ""),
+            "evacuating": lead + (g?.now.first ?? "") + " " + (g?.driving.first ?? ""),
+            "after": (g?.water ?? []).prefix(2).joined(separator: " "),
         ]
         let regionName: String = r?.region.map { ", " + $0.name } ?? ""
         return AskContext(place: s.spotLabel + regionName, zone: zone, water: water, shelters: shelters, gauges: gauges, todo: todo, online: s.online)
     }
 
-    /// Road distance to the nearest shelter, so answers never mix straight-line and road miles unlabelled.
-    @MainActor static func shelterRoad() async -> String {
-        guard let p = Store.shared.point, let s = Store.shared.nearestShelters(1).first?.0 else { return "" }
-        return await Router.roadLine(to: s, from: p) ?? ""
+    /// Shelter sentence with straight-line AND road distance (nearest by flood-avoiding route).
+    @MainActor static func shelterSay() async -> String? {
+        guard let p = Store.shared.point,
+              let r = await Router.shared.routeToNearestShelter(from: p, fromName: Store.shared.spotLabel, mode: .drive),
+              let sh = (Store.shared.shelters?.value.shelters ?? []).min(by: { Geo.dist($0.coord, CLLocationCoordinate2D(latitude: r.to.y, longitude: r.to.x)) < Geo.dist($1.coord, CLLocationCoordinate2D(latitude: r.to.y, longitude: r.to.x)) }) else { return nil }
+        return Say.shelter(name: sh.title, straightMeters: Geo.dist(p, r.to), bearing: Geo.bearing(from: p, to: r.to), roadMeters: r.meters, open: sh.open, inFloodArea: sh.inFloodplain)
     }
 
     static func tools(_ c: AskContext) -> [any Tool] {
@@ -240,7 +209,7 @@ enum Assistant {
     @MainActor static func ask(_ q: String, store: Store, mode: AskMode) async -> (String, AskSource, Int) {
         let t0 = Date()
         ToolLog.shared.reset()
-        let c = context(store)
+        let c = context(store, question: q)
         let device = SystemLanguageModel.default.isAvailable
         let cloudOK = Cloud.enabled && store.online
         log.notice("[Flood] ask start chars=\(q.count) mode=\(mode.rawValue, privacy: .public) online=\(store.online) cloud=\(Cloud.enabled) device_model=\(device)")

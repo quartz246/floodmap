@@ -180,6 +180,7 @@ struct FloodMapView: UIViewRepresentable {
     let shelters: [Shelter]
     let recenterToken: Int
     var route: RouteResult? = nil
+    var roads: RoadGraph? = nil
     var onLongPress: (CLLocationCoordinate2D) -> Void
     var onSelectGauge: (Gauge) -> Void
     var onSelectShelter: (Shelter) -> Void
@@ -215,34 +216,31 @@ struct FloodMapView: UIViewRepresentable {
         private var annotationKey = ""
         private var lastSpot: CLLocationCoordinate2D?
         private var recenter = 0
-        private var zoneCache: [String: [MKOverlay]] = [:]
-        private var outlineCache: [String: [MKOverlay]] = [:]
         private var changedAt = Date()
         private var pendingRenderLog = false
         private var counts = (zones: 0, gauges: 0, shelters: 0, alerts: 0)
         private var routeId: UUID?
+        private var renderers = 0
         private var routeOverlays: [MKOverlay] = []
 
         init(_ p: FloodMapView) { parent = p }
 
         func sync(_ m: MKMapView) {
             let p = parent
-            let okey = "\(p.regions.map(\.region.id).sorted())|\(p.showOutline)|\(p.femaTiles)|\(p.national?.fetched ?? "")|\(p.states.count)"
+            let gkey = p.roads.map { "\($0.counties)" } ?? "none"
+            let okey = "\(p.regions.map(\.region.id).sorted())|\(p.showOutline)|\(p.femaTiles)|\(p.national?.fetched ?? "")|\(p.states.count)|\(gkey)"
             if okey != overlayKey {
                 let t0 = Date()
                 m.removeOverlays(m.overlays); routeId = nil
                 var list: [MKOverlay] = []
-                if p.showOutline {
-                    list.append(SolidTiles.overlay())
-                    for d in p.regions { list += outline(d) }
-                    if !p.states.isEmpty {
-                        let ls = p.states.map { r in MKPolyline(coordinates: r.map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }, count: r.count) }
-                        let ml = MKMultiPolyline(ls); ml.title = "states"; list.append(ml)
-                    }
+                // One tile layer drawn by us (spatially indexed): offline base (land, water, state lines, saved
+                // streets) and/or the saved FEMA zone polygons. Big multi-polygon overlays starved MapKit offline.
+                let drawZones = !p.femaTiles
+                if p.showOutline || drawZones {
+                    let layers = OfflineLayers(regions: p.regions, graph: p.showOutline ? p.roads : nil, states: p.showOutline ? p.states : [])
+                    list.append(OfflineTileOverlay(layers: layers, base: p.showOutline, zones: drawZones))
                 }
-                var zoneClasses = 0
                 if p.femaTiles { list.append(FEMATileOverlay.make()) }
-                else { for d in p.regions { let z = zones(d); zoneClasses += z.count; list += z } }
                 var alertPolys = 0
                 if let n = p.national {
                     var by: [String: [MKPolygon]] = [:]
@@ -254,13 +252,10 @@ struct FloodMapView: UIViewRepresentable {
                     }
                     for sig in ["A", "Y", "W"] { if let ps = by[sig] { let mp = MKMultiPolygon(ps); mp.title = "alert:\(sig)"; list.append(mp); alertPolys += ps.count } }
                 }
-                if p.showOutline {
-                    for d in p.regions { if let r = roads(d) { list.append(r) } }
-                }
                 m.addOverlays(list, level: .aboveRoads)
                 counts.zones = p.femaTiles ? -1 : p.regions.reduce(0) { $0 + $1.zones.count }
                 counts.alerts = alertPolys
-                log.notice("[Flood] map overlays regions=\(p.regions.count) fema_tiles=\(p.femaTiles) outline=\(p.showOutline) zone_classes=\(zoneClasses) alert_polygons=\(alertPolys) states=\(p.states.count) built in \(When.ms(since: t0)) ms")
+                log.notice("[Flood] map overlays regions=\(p.regions.count) fema_tiles=\(p.femaTiles) outline=\(p.showOutline) pack_zones=\(drawZones) road_graph=\(gkey, privacy: .public) alert_polygons=\(alertPolys) states=\(p.states.count) built in \(When.ms(since: t0)) ms")
                 overlayKey = okey
                 markChanged()
             }
@@ -329,6 +324,10 @@ struct FloodMapView: UIViewRepresentable {
             guard pendingRenderLog else { return }
             pendingRenderLog = false
             let z = counts.zones < 0 ? "fema-tiles" : "\(counts.zones)"
+            if parent.showOutline {
+                let st = OfflineTileOverlay.stats.snapshot()
+                log.notice("[Flood] offline map check: overlays drawn=\(mapView.overlays.count) renderers=\(self.renderers) tiles=\(st.tiles) roads=\(st.roads) zones=\(st.zones) water=\(st.water) route_points=\(self.parent.route?.points.count ?? 0) route_on_map=\(mapView.overlays.contains { ($0 as? MKPolyline)?.title == "route" })")
+            }
             log.notice("[Flood] map rendered zones=\(z, privacy: .public) alerts=\(self.counts.alerts) gauges=\(self.counts.gauges) shelters=\(self.counts.shelters) fully=\(fullyRendered) ms=\(When.ms(since: self.changedAt)) zoom=\(Self.zoom(mapView), format: .fixed(precision: 1))")
         }
 
@@ -354,44 +353,10 @@ struct FloodMapView: UIViewRepresentable {
             return MKPolygon(coordinates: cs, count: cs.count, interiorPolygons: holes)
         }
 
-        private func zones(_ d: RegionData) -> [MKOverlay] {
-            if let c = zoneCache[d.region.id] { return c }
-            var by: [Risk: [MKPolygon]] = [:]
-            for z in d.zones where z.risk != .minimal && z.risk != .water {
-                if let p = Self.polygon(z.rings) { by[z.risk, default: []].append(p) }
-            }
-            let out: [MKOverlay] = Risk.allCases.sorted { $0.order < $1.order }.compactMap { r in
-                guard let ps = by[r], !ps.isEmpty else { return nil }
-                let m = MKMultiPolygon(ps); m.title = "zone:\(r.rawValue)"; return m
-            }
-            zoneCache[d.region.id] = out
-            return out
-        }
-
-        private func outline(_ d: RegionData) -> [MKOverlay] {
-            if let c = outlineCache[d.region.id] { return c }
-            var out: [MKOverlay] = []
-            let water = d.outline.water.compactMap(Self.polygon)
-            if !water.isEmpty { let m = MKMultiPolygon(water); m.title = "water"; out.append(m) }
-            let county = d.outline.county.map { l in MKPolyline(coordinates: l.map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }, count: l.count) }
-            if !county.isEmpty { let m = MKMultiPolyline(county); m.title = "county"; out.append(m) }
-            outlineCache[d.region.id] = out
-            return out
-        }
-
-        private func roads(_ d: RegionData) -> MKOverlay? {
-            let key = d.region.id + ":roads"
-            if let c = outlineCache[key] { return c.first }
-            let lines = d.outline.roads.map { r in MKPolyline(coordinates: r.pts.map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }, count: r.pts.count) }
-            guard !lines.isEmpty else { return nil }
-            let m = MKMultiPolyline(lines); m.title = "roads"
-            outlineCache[key] = [m]
-            return m
-        }
-
         // MARK: renderers / views
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            renderers += 1
             if let t = overlay as? FEMATileOverlay { let r = MKTileOverlayRenderer(tileOverlay: t); r.alpha = 0.7; return r }
             if let t = overlay as? MKTileOverlay { return MKTileOverlayRenderer(tileOverlay: t) }
             if let mp = overlay as? MKMultiPolygon {
@@ -496,5 +461,137 @@ enum SolidTiles {
         let t = MKTileOverlay(urlTemplate: url.absoluteString)
         t.canReplaceMapContent = true
         return t
+    }
+}
+
+
+// MARK: - Offline tile layer (our own renderer)
+
+/// Map features for the tile renderer, indexed so a street-level tile touches only its own roads.
+final class OfflineLayers: @unchecked Sendable {
+    struct Poly { let rings: [[Pt]]; let minX, minY, maxX, maxY: Double; let risk: Risk? }
+    var zones: [Poly] = []
+    var water: [Poly] = []
+    var states: [[Pt]] = []
+    var roads: [Int64: [(cls: UInt8, pts: [Pt])]] = [:]
+    static let cell = 0.01
+
+    static func key(_ x: Double, _ y: Double) -> Int64 { Int64((y / cell).rounded(.down)) << 32 | Int64(UInt32(bitPattern: Int32((x / cell).rounded(.down)))) }
+
+    init(regions: [RegionData], graph: RoadGraph?, states: [[Pt]]) {
+        let t0 = Date()
+        func poly(_ rings: [[Pt]], _ r: Risk?) -> Poly? {
+            guard let o = rings.first, o.count >= 3 else { return nil }
+            let xs = o.map(\.x), ys = o.map(\.y)
+            return Poly(rings: rings, minX: xs.min()!, minY: ys.min()!, maxX: xs.max()!, maxY: ys.max()!, risk: r)
+        }
+        for d in regions {
+            zones += d.zones.filter { $0.risk != .minimal && $0.risk != .water }.sorted { $0.risk.order < $1.risk.order }.compactMap { poly($0.rings, $0.risk) }
+            water += d.outline.water.compactMap { poly($0, nil) }
+        }
+        self.states = states
+        if let g = graph {
+            for e in 0..<g.edgeCount {
+                let shp = g.shape(e, from: g.ea[e])
+                var keys = Set<Int64>()
+                for p in shp { keys.insert(Self.key(p.x, p.y)) }
+                for k in keys { roads[k, default: []].append((g.cls[e], shp)) }
+            }
+        }
+        log.notice("[Flood] offline layers built: zones=\(self.zones.count) water=\(self.water.count) road_cells=\(self.roads.count) states=\(states.count) in \(When.ms(since: t0)) ms")
+    }
+}
+
+final class OfflineTileOverlay: MKTileOverlay {
+    final class Stats: @unchecked Sendable {
+        private let lock = NSLock()
+        private var t = 0, r = 0, z = 0, w = 0
+        func add(_ a: Int, _ b: Int, _ c: Int, _ d: Int) { lock.lock(); t += 1; r += a; z += b; w += c; _ = d; lock.unlock() }
+        func snapshot() -> (tiles: Int, roads: Int, zones: Int, water: Int) { lock.lock(); defer { lock.unlock() }; return (t, r, z, w) }
+    }
+    static let stats = Stats()
+    let layers: OfflineLayers
+    let base: Bool
+    let zones: Bool
+
+    init(layers: OfflineLayers, base: Bool, zones: Bool) {
+        self.layers = layers; self.base = base; self.zones = zones
+        super.init(urlTemplate: nil)
+        canReplaceMapContent = base
+        maximumZ = 20
+    }
+
+    override func loadTile(at path: MKTileOverlayPath, result: @escaping (Data?, (any Error)?) -> Void) {
+        nonisolated(unsafe) let done = result
+        let p = path
+        DispatchQueue.global(qos: .userInitiated).async { [self] in done(self.render(p), nil) }
+    }
+
+    private func render(_ path: MKTileOverlayPath) -> Data? {
+        let n = pow(2.0, Double(path.z))
+        let w = Double(path.x) / n * 360 - 180, e = Double(path.x + 1) / n * 360 - 180
+        func lat(_ y: Double) -> Double { atan(sinh(.pi * (1 - 2 * y / n))) * 180 / .pi }
+        let north = lat(Double(path.y)), south = lat(Double(path.y + 1))
+        func merc(_ la: Double) -> Double { log(tan(.pi / 4 + la * .pi / 360)) }
+        let mN = merc(north), mS = merc(south)
+        let S: CGFloat = 512
+        func pt(_ q: Pt) -> CGPoint { CGPoint(x: (q.x - w) / (e - w) * S, y: (mN - merc(q.y)) / (mN - mS) * S) }
+        let padX = (e - w) * 0.05, padY = (north - south) * 0.05
+        func hit(_ p: OfflineLayers.Poly) -> Bool { p.maxX >= w - padX && p.minX <= e + padX && p.maxY >= south - padY && p.minY <= north + padY }
+        let z = path.z
+        var nr = 0, nz = 0, nw = 0
+        let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1; fmt.opaque = base
+        let img = UIGraphicsImageRenderer(size: CGSize(width: S, height: S), format: fmt).image { c in
+            let cg = c.cgContext
+            func cgPath(_ rings: [[Pt]]) -> CGPath {
+                let m = CGMutablePath()
+                for r in rings where r.count >= 3 { m.addLines(between: r.map(pt)); m.closeSubpath() }
+                return m
+            }
+            if base {
+                cg.setFillColor(Palette.offlineLand.cgColor); cg.fill(CGRect(x: 0, y: 0, width: S, height: S))
+                if z >= 8 {
+                    cg.setFillColor(Palette.offlineWater.cgColor)
+                    for p in layers.water where hit(p) { cg.addPath(cgPath(p.rings)); cg.fillPath(using: .evenOdd); nw += 1 }
+                }
+            }
+            if zones && z >= 9 {
+                for p in layers.zones where hit(p) {
+                    let col = Palette.risk(p.risk ?? .high)
+                    cg.addPath(cgPath(p.rings)); cg.setFillColor(col.withAlphaComponent(p.risk == .moderate ? 0.30 : 0.42).cgColor); cg.fillPath(using: .evenOdd)
+                    if z >= 13 { cg.addPath(cgPath(p.rings)); cg.setStrokeColor(col.withAlphaComponent(0.9).cgColor); cg.setLineWidth(1); cg.strokePath() }
+                    nz += 1
+                }
+            }
+            if base && z >= 10 {
+                let x0 = Int32(((w - padX) / OfflineLayers.cell).rounded(.down)), x1 = Int32(((e + padX) / OfflineLayers.cell).rounded(.down))
+                let y0 = Int32(((south - padY) / OfflineLayers.cell).rounded(.down)), y1 = Int32(((north + padY) / OfflineLayers.cell).rounded(.down))
+                cg.setLineCap(.round); cg.setLineJoin(.round)
+                for pass in 0..<2 {   // minor roads first, major on top
+                    for yy in y0...y1 { for xx in x0...x1 {
+                        for r in layers.roads[Int64(yy) << 32 | Int64(UInt32(bitPattern: xx))] ?? [] {
+                            let major = r.cls <= 4 || r.cls == 10
+                            if (pass == 0) == major { continue }
+                            if z < 12 && !(r.cls <= 3 || r.cls == 10) { continue }
+                            if z < 14 && (r.cls == 8 || r.cls == 9 || r.cls == 6) { continue }
+                            let width: CGFloat = major ? (z >= 15 ? 6 : z >= 13 ? 4 : 2.5) : (z >= 16 ? 4 : z >= 14 ? 2.5 : 1.2)
+                            cg.setStrokeColor(major ? UIColor(white: 0.75, alpha: 0.9).cgColor : UIColor(white: 0.5, alpha: 0.85).cgColor)
+                            cg.setLineWidth(r.cls == 8 ? 1 : width)
+                            cg.addLines(between: r.pts.map(pt)); cg.strokePath(); nr += 1
+                        }
+                    } }
+                }
+            }
+            if base && !layers.states.isEmpty {
+                cg.setStrokeColor(UIColor(white: 0.9, alpha: 0.8).cgColor); cg.setLineWidth(z >= 8 ? 2 : 1.2)
+                for r in layers.states where r.count >= 2 {
+                    let xs = r.map(\.x), ys = r.map(\.y)
+                    guard xs.max()! >= w, xs.min()! <= e, ys.max()! >= south, ys.min()! <= north else { continue }
+                    cg.addLines(between: r.map(pt)); cg.strokePath()
+                }
+            }
+        }
+        Self.stats.add(nr, nz, nw, 0)
+        return img.pngData()
     }
 }

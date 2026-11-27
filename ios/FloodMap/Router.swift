@@ -183,13 +183,10 @@ struct RouteResult: Sendable, Identifiable {
     let steps: [RouteStep]
     let ms: Int
     let note: String
+    var why: String = ""
 
-    var summary: String {
-        let mi = meters / 1609.344, min = Int((seconds / 60).rounded())
-        var s = String(format: "%.1f mi by road · %d min %@", mi, max(1, min), mode == .drive ? "drive" : "walk")
-        s += avoided > 0 ? " · avoids \(avoided) flooded road segment\(avoided == 1 ? "" : "s")" : " · no flooded segments on the direct way"
-        return s
-    }
+    /// Same builder as the assistant's route sentence, so the card always matches the counts.
+    var summary: String { Say.route(to: toName, meters: meters, seconds: seconds, mode: mode.rawValue, blocked: blockedUsed, zone: zoneUsed, avoided: avoided, why: why) }
 
     /// 3–8 points sampled along the safe route, for handing off to Google Maps.
     func waypoints(_ n: Int = 6) -> [Pt] {
@@ -336,7 +333,7 @@ final class Router {
 
     /// Route from A to B avoiding flooding. Logs one [Flood] route line.
     @discardableResult
-    func route(from: Pt, fromName: String, to: Pt, toName: String, mode: RouteMode) async -> RouteResult? {
+    func route(from: Pt, fromName: String, to: Pt, toName: String, mode: RouteMode, setCurrent: Bool = true) async -> RouteResult? {
         busy = true; lastError = nil
         defer { busy = false }
         let t0 = Date()
@@ -354,8 +351,8 @@ final class Router {
             log.error("[Flood] route to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) failed: no path")
             return nil
         }
-        current = r
-        log.notice("[Flood] route to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) km=\(r.meters / 1000, format: .fixed(precision: 2)) min=\(r.seconds / 60, format: .fixed(precision: 1)) blocked_edges=\(r.blockedUsed) zone_edges=\(r.zoneUsed) avoided_zone_edges=\(r.avoided) steps=\(r.steps.count) ms=\(r.ms)")
+        if setCurrent { current = r }
+        log.notice("[Flood] route\(setCurrent ? "" : " candidate", privacy: .public) to \(toName, privacy: .public) mode=\(mode.rawValue, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) km=\(r.meters / 1000, format: .fixed(precision: 2)) min=\(r.seconds / 60, format: .fixed(precision: 1)) blocked_edges=\(r.blockedUsed) zone_edges=\(r.zoneUsed) avoided_zone_edges=\(r.avoided) steps=\(r.steps.count) ms=\(r.ms)")
         return r
     }
 
@@ -415,6 +412,8 @@ final class Router {
         return out
     }
 
+    func graphForMap() async -> RoadGraph? { await ensureGraph() }
+
     // MARK: shelters ranked by safe travel time
 
     /// Open > unknown/designated > full, then by safe-route time over the nearest few by distance.
@@ -427,8 +426,13 @@ final class Router {
         var best: RouteResult?
         for s in pool.isEmpty ? Array(cands.prefix(3)) : pool {
             let label = s.title + (s.open ? " (open)" : " (designated shelter, not reported open)")
-            guard let r = await route(from: p, fromName: fromName, to: Pt(x: s.lon, y: s.lat), toName: label, mode: mode) else { continue }
+            guard let r = await route(from: p, fromName: fromName, to: Pt(x: s.lon, y: s.lat), toName: label, mode: mode, setCurrent: false) else { continue }
             if best == nil || r.seconds < best!.seconds { best = r }
+        }
+        if var b = best {
+            let warned = Counties.at(p).map { Store.shared.warningCounties.contains($0.fips) } ?? false
+            b.why = warned ? "Nearest shelter by safe route under the active flood warning (flood-zone roads count as blocked)." : "Nearest shelter by safe route."
+            best = b
         }
         if let best { current = best; log.notice("[Flood] nearest shelter by safe route: \(best.toName, privacy: .public) \(best.seconds / 60, format: .fixed(precision: 1)) min") }
         return best
@@ -446,8 +450,8 @@ final class Router {
             res = await r.route(from: start.p, fromName: start.name, to: dest.p, toName: dest.name, mode: m)
         }
         guard let res else { return r.lastError ?? "No route found." }
-        let steps = res.steps.prefix(6).map { s in s.meters > 0 ? "\(s.text) for \(Geo.miles(s.meters))" : s.text }.joined(separator: "; ")
-        return "Route from \(res.fromName) to \(res.toName): \(res.summary). \(res.note) Steps: \(steps). The route is shown on the Map tab."
+        let steps = res.steps.prefix(3).map { s in s.meters > 0 ? "\(s.text) for \(Say.mi(s.meters))" : s.text }.joined(separator: "; ")
+        return "Route to " + res.summary + " First steps: \(steps). The route is on the Map tab."
     }
 
     /// Road distance for the assistant's shelter answer (the route is also kept on the map).

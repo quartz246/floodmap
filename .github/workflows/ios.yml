@@ -8,6 +8,8 @@ jobs:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
+      - name: say-builder unit test
+        run: swiftc ios/FloodMap/Say.swift ios/tests/main.swift -o saytest && ./saytest
       - run: brew install xcodegen
       - run: cd ios && xcodegen generate
       - name: build for simulator (no signing)
