@@ -105,7 +105,7 @@
 			);
 			sourceTree = "<group>";
 		};
-		"TEMP_730BA504-B79F-4CA6-8DE1-588C7FD416FB" /* Resources */ = {
+		"TEMP_BF595536-A514-4195-BBE3-FF256F1A2197" /* Resources */ = {
 			isa = PBXGroup;
 			children = (
 			);
