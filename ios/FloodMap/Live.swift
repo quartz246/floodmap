@@ -57,7 +57,7 @@ enum Live {
         s.shelters = pick("shelters", s.shelters)
         s.national = pick("national", s.national)
         if let got = load("ground", [String: Double].self) {
-            for (k, v) in got.0 { s.liveGround[k] = GroundElev(ft: v, source: "USGS EPQS 1 m lidar (saved)", live: true, fetched: nil, note: "point value from the 1 m 3DEP model") }
+            for (k, v) in got.0 { s.liveGround[k] = GroundElev(ft: v, source: "USGS 1 m lidar (EPQS, saved on this phone)", live: true, fetched: nil, note: "point value from the 1 m 3DEP model") }
         }
         if let got = load("pointcodes", [String].self) { pointCodes = got.0 }
     }
@@ -293,7 +293,8 @@ enum Live {
             groundInFlight.remove(key)
             let v = (d?["value"] as? NSNumber)?.doubleValue ?? Double(d?["value"] as? String ?? "")
             guard let v, v > -1000 else { log.error("[Flood] epqs no value for \(key, privacy: .public)"); return }
-            s.liveGround[key] = GroundElev(ft: v, source: "USGS EPQS 1 m lidar (live)", live: true, fetched: Date(), note: "point value from the 1 m 3DEP model")
+            s.liveGround[key] = GroundElev(ft: v, source: "USGS 1 m lidar (EPQS, looked up online)", live: true, fetched: Date(), note: "point value from the 1 m 3DEP model")
+            CloudStore.shared.pinGround(near: p, ft: v)
             save("ground", s.liveGround.compactMapValues { $0.live ? $0.ft : nil }, Date())
             log.notice("[Flood] epqs ground \(key, privacy: .public) = \(v, format: .fixed(precision: 1)) ft in \(When.ms(since: t0)) ms")
             s.refreshReport(reason: "epqs", force: true)

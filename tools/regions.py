@@ -13,13 +13,9 @@ REGIONS = {
     "manville": {"name": "Manville, NJ", "bbox": (-74.6300, 40.5250, -74.5650, 40.5600), "state": "NJ"},
 }
 
-# Simulated-location presets (lon, lat). Points picked on public streets inside each region.
-PRESETS = [
-    {"id": "manville", "name": "Manville NJ (south, AE zone)", "region": "manville", "lon": -74.5900, "lat": 40.5380},
-    {"id": "hoboken", "name": "Hoboken NJ (west side)", "region": "hoboken", "lon": -74.0330, "lat": 40.7420},
-    {"id": "oceancity", "name": "Ocean City NJ (bay side)", "region": "oceancity", "lon": -74.5795, "lat": 39.2770},
-    {"id": "eastwick", "name": "Philadelphia Eastwick", "region": "philadelphia", "lon": -75.2350, "lat": 39.9000},
-    {"id": "manayunk", "name": "Philadelphia Manayunk (riverside)", "region": "philadelphia", "lon": -75.2240, "lat": 40.0254},
-]
+# Simulated-location presets: representative flood-zone addresses picked by tools/pick_demo_places.py
+# (median depth of sampled addresses), each with its USGS EPQS 1 m lidar ground pinned at pick time.
+import json as _json, os as _os
+PRESETS = _json.load(open(_os.path.join(_os.path.dirname(__file__), "demo_places.json")))
 
 UA = {"User-Agent": "floodmap-demo/1.0"}

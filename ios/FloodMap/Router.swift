@@ -186,7 +186,7 @@ struct RouteResult: Sendable, Identifiable {
 
     var summary: String {
         let mi = meters / 1609.344, min = Int((seconds / 60).rounded())
-        var s = String(format: "%.1f mi · %d min %@", mi, max(1, min), mode == .drive ? "drive" : "walk")
+        var s = String(format: "%.1f mi by road · %d min %@", mi, max(1, min), mode == .drive ? "drive" : "walk")
         s += avoided > 0 ? " · avoids \(avoided) flooded road segment\(avoided == 1 ? "" : "s")" : " · no flooded segments on the direct way"
         return s
     }
@@ -448,6 +448,12 @@ final class Router {
         guard let res else { return r.lastError ?? "No route found." }
         let steps = res.steps.prefix(6).map { s in s.meters > 0 ? "\(s.text) for \(Geo.miles(s.meters))" : s.text }.joined(separator: "; ")
         return "Route from \(res.fromName) to \(res.toName): \(res.summary). \(res.note) Steps: \(steps). The route is shown on the Map tab."
+    }
+
+    /// Road distance for the assistant's shelter answer (the route is also kept on the map).
+    static func roadLine(to s: Shelter, from p: Pt, mode: RouteMode = .drive) async -> String? {
+        guard let r = await Router.shared.route(from: p, fromName: Store.shared.spotLabel, to: Pt(x: s.lon, y: s.lat), toName: s.title, mode: mode) else { return nil }
+        return "\(s.title): " + String(format: "%.1f mi by road (%@, %d min, flood-avoiding)", r.meters / 1609.344, mode == .drive ? "drive" : "walk", max(1, Int((r.seconds / 60).rounded())))
     }
 
     // MARK: offline search

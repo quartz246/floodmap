@@ -66,7 +66,7 @@ final class TileStats: @unchecked Sendable {
     private var byZ: [Int: (n: Int, ms: Int)] = [:]
     func add(z: Int, ms t: Int, bytes b: Int, ok: Bool) {
         lock.lock()
-        if ok { ms.append(t); bytes += b; let cur = byZ[z] ?? (0, 0); byZ[z] = (cur.n + 1, cur.ms + t) } else { fails += 1 }
+        if ok { lastTileAt = Date(); ms.append(t); bytes += b; let cur = byZ[z] ?? (0, 0); byZ[z] = (cur.n + 1, cur.ms + t) } else { fails += 1 }
         let n = ms.count, f = fails
         let line: String? = (n + f) % 12 == 0 ? summaryLocked() : nil
         lock.unlock()
@@ -75,7 +75,10 @@ final class TileStats: @unchecked Sendable {
     }
     private var hits = 0
     private var retries = 0
-    func cached() { lock.lock(); hits += 1; lock.unlock() }
+    private var lastTileAt = Date.distantPast
+    /// A FEMA tile was drawn in the last few seconds: the user is at a zoom where zones show.
+    var recentlyDrawn: Bool { lock.lock(); defer { lock.unlock() }; return Date().timeIntervalSince(lastTileAt) < 8 }
+    func cached() { lock.lock(); hits += 1; lastTileAt = Date(); lock.unlock() }
     func retried() { lock.lock(); retries += 1; lock.unlock() }
     var summary: String { lock.lock(); defer { lock.unlock() }; return summaryLocked() }
     var summaryShort: String {
@@ -330,7 +333,8 @@ struct FloodMapView: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
-            parent.onZoom(Self.zoom(mapView))
+            let z = Self.zoom(mapView), cb = parent.onZoom
+            DispatchQueue.main.async { cb(z) }   // never mutate SwiftUI state inside a view update
         }
 
         static func zoom(_ m: MKMapView) -> Double {

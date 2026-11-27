@@ -19,6 +19,10 @@ struct Preset: Codable, Sendable, Identifiable, Hashable {
     let lon, lat: Double
     let zone: String?
     let county: String?
+    /// USGS EPQS 1 m lidar ground pinned when the place was picked: the same value online and offline.
+    let ground_1m: Double?
+    let ground_at: String?
+    let address: String?
     var coord: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
 }
 

@@ -9,6 +9,8 @@ struct GroundElev: Sendable {
     let live: Bool
     let fetched: Date?
     let note: String          // measured error of the offline grid, or "1 m lidar DEM"
+    /// Set when a 1 m lidar value replaced the offline grid for this spot: the grid's value, shown as "updated".
+    var updatedFrom: Double? = nil
 }
 
 struct BFEInfo: Sendable {
@@ -140,7 +142,8 @@ enum Flood {
 
     static func groundNote(_ g: GroundElev?) -> String {
         guard let g else { return "" }
-        return "Ground \(String(format: "%.1f", g.ft)) ft NAVD88 from \(g.source) (\(g.note))."
+        let upd = g.updatedFrom.map { " Updated online: the offline grid said \(String(format: "%.1f", $0)) ft." } ?? ""
+        return "Ground \(String(format: "%.1f", g.ft)) ft NAVD88 from \(g.source) (\(g.note)).\(upd)"
     }
 
     static func report(at p: Pt, label: String, data: RegionData?, gauges: GaugeFile?, liveGround: GroundElev?) -> FloodReport {

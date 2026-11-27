@@ -94,18 +94,32 @@ final class CloudStore {
 
     func save(name: String, at p: Pt) {
         let fips = Counties.at(p)?.fips
-        let place = SavedPlace(id: UUID().uuidString, name: name, lat: p.y, lon: p.x, fips: fips, created: Date())
+        var place = SavedPlace(id: UUID().uuidString, name: name, lat: p.y, lon: p.x, fips: fips, created: Date())
+        if let g = Store.shared.liveGround[Live.groundKey(p)], g.live { place.ground1m = g.ft; place.groundAt = g.fetched ?? Date() }
+        else if case .preset(let pr) = Store.shared.spot, let g = pr.ground_1m, Geo.dist(p, Pt(x: pr.lon, y: pr.lat)) < 5 { place.ground1m = g; place.groundAt = When.parse(pr.ground_at) }
         places.append(place)
         persist()
         log.notice("[Flood] place saved \(name, privacy: .public) county=\(fips ?? "none", privacy: .public)")
         if let uid {
             Firestore.firestore().document("users/\(uid)/places/\(place.id)").setData([
-                "name": name, "lat": p.y, "lon": p.x, "fips": fips ?? "", "created_at": FieldValue.serverTimestamp()]) { err in
+                "name": name, "lat": p.y, "lon": p.x, "fips": fips ?? "", "ground_1m": place.ground1m.map { $0 as Any } ?? NSNull(), "created_at": FieldValue.serverTimestamp()]) { err in
                 if let err { log.error("[Flood] place write failed: \((err as NSError).localizedDescription, privacy: .public)") }
             }
         }
         PackManager.shared.refresh(reason: "place saved")
+        if place.ground1m == nil, Store.shared.online { Live.fetchGround(Store.shared, p) }
     }
+
+    /// Pin a 1 m lidar ground value on a saved place that had none (first online lookup).
+    func pinGround(near p: Pt, ft: Double) {
+        guard let i = places.firstIndex(where: { Geo.dist($0.point, p) < 5 && $0.ground1m == nil }) else { return }
+        places[i].ground1m = ft; places[i].groundAt = Date()
+        persist()
+        if let uid { Firestore.firestore().document("users/\(uid)/places/\(places[i].id)").setData(["ground_1m": ft], merge: true) }
+        log.notice("[Flood] place \(self.places[i].name, privacy: .public) ground pinned \(ft, format: .fixed(precision: 1)) ft (1 m lidar)")
+    }
+
+    func place(at p: Pt) -> SavedPlace? { places.first { Geo.dist($0.point, p) < 5 } }
 
     func remove(_ p: SavedPlace) {
         places.removeAll { $0.id == p.id }
@@ -121,7 +135,7 @@ final class CloudStore {
                 let x = d.data()
                 guard let n = x["name"] as? String, let lat = (x["lat"] as? NSNumber)?.doubleValue, let lon = (x["lon"] as? NSNumber)?.doubleValue else { return nil }
                 return SavedPlace(id: d.documentID, name: n, lat: lat, lon: lon, fips: (x["fips"] as? String).flatMap { $0.isEmpty ? nil : $0 },
-                                  created: (x["created_at"] as? Timestamp)?.dateValue() ?? Date())
+                                  created: (x["created_at"] as? Timestamp)?.dateValue() ?? Date(), ground1m: (x["ground_1m"] as? NSNumber)?.doubleValue)
             }
             Task { @MainActor in
                 let s = CloudStore.shared
@@ -143,6 +157,9 @@ struct SavedPlace: Codable, Sendable, Identifiable, Hashable {
     let lat, lon: Double
     let fips: String?
     let created: Date
+    /// 1 m lidar ground pinned for this place (EPQS), so its answer never changes between online and offline.
+    var ground1m: Double? = nil
+    var groundAt: Date? = nil
     var point: Pt { Pt(x: lon, y: lat) }
 }
 

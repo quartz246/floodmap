@@ -73,7 +73,8 @@ struct ShelterTool: Tool {
     func call(arguments: SpotArgs) async throws -> String {
         log.notice("[Flood] tool nearest_shelter called")
         ToolLog.shared.add("nearest_shelter")
-        return ctx.shelters
+        let road = await Assistant.shelterRoad()
+        return ctx.shelters + (road.isEmpty ? "" : " By road: " + road)
     }
 }
 
@@ -145,6 +146,7 @@ enum Assistant {
         The user is at: \(c.place).
         Always call a tool to get facts. Use only numbers the tools give you; never guess depths, places or times.
         Answer in at most three short sentences, plain words, no lists, no markdown.
+        When you give a distance, say whether it is straight line or by road, exactly as the tool says.
         Say how old the data is when it matters, and say plainly when something is an estimate.
         If life is in danger, tell them to call 911 and get to higher ground first.
         """
@@ -191,7 +193,7 @@ enum Assistant {
                 let dir = Geo.bearing(from: p, to: Pt(x: sh.lon, y: sh.lat))
                 let status: String = sh.open ? "OPEN" : "not reported open"
                 let fp: String = sh.inFloodplain ? ", in a flood area" : ""
-                shelters += sh.title + ", " + Geo.miles(m) + " " + dir + ", " + sh.addressLine + ", " + status + fp + ". "
+                shelters += sh.title + ", " + Geo.miles(m) + " away (straight line) " + dir + ", " + sh.addressLine + ", " + status + fp + ". "
             }
             if let f = s.shelters?.fetched { shelters += "Shelter list as of \(When.short(f))." }
         }
@@ -221,6 +223,12 @@ enum Assistant {
         ]
         let regionName: String = r?.region.map { ", " + $0.name } ?? ""
         return AskContext(place: s.spotLabel + regionName, zone: zone, water: water, shelters: shelters, gauges: gauges, todo: todo, online: s.online)
+    }
+
+    /// Road distance to the nearest shelter, so answers never mix straight-line and road miles unlabelled.
+    @MainActor static func shelterRoad() async -> String {
+        guard let p = Store.shared.point, let s = Store.shared.nearestShelters(1).first?.0 else { return "" }
+        return await Router.roadLine(to: s, from: p) ?? ""
     }
 
     static func tools(_ c: AskContext) -> [any Tool] {

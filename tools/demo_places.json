@@ -1,0 +1,92 @@
+[
+ {
+  "id": "manville",
+  "name": "Manville NJ: 212 North Street",
+  "region": "manville",
+  "lon": -74.589617,
+  "lat": 40.544047,
+  "address": "212 North Street",
+  "ground_1m": 43.54,
+  "ground_at": "2026-11-27T08:42:08+00:00",
+  "bfe": 47,
+  "sample_n": 40,
+  "sample_depth_ft": [
+   0.0,
+   3.5,
+   7.3
+  ],
+  "fema_zone": "AE"
+ },
+ {
+  "id": "hoboken",
+  "name": "Hoboken NJ (west, near Observer Hwy): 500 Jefferson Street",
+  "region": "hoboken",
+  "lon": -74.036876,
+  "lat": 40.743571,
+  "address": "500 Jefferson Street",
+  "ground_1m": 4.51,
+  "ground_at": "2026-11-27T08:42:08+00:00",
+  "bfe": 9,
+  "sample_n": 40,
+  "sample_depth_ft": [
+   0.2,
+   4.5,
+   6.6
+  ],
+  "fema_zone": "AE"
+ },
+ {
+  "id": "oceancity",
+  "name": "Ocean City NJ (bay side): 1812 Asbury Avenue",
+  "region": "oceancity",
+  "lon": -74.589836,
+  "lat": 39.269196,
+  "address": "1812 Asbury Avenue",
+  "ground_1m": 5.9,
+  "ground_at": "2026-11-27T08:42:08+00:00",
+  "bfe": 9,
+  "sample_n": 40,
+  "sample_depth_ft": [
+   -4.4,
+   3.1,
+   5.4
+  ],
+  "fema_zone": "AE"
+ },
+ {
+  "id": "eastwick",
+  "name": "Philadelphia Eastwick: 8034 Lindbergh Boulevard",
+  "region": "philadelphia",
+  "lon": -75.247998,
+  "lat": 39.901248,
+  "address": "8034 Lindbergh Boulevard",
+  "ground_1m": 6.99,
+  "ground_at": "2026-11-27T08:42:08+00:00",
+  "bfe": 10,
+  "sample_n": 40,
+  "sample_depth_ft": [
+   0.7,
+   3.0,
+   5.5
+  ],
+  "fema_zone": "AE"
+ },
+ {
+  "id": "manayunk",
+  "name": "Philadelphia Manayunk (Main St): 4109 Main Street",
+  "region": "philadelphia",
+  "lon": -75.218377,
+  "lat": 40.022521,
+  "address": "4109 Main Street",
+  "ground_1m": 34.23,
+  "ground_at": "2026-11-27T08:42:08+00:00",
+  "bfe": 41.52,
+  "sample_n": 18,
+  "sample_depth_ft": [
+   0.2,
+   7.3,
+   11.1
+  ],
+  "fema_zone": "AE"
+ }
+]

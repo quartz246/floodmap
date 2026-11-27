@@ -172,9 +172,26 @@ final class Store {
         if let reg, regionData[reg.id] == nil { ensureLoaded(reg) }
         let data = reg.flatMap { regionData[$0.id] }
         let key = Live.groundKey(p)
-        report = Flood.report(at: p, label: spotLabel, data: data, gauges: gauges?.value, liveGround: liveGround[key])
+        // Ground: a pinned 1 m lidar value (demo places, saved places) is used online AND offline, unchanged.
+        // Other spots: a 1 m lidar lookup (online, then saved on the phone) or the offline grid; when the lidar
+        // value replaces the grid it is shown as "updated", never silently.
+        let pinned = pinnedGround(p)
+        var ground = pinned ?? liveGround[key]
+        if pinned == nil, var g = ground, let grid = data?.elev?.sample(lon: p.x, lat: p.y), abs(g.ft - grid) >= 0.3 { g.updatedFrom = grid; ground = g }
+        report = Flood.report(at: p, label: spotLabel, data: data, gauges: gauges?.value, liveGround: ground)
         lastReportPoint = p
-        if online, liveGround[key] == nil { Live.fetchGround(self, p) }
+        if online, pinned == nil, liveGround[key] == nil { Live.fetchGround(self, p) }
+    }
+
+    func pinnedGround(_ p: Pt) -> GroundElev? {
+        if case .preset(let pr) = spot, let g = pr.ground_1m {
+            let at = When.parse(pr.ground_at)
+            return GroundElev(ft: g, source: "USGS 1 m lidar (EPQS), pinned \(at.map { When.short($0) } ?? "")", live: false, fetched: at, note: "same value online and offline")
+        }
+        if let sp = CloudStore.shared.place(at: p), let g = sp.ground1m {
+            return GroundElev(ft: g, source: "USGS 1 m lidar (EPQS), pinned for this saved place", live: false, fetched: sp.groundAt, note: "same value online and offline")
+        }
+        return nil
     }
 
     // MARK: alerts / shelters near me

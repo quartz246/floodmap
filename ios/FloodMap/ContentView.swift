@@ -196,6 +196,9 @@ struct ZoneCard: View {
             if let g = report.ground {
                 Label("Ground \(String(format: "%.1f", g.ft)) ft above sea level (NAVD88)", systemImage: "mountain.2.fill").font(.headline)
                 Text("\(g.source); \(g.note)").font(.footnote).foregroundStyle(.secondary)
+                if let was = g.updatedFrom {
+                    Label("Updated online: 1 m lidar replaced the offline grid (\(String(format: "%.1f", was)) ft)", systemImage: "arrow.triangle.2.circlepath").font(.footnote.weight(.semibold)).foregroundStyle(.yellow)
+                }
             }
             if let b = report.bfe {
                 Label("100-year flood level \(String(format: "%.1f", b.ft)) ft", systemImage: "water.waves").font(.headline)
@@ -241,7 +244,7 @@ struct ShelterRow: View {
                 Text(shelter.open ? "OPEN SHELTER" : "DESIGNATED SHELTER · NOT REPORTED OPEN").font(.caption.weight(.heavy)).foregroundStyle(shelter.open ? .green : .secondary)
             }
             Text(shelter.title).font(.title3.weight(.bold))
-            Text("\(Geo.miles(meters)) \(Geo.bearing(from: from, to: Pt(x: shelter.lon, y: shelter.lat))) · \(shelter.addressLine)").font(.subheadline)
+            Text("\(Geo.miles(meters)) away (straight line) \(Geo.bearing(from: from, to: Pt(x: shelter.lon, y: shelter.lat))) · \(shelter.addressLine)").font(.subheadline)
             if shelter.inFloodplain { Label("FEMA lists this site in a flood or surge area", systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.orange) }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: .rect(cornerRadius: 16))
@@ -347,9 +350,9 @@ struct MapScreen: View {
                     }
                     .padding(10).background(.ultraThinMaterial, in: .rect(cornerRadius: 12))
                 }
-                if fema && zoom < 11 {
+                if fema && zoom < 10.5 && Router.shared.current == nil && !TileStats.shared.recentlyDrawn {
                     Text("Zoom in to a city to see FEMA flood zones").font(.headline).padding(10).background(.ultraThinMaterial, in: .capsule)
-                } else if !fema && zoom < 9 {
+                } else if !fema && zoom < 9 && Router.shared.current == nil {
                     Text("Saved flood zones: Philadelphia, Hoboken, Ocean City, Manville. Zoom in.").font(.headline).multilineTextAlignment(.center).padding(10).background(.ultraThinMaterial, in: .rect(cornerRadius: 14))
                 }
                 if !store.loading.isEmpty { ProgressView("Loading saved flood zones…").padding(10).background(.ultraThinMaterial, in: .capsule) }
