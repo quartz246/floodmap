@@ -143,10 +143,15 @@ enum Demo {
         // 1. Here: depth + person
         scene(1, "here"); setTab(0); await wait("here")
         // 2. Map: NOAA forecast water (blue) vs FEMA risk zones (hatched)
-        scene(2, "map"); setTab(1); await wait("map")
+        scene(2, "map"); setTab(1)
+        try? await Task.sleep(for: .seconds(1))
+        if let c = store.report?.coord { MapCamera.shared.flyIn(to: c) }      // top-down -> z16.5, pitch 58, bearing 25
+        await wait("map")
         // 3. Get me to safety: route skipping the in-zone shelter, then the Google Maps button
         scene(3, "safety"); setTab(1)
         await Safety.go(store)
+        try? await Task.sleep(for: .seconds(1.5))
+        if let r = Router.shared.current { MapCamera.shared.tiltRoute(r) }      // tilted route, both pins above the card
         if let r = Router.shared.current { flog.notice("[Flood] scene 3 route \(r.toName, privacy: .public) mi=\(r.meters / 1609.344, format: .fixed(precision: 2)) google_button=\(store.online)") }
         await wait("safety")
         // 4. Airplane Mode: on-screen prompt, wait until the phone is really offline (max 60 s)
@@ -167,7 +172,9 @@ enum Demo {
         }
         // 5. Offline: map + route, then depth
         scene(5, "offline"); setTab(1)
-        try? await Task.sleep(for: .seconds((t["offline"] ?? 12) / 2))
+        try? await Task.sleep(for: .seconds(1))
+        MapCamera.shared.alive()                                            // short tilt move: the map is live offline
+        try? await Task.sleep(for: .seconds(max(1, (t["offline"] ?? 12) / 2 - 1)))
         setTab(0); try? await Task.sleep(for: .seconds((t["offline"] ?? 12) / 2))
         // 6. Ask on device (spoken when FLOOD_DEMO_SPEAK=1)
         scene(6, "ask"); setTab(2)

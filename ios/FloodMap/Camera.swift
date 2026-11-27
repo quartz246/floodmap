@@ -1,0 +1,73 @@
+import UIKit
+import MapLibre
+
+/// Camera moves for the MapLibre map: fly-in with tilt, tilted route view, pitch that follows zoom, and a small
+/// "alive" move. APIs checked against MapLibre Native iOS 7.1.0 headers (MLNMapCamera, setCamera(_:withDuration:
+/// animationTimingFunction:completionHandler:), cameraThatFitsCoordinateBounds(_:edgePadding:), MLNAltitudeForZoomLevel).
+@MainActor
+final class MapCamera {
+    static let shared = MapCamera()
+    weak var view: MLNMapView?
+    private(set) var animating = false
+
+    /// Pitch for a zoom level: 0° at z12 or below, 60° at z16 and above (overlays stay readable).
+    static func pitch(forZoom z: Double) -> CGFloat { CGFloat(min(60, max(0, (z - 12) / 4 * 60))) }
+
+    private func camera(center: CLLocationCoordinate2D, zoom: Double, pitch: CGFloat, heading: Double, in m: MLNMapView) -> MLNMapCamera {
+        let alt = MLNAltitudeForZoomLevel(zoom, pitch, center.latitude, m.bounds.size)
+        return MLNMapCamera(lookingAtCenter: center, altitude: alt, pitch: pitch, heading: heading)
+    }
+
+    private func move(_ cam: MLNMapCamera, _ m: MLNMapView, seconds: Double, label: String, done: (() -> Void)? = nil) {
+        animating = true
+        let t0 = Date()
+        m.setCamera(cam, withDuration: seconds, animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut)) { [weak self, weak m] in
+            self?.animating = false
+            if let m {
+                flog.notice("[Flood] camera fly (\(label, privacy: .public)) zoom=\(m.zoomLevel, format: .fixed(precision: 2)) pitch=\(m.camera.pitch, format: .fixed(precision: 1)) bearing=\(m.camera.heading, format: .fixed(precision: 1)) ms=\(When.ms(since: t0))")
+            }
+            done?()
+        }
+    }
+
+    /// Top-down at city zoom, then a 3 s eased fly to z16.5, pitch 58°, bearing 25°.
+    func flyIn(to c: CLLocationCoordinate2D, zoom: Double = 16.5, pitch: CGFloat = 58, bearing: Double = 25, seconds: Double = 3.0) {
+        guard let m = view else { flog.error("[Flood] camera fly: no map"); return }
+        m.setCamera(camera(center: c, zoom: 12, pitch: 0, heading: 0, in: m), animated: false)
+        move(camera(center: c, zoom: zoom, pitch: pitch, heading: bearing, in: m), m, seconds: seconds, label: "fly-in")
+    }
+
+    /// The whole route, tilted ~45°, both pins above the bottom card.
+    func tiltRoute(_ r: RouteResult, pitch: CGFloat = 45, seconds: Double = 2.5) {
+        guard let m = view, r.points.count >= 2 else { return }
+        let lats = r.points.map(\.y), lons = r.points.map(\.x)
+        let b = MLNCoordinateBounds(sw: .init(latitude: lats.min()!, longitude: lons.min()!), ne: .init(latitude: lats.max()!, longitude: lons.max()!))
+        let fit = m.cameraThatFitsCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 170, left: 70, bottom: 400, right: 100))
+        fit.pitch = pitch
+        fit.heading = 20
+        move(fit, m, seconds: seconds, label: "route")
+    }
+
+    /// A short tilt-and-turn and back, to show the offline map is live.
+    func alive(seconds: Double = 2.0) {
+        guard let m = view else { return }
+        let start = m.camera
+        guard let there = start.copy() as? MLNMapCamera else { return }
+        there.heading = start.heading + 30
+        there.pitch = min(60, start.pitch + 10)
+        move(there, m, seconds: seconds, label: "alive") { [weak self, weak m] in
+            guard let self, let m else { return }
+            self.move(start, m, seconds: seconds, label: "alive back")
+        }
+    }
+
+    /// After any zoom change (including a pinch), ease the pitch toward the zoom's pitch.
+    func followZoom(_ m: MLNMapView) {
+        guard !animating else { return }
+        let target = Self.pitch(forZoom: m.zoomLevel)
+        guard abs(m.camera.pitch - target) > 4, let cam = m.camera.copy() as? MLNMapCamera else { return }
+        cam.pitch = target
+        animating = true
+        m.setCamera(cam, withDuration: 0.35, animationTimingFunction: CAMediaTimingFunction(name: .easeOut)) { [weak self] in self?.animating = false }
+    }
+}

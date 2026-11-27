@@ -27,6 +27,9 @@ struct MapLibreFloodMap: UIViewRepresentable {
         m.delegate = context.coordinator
         m.logoView.isHidden = true
         m.attributionButton.isHidden = true
+        m.isPitchEnabled = true
+        m.maximumPitch = 60
+        MapCamera.shared.view = m
         if let s = spot { m.setCenter(s, zoomLevel: zoom ?? 15, animated: false) }
         else { m.setCenter(CLLocationCoordinate2D(latitude: 39.0, longitude: -96.5), zoomLevel: zoom ?? 3, animated: false) }
         m.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
@@ -61,6 +64,28 @@ struct MapLibreFloodMap: UIViewRepresentable {
             styleReady = true
             keys = [:]
             sync(mapView)
+            addBuildings(style)
+        }
+
+        /// 3D buildings from the offline basemap (Protomaps 'buildings' layer, 'height' in metres, no min_height:
+        /// base 0), z15+, low opacity, BELOW the FEMA hatch / forecast water / route so those draw on top.
+        private func addBuildings(_ style: MLNStyle) {
+            var n = 0
+            for src in style.sources where src.identifier.hasPrefix("osm_") {
+                let id = "bld-\(src.identifier)"
+                guard style.layer(withIdentifier: id) == nil else { continue }
+                let l = MLNFillExtrusionStyleLayer(identifier: id, source: src)
+                l.sourceLayerIdentifier = "buildings"
+                l.predicate = NSPredicate(format: "height > 0")
+                l.minimumZoomLevel = 15
+                l.fillExtrusionHeight = NSExpression(forKeyPath: "height")
+                l.fillExtrusionBase = NSExpression(forConstantValue: 0)
+                l.fillExtrusionColor = NSExpression(forConstantValue: UIColor(white: 0.42, alpha: 1))
+                l.fillExtrusionOpacity = NSExpression(forConstantValue: 0.45)
+                addBelowRoute(style, l)   // anchored below zones-fill / alerts / route
+                n += 1
+            }
+            flog.notice("[Flood] 3D buildings layers=\(n) (offline PMTiles, z15+)")
         }
 
         func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: any Error) {
@@ -393,6 +418,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
 
         func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
             changed = Date()
+            MapCamera.shared.followZoom(mapView)   // pitch follows zoom, also after a manual pinch
             let z = mapView.zoomLevel, cb = parent.onZoom
             DispatchQueue.main.async { cb(z) }
         }
