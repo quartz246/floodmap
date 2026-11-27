@@ -20,6 +20,7 @@
     <section id="tab-here" class="tab"></section>
     <section id="tab-map" class="tab" hidden>
       <div id="map"></div>
+      <select id="zone-mode" class="map-ctl" aria-label="Flood zones layer"><option value="auto">Zones: auto</option><option value="fema">Zones: FEMA live</option><option value="pack">Zones: offline pack</option></select>
       <div class="mapbar">
         <div class="row">
           <input id="dest" type="search" placeholder="Destination: address, street, place" autocomplete="off" aria-label="Destination">
@@ -29,7 +30,6 @@
         <div class="row">
           <button id="go-shelter" class="primary">Safe route to nearest shelter</button>
           <select id="mode" aria-label="Travel mode"><option value="drive">Drive</option><option value="walk">Walk</option></select>
-          <select id="zone-mode" aria-label="Flood zones layer"><option value="auto">Zones: auto</option><option value="fema">FEMA live</option><option value="pack">Offline pack</option></select>
         </div>
         <div id="route-card" class="route-card" hidden></div>
       </div>

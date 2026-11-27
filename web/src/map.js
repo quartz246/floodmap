@@ -1,9 +1,12 @@
 // Map tab: MapLibre GL JS + OSM PMTiles basemap, FEMA zones (pack polygons offline, FEMA NFHL raster online at
 // z>=11 like iOS), NWS alert polygons, NWPS gauges, shelters, the safe route with risky parts in orange, the spot pin.
 import * as maplibregl from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+maplibregl.setWorkerUrl(workerUrl);
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { store } from './store.js';
-import { buildStyle, ATTRIBUTION } from './basemap.js';
+import { buildStyle, ATTRIBUTION, NATIONAL_URL } from './basemap.js';
+import { isCached, MAP_CACHE } from './files.js';
 import { RISK_COLOR, G, CAT_COLOR, CAT_LABEL, shelterInFlood, shelterTitle, shelterAddress } from './flood.js';
 
 const FEMA = 'https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/export';
@@ -15,7 +18,10 @@ export class FloodMap {
 
   async init() {
     const t0 = performance.now();
-    const style = await buildStyle(maplibregl, store.regions.filter(r => r.manifest.files[`basemap_${r.id}.pmtiles`]).map(r => ({ id: r.id, url: store.packUrl(r, `basemap_${r.id}.pmtiles`) })));
+    // Offline, only archives saved on this device go in the style (the others would only fail to load).
+    const counties = store.regions.filter(r => r.manifest.files[`basemap_${r.id}.pmtiles`] && (store.online || store.saved[r.fips]));
+    const national = store.online || await isCached(NATIONAL_URL, MAP_CACHE);
+    const style = await buildStyle(maplibregl, counties.map(r => ({ id: r.id, url: store.packUrl(r, `basemap_${r.id}.pmtiles`) })), { national });
     const p = store.point;
     this.map = new maplibregl.Map({
       container: this.el, style, center: p ?? [-96.5, 39], zoom: p ? 14 : 3, attributionControl: false, maxPitch: 0,

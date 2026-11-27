@@ -2,7 +2,7 @@
 // offline cache (saved places), Remote Config (depth bands, routing penalties, model name), AI Logic.
 // Without VITE_FIREBASE_CONFIG the app runs device-only: packs, routing and the on-device assistant still work.
 import { initializeApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, ReCaptchaV3Provider } from 'firebase/app-check';
 import { getAuth, signInAnonymously } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, deleteDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { getRemoteConfig, fetchAndActivate, getValue } from 'firebase/remote-config';
@@ -15,14 +15,16 @@ const config = raw ? JSON.parse(raw) : { apiKey: 'demo', projectId: 'demo-floodm
 export const app = initializeApp(config);
 export const status = { appCheck: 'off', auth: 'off', rc: 'defaults', uid: null };
 
-const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
+// App Check (Firebase AI Logic is enforced on this project): reCAPTCHA Enterprise or reCAPTCHA v3 site key from the
+// build env (site keys are public), or, in dev only, a debug token registered in the console.
+const entKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY, v3Key = import.meta.env.VITE_RECAPTCHA_V3_SITE_KEY;
+const debug = import.meta.env.DEV && import.meta.env.VITE_APPCHECK_DEBUG;
 if (cloudEnabled) {
-  // Dev only: a registered App Check debug token from .env.development.local; never in a production build.
-  if (import.meta.env.DEV && import.meta.env.VITE_APPCHECK_DEBUG) self.FIREBASE_APPCHECK_DEBUG_TOKEN = import.meta.env.VITE_APPCHECK_DEBUG === 'true' ? true : import.meta.env.VITE_APPCHECK_DEBUG;
-  if (siteKey || (import.meta.env.DEV && import.meta.env.VITE_APPCHECK_DEBUG)) {
-    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(siteKey || 'debug-only'), isTokenAutoRefreshEnabled: true });
-    status.appCheck = siteKey ? 'recaptcha-enterprise' : 'debug-token (dev)';
-  } else status.appCheck = 'not configured (needs a reCAPTCHA Enterprise site key)';
+  if (debug) self.FIREBASE_APPCHECK_DEBUG_TOKEN = debug === 'true' ? true : debug; // never in a production build
+  if (entKey || v3Key || debug) {
+    initializeAppCheck(app, { provider: entKey ? new ReCaptchaEnterpriseProvider(entKey) : v3Key ? new ReCaptchaV3Provider(v3Key) : new ReCaptchaEnterpriseProvider('debug-only'), isTokenAutoRefreshEnabled: true });
+    status.appCheck = entKey ? 'reCAPTCHA Enterprise' : v3Key ? 'reCAPTCHA v3' : 'debug token (dev build)';
+  } else status.appCheck = 'not configured: cloud Gemini is refused until a reCAPTCHA site key is set';
 }
 
 export const ai = getAI(app, { backend: new GoogleAIBackend() });

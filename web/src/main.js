@@ -23,14 +23,18 @@ function setTab(t) {
 }
 document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 
-async function ensureMap() {
-  if (fmap) return fmap;
-  const { FloodMap } = await import('./map.js');
-  fmap = new FloodMap($('#map'));
-  fmap.onPick = p => { store.setSpot({ type: 'pin', p }); };
-  await fmap.init();
-  $('#zone-mode').value = fmap.zoneMode;
-  return fmap;
+let mapP;
+function ensureMap() {
+  mapP ??= (async () => {
+    const { FloodMap } = await import('./map.js');
+    const m = new FloodMap($('#map'));
+    m.onPick = p => { store.setSpot({ type: 'pin', p }); };
+    await m.init();
+    fmap = m;
+    $('#zone-mode').value = m.zoneMode;
+    return m;
+  })();
+  return mapP;
 }
 
 // ---------- place picker ----------

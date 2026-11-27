@@ -38,11 +38,11 @@ export function installProtocol(maplibregl) {
 export const NATIONAL_URL = `${HOST}basemap/basemap_us.pmtiles`;
 
 /** Style: national archive first, then each county archive (county layers from z6 draw over the national ones). */
-export async function buildStyle(maplibregl, counties) {
+export async function buildStyle(maplibregl, counties, { national = true } = {}) {
   const t0 = performance.now();
   const p = installProtocol(maplibregl);
   const tmpl = await assetJSON(`${HOST}basemap/protomaps_dark_layers.json`);
-  const arch = [{ id: 'us', url: NATIONAL_URL, cache: MAP_CACHE }, ...counties.filter(c => c.url).map(c => ({ id: c.id, url: c.url, cache: PACK_CACHE }))];
+  const arch = [...(national ? [{ id: 'us', url: NATIONAL_URL, cache: MAP_CACHE }] : []), ...counties.filter(c => c.url).map(c => ({ id: c.id, url: c.url, cache: PACK_CACHE }))];
   const sources = {}, layers = [];
   arch.forEach((a, i) => {
     const url = a.url;
