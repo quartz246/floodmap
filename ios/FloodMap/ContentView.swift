@@ -24,7 +24,7 @@ struct ContentView: View {
                 .padding(12).foregroundStyle(.white).background(Color.warn)
             }
             TabView(selection: $tab) {
-                Tab("Here", systemImage: "figure.stand", value: 0) { HereView(store: store, picking: $picking) }
+                Tab("Here", systemImage: "figure.stand", value: 0) { HereView(store: store, picking: $picking, goMap: { tab = 1 }) }
                 Tab("Map", systemImage: "map.fill", value: 1) { MapScreen(store: store, picking: $picking) }
                 Tab("Ask", systemImage: "bubble.left.and.text.bubble.right.fill", value: 2) { AskView(store: store) }
                 Tab("Live", systemImage: "dot.radiowaves.left.and.right", value: 3) { LiveView(store: store) }
@@ -61,13 +61,13 @@ struct StatusBanner: View {
             HStack(spacing: 10) {
                 Image(systemName: store.online ? "wifi" : "wifi.slash").font(.headline.weight(.bold))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(store.online ? "ONLINE" : "OFFLINE").font(.headline.weight(.heavy))
-                    Text(subtitle(ctx.date)).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(store.online ? "ONLINE" : "OFFLINE").font(store.online ? .headline.weight(.heavy) : .title2.weight(.black))
+                    Text(subtitle(ctx.date)).font(store.online ? .caption.weight(.semibold) : .subheadline.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7)
                 }
                 Spacer()
                 if store.isSimulated { Text("SIMULATED\nLOCATION").font(.caption2.weight(.heavy)).multilineTextAlignment(.trailing) }
             }
-            .padding(.horizontal, 16).padding(.vertical, 8)
+            .padding(.horizontal, 16).padding(.vertical, store.online ? 8 : 12)
             .foregroundStyle(store.online ? Color.white : Color.black)
             .background(store.online ? Color(white: 0.16) : Color.yellow)
         }
@@ -84,9 +84,9 @@ struct StatusBanner: View {
 struct HereView: View {
     let store: Store
     @Binding var picking: Bool
+    var goMap: () -> Void = {}
     @State private var scrolled = false
-    @State private var routeTo: SearchItem?
-    @State private var choosing = false
+    @State private var zoneOpen = false
 
     var body: some View {
         ScrollViewReader { sv in
@@ -94,29 +94,28 @@ struct HereView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if store.locationOff { LocationCard(store: store) }
                     PlaceButton(store: store, picking: $picking)
-                    if let p = store.point, !CloudStore.shared.places.contains(where: { Geo.dist($0.point, p) < 30 }) {
-                        Button {
-                            CloudStore.shared.save(name: store.spotLabel, at: p)
-                        } label: {
-                            Label("Save this place (keeps its county map offline)", systemImage: "star.fill").font(.headline).frame(maxWidth: .infinity).padding(12)
-                                .background(Color.card, in: .rect(cornerRadius: 14))
-                        }.buttonStyle(.plain)
-                    }
                     if let r = store.report {
-                        ZoneCard(report: r)
+                        // 1. the answer: how deep, on a person
+                        DepthHero(report: r, kind: Binding(get: { store.scenario }, set: { store.scenario = $0 })).id("person")
+                        // 2. the action
+                        SafetyActions(store: store, afterRoute: goMap)
+                        // 3. zone + alerts + data age, short; details one tap away
                         ForEach(store.alertsHere) { AlertCard(alert: $0) }
-                        WaterCard(report: r, kind: Binding(get: { store.scenario }, set: { store.scenario = $0 })).id("person")
-                        if let s = store.nearestShelters(1).first {
-                            ShelterRow(shelter: s.0, meters: s.1, from: r.point)
-                            Button { routeTo = SearchItem(name: s.0.title, kind: s.0.open ? "open shelter" : "designated shelter", p: Pt(x: s.0.lon, y: s.0.lat)) } label: {
-                                Label("Safe route there (avoids flooded roads)", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
-                                    .font(.title3.weight(.bold)).frame(maxWidth: .infinity).padding(14)
-                                    .background(Color.blue, in: .rect(cornerRadius: 14)).foregroundStyle(.white)
-                            }.buttonStyle(.plain)
-                            Button { choosing = true } label: {
-                                Label("Choose another shelter", systemImage: "list.bullet").font(.headline).frame(maxWidth: .infinity).padding(10)
-                                    .background(Color.card, in: .rect(cornerRadius: 14))
-                            }.buttonStyle(.plain)
+                        Button { zoneOpen.toggle() } label: {
+                            HStack {
+                                Circle().fill(r.risk.map { Color(uiColor: Palette.risk($0)) } ?? .gray).frame(width: 18, height: 18)
+                                Text(r.zone.map { "Zone \($0.zone) · \($0.risk.title.lowercased())" } ?? "No FEMA zone data").font(.title3.weight(.bold))
+                                Spacer()
+                                Image(systemName: zoneOpen ? "chevron.up" : "chevron.down")
+                            }
+                            .frame(minHeight: 52).padding(.horizontal, 14).background(Color.card, in: .rect(cornerRadius: 14)).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        if zoneOpen { ZoneCard(report: r) }
+                        if let d = store.feedsAsOf {
+                            Text("Data as of \(When.short(d)) (\(When.age(d)))\(store.online ? "" : " · saved on this phone")").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        if let p = store.point, !CloudStore.shared.places.contains(where: { Geo.dist($0.point, p) < 30 }) {
+                            SecondButton(title: "Save this place", icon: "star") { CloudStore.shared.save(name: store.spotLabel, at: p) }
                         }
                     } else if !store.locationOff {
                         Text("Finding your location…")
@@ -127,8 +126,6 @@ struct HereView: View {
                 .padding(16)
             }
             .background(Color.black)
-            .sheet(item: $routeTo) { RouteSheet(store: store, presetTo: $0) }
-            .sheet(isPresented: $choosing) { RouteSheet(store: store, openShelters: true) }
             .onChange(of: store.report?.label) { _, _ in scrollIfAsked(sv) }
             .onAppear { scrollIfAsked(sv) }
         }
@@ -331,6 +328,14 @@ struct MapScreen: View {
         return store.online && !covered
     }
 
+    /// "Hoboken NJ … · Zone AE · as of 8:41"
+    var statusText: String {
+        let place = store.spotLabel.components(separatedBy: ":").first ?? store.spotLabel
+        let zone = store.report?.zone.map { "Zone \($0.zone)" } ?? "No zone data"
+        let age = store.feedsAsOf.map { "as of \(When.short($0))" } ?? "no live data"
+        return "\(place) · \(zone) · \(age)"
+    }
+
     var body: some View {
         let loaded = store.regions.compactMap { store.regionData[$0.id] }
         let gs = (store.gauges?.value.gauges.values).map { Array($0) } ?? []
@@ -346,7 +351,7 @@ struct MapScreen: View {
                     .ignoresSafeArea(edges: .horizontal)
                     .overlay(alignment: .bottomLeading) {
                         Text(Basemap.attribution).font(.caption2.weight(.semibold)).padding(6)
-                            .background(.ultraThinMaterial, in: .rect(cornerRadius: 6)).padding(.leading, 8).padding(.bottom, 150)
+                            .background(.ultraThinMaterial, in: .rect(cornerRadius: 6)).padding(.leading, 8).padding(.bottom, 200)
                     }
             } else {
             FloodMapView(regions: loaded, showOutline: outline, femaTiles: fema, states: store.states, national: store.national?.value,
@@ -377,10 +382,12 @@ struct MapScreen: View {
                                 Text("Apple Maps (current)").tag("apple")
                                 Text("OpenStreetMap (MapLibre)").tag("osm")
                             }
-                        } label: { Image(systemName: "square.3.layers.3d").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
-                        Button { recenter += 1 } label: { Image(systemName: "scope").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
-                        Button { picking = true } label: { Image(systemName: "mappin.and.ellipse").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
-                        Button { directions = true } label: { Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").font(.title2).padding(12).background(.ultraThinMaterial, in: .circle) }
+                            Button { picking = true } label: { Label("Change place", systemImage: "mappin.and.ellipse") }
+                            Button { directions = true } label: { Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") }
+                        } label: { Image(systemName: "square.3.layers.3d").font(.title2).frame(width: 56, height: 56).background(.ultraThinMaterial, in: .circle) }
+                        .accessibilityLabel("Layers and options")
+                        Button { recenter += 1 } label: { Image(systemName: "location.fill").font(.title2).frame(width: 56, height: 56).background(.ultraThinMaterial, in: .circle) }
+                        .accessibilityLabel("Locate me")
                     }
                 }
                 if fema && zoom < 10.5 && Router.shared.current == nil && !TileStats.shared.recentlyDrawn {
@@ -393,10 +400,14 @@ struct MapScreen: View {
             .padding(12)
         }
         .overlay(alignment: .bottom) {
-            VStack(spacing: 0) {
-                if let r = Router.shared.current { RouteCard(route: r, online: store.online, steps: { directions = true }).padding(.horizontal, 10) }
-                MapFooter(store: store, fema: fema, outline: outline, osm: engine == "osm", zoom: zoom)
+            VStack(spacing: 8) {
+                if let r = Router.shared.current { RouteCard(route: r, online: store.online, steps: { directions = true }) }
+                else if store.report != nil { SafetyActions(store: store) }
+                StatusLine(text: statusText) {
+                    MapFooter(store: store, fema: fema, outline: outline, osm: engine == "osm", zoom: zoom)
+                }
             }
+            .padding(.horizontal, 10).padding(.bottom, 6)
         }
         .onAppear { store.loadAllRegions() }
         .task { roads = await Router.shared.graphForMap() }
@@ -487,19 +498,26 @@ struct RouteCard: View {
         return "\(name) · \(Say.mi(route.meters)) · \(Say.minutes(route.seconds).replacingOccurrences(of: "about ", with: "")) · \(risk)"
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(expanded ? route.summary : short).font(.subheadline.weight(.bold)).lineLimit(expanded ? nil : 2)
-                .fixedSize(horizontal: false, vertical: true)
-                .onTapGesture { expanded.toggle() }
-            HStack {
-                if online { Button { if let u = route.googleURL { UIApplication.shared.open(u) } } label: { Text("Google Maps").font(.headline) } }
-                Button { steps() } label: { Text("Steps").font(.headline) }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top) {
+                Text(expanded ? route.summary : short).font(.title3.weight(.bold)).lineLimit(expanded ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button { expanded.toggle() } label: { Image(systemName: expanded ? "chevron.down" : "chevron.up").font(.headline) }
-                Button { Router.shared.clear() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
+                Button { Router.shared.clear() } label: { Image(systemName: "xmark.circle.fill").font(.title).frame(width: 44, height: 44) }
+                    .accessibilityLabel("Close route")
+            }
+            .contentShape(Rectangle()).onTapGesture { expanded.toggle() }
+            if online {
+                BigButton(title: "Open in Google Maps", icon: "arrow.up.forward.app.fill") { if let u = route.googleURL { UIApplication.shared.open(u) } }
+            } else {
+                Text("Offline: follow the steps; Google Maps needs a connection.").font(.subheadline.weight(.semibold))
+            }
+            HStack(spacing: 10) {
+                SecondButton(title: "Steps", icon: "list.number") { steps() }
+                SecondButton(title: expanded ? "Less" : "Why this route", icon: expanded ? "chevron.down" : "info.circle") { expanded.toggle() }
             }
         }
-        .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 12))
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 16))
     }
 }
 

@@ -49,7 +49,7 @@ struct AskView: View {
     @AppStorage("speakAnswers") private var speak = true
     @FocusState private var typing: Bool
 
-    static let examples = ["Am I in a flood zone?", "How deep could it get here?", "Where's the nearest shelter?", "Is the river rising?", "What should I do now?"]
+    static let examples = ["Am I in a flood zone?", "How deep could it get here?", "Where's the nearest shelter?", "How do I get there safely?"]
 
     var body: some View {
         NavigationStack {
@@ -69,11 +69,17 @@ struct AskView: View {
                     }
                     .onChange(of: lines.count) { _, _ in if let last = lines.last { withAnimation { sv.scrollTo(last.id, anchor: .bottom) } } }
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack { ForEach(Self.examples, id: \.self) { q in Button(q) { send(q) }.buttonStyle(.bordered).font(.headline).disabled(busy) } }
-                        .padding(.horizontal, 16)
+                // 4 big suggestion chips (2 x 2), 56 pt tall
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    ForEach(Self.examples, id: \.self) { q in
+                        Button { send(q) } label: {
+                            Text(q).font(.headline).multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 56).padding(.horizontal, 6)
+                                .background(Color.card, in: .rect(cornerRadius: 14)).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).disabled(busy)
+                    }
                 }
-                .padding(.vertical, 6)
+                .padding(.horizontal, 16).padding(.vertical, 6)
                 HStack(spacing: 10) {
                     TextField("Type a question", text: $input, axis: .vertical)
                         .font(.title3).lineLimit(1...3).focused($typing)
@@ -125,7 +131,8 @@ struct Bubble: View {
                         if let ms = line.ms { Text(String(format: "%.1f s", Double(ms) / 1000)).font(.caption).foregroundStyle(.secondary) }
                     }
                 }
-                Text(line.text).font(.title3).textSelection(.enabled)
+                if line.mine { Text(line.text).font(.title3).textSelection(.enabled) }
+                else { Text(boldKeyNumber(line.text)).font(.title2).textSelection(.enabled) }
             }
             .padding(14)
             .background(line.mine ? Color.blue.opacity(0.35) : Color.card, in: .rect(cornerRadius: 16))
@@ -140,7 +147,8 @@ struct TalkButton: View {
     @State private var pressing = false
     var body: some View {
         Image(systemName: listener.listening ? "waveform.circle.fill" : "mic.circle.fill")
-            .font(.system(size: 52)).foregroundStyle(listener.listening ? .red : .blue)
+            .font(.system(size: 72)).foregroundStyle(listener.listening ? .red : .blue)
+            .frame(minWidth: 80, minHeight: 80)
             .accessibilityLabel("Hold to talk")
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { _ in if !pressing { pressing = true; Speaker.shared.stop(); listener.start() } }
