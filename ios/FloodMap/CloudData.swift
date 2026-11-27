@@ -216,6 +216,7 @@ final class PackManager {
     func wanted() -> [String: String] {
         var w: [String: String] = [:]
         if let g = Store.shared.gpsPoint, let c = Counties.at(g) { w[c.fips] = "home" }
+        if Store.shared.isSimulated, let p = Store.shared.point, let c = Counties.at(p) { w[c.fips] = w[c.fips] ?? "demo spot" }
         for p in CloudStore.shared.places { if let f = p.fips { w[f] = w[f] ?? "saved place" } }
         for c in Counties.list where Store.shared.warningCounties.contains(c.fips) { w[c.fips] = "flood warning" }
         return w
@@ -224,8 +225,10 @@ final class PackManager {
     /// Weekly check, or immediately for a warning / new saved place. Plain HTTPS: no Firebase account needed.
     func refresh(reason: String, force: Bool = false) {
         guard Store.shared.online else { return }
+        let w = wanted()
+        flog.notice("[Flood] packs wanted (\(reason, privacy: .public)): \(w.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: ", "), privacy: .public) installed: \(self.installed.keys.sorted().joined(separator: ","), privacy: .public)")
         let days = Cloud.enabled ? RemoteConfig.remoteConfig()["pack_refresh_days"].numberValue.doubleValue : 7
-        for (fips, why) in wanted() {
+        for (fips, why) in w {
             let stale = Date().timeIntervalSince(lastCheck[fips] ?? .distantPast) > max(1, days) * 86_400
             if force || stale || why == "flood warning" && lastCheck[fips] == nil {
                 Task { await ensure(fips, reason: "\(reason): \(why)") }

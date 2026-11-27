@@ -73,6 +73,7 @@ final class Store {
         states = (Pack.decode(StatesFile.self, "us_states.json")?.rings ?? []).map { $0.compactMap { $0.count >= 2 ? Pt(x: $0[0], y: $0[1]) : nil } }
         flog.notice("[Flood] pack manifest \(self.manifest?.files.count ?? 0) files \(self.manifest?.total_mb ?? 0, format: .fixed(precision: 1)) MB, \(self.manifest?.regions.count ?? 0) regions; gauges \(self.gauges?.value.gauges.count ?? 0) tides \(self.tides?.value.stations.count ?? 0) alerts \(self.alerts?.value.alerts.count ?? 0) shelters \(self.shelters?.value.shelters.count ?? 0) in \(When.ms(since: t0)) ms")
         Live.loadCache(into: self)
+        mergeShelterFlood(from: Pack.decode(ShelterFile.self, "shelters.json")?.shelters ?? [], source: "bundled")
         restoreSpot()
     }
 
@@ -160,6 +161,7 @@ final class Store {
             await MainActor.run {
                 Store.shared.regionData[r.id] = d
                 Store.shared.loading.remove(r.id)
+                Store.shared.computeShelterZones(in: d)
                 Store.shared.refreshReport(reason: "region loaded", force: true)
             }
         }
@@ -181,6 +183,47 @@ final class Store {
         report = Flood.report(at: p, label: spotLabel, data: data, gauges: gauges?.value, liveGround: ground)
         lastReportPoint = p
         if online, pinned == nil, liveGround[key] == nil { Live.fetchGround(self, p) }
+    }
+
+    /// Copy the build-time flood check (zone, ground, BFE, depth) onto the shelters in use. The live/saved
+    /// shelter list can predate the check, so pack data always wins for these fields.
+    func mergeShelterFlood(from src: [Shelter], source: String) {
+        guard var cur = shelters, !src.isEmpty else { return }
+        let byId = Dictionary(src.filter { $0.fld_zone != nil || $0.ground_1m != nil }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var n = 0
+        for i in cur.value.shelters.indices {
+            guard let f = byId[cur.value.shelters[i].id] else { continue }
+            cur.value.shelters[i].fld_zone = f.fld_zone; cur.value.shelters[i].zone_sub = f.zone_sub; cur.value.shelters[i].zone_risk = f.zone_risk
+            cur.value.shelters[i].ground_1m = f.ground_1m; cur.value.shelters[i].bfe = f.bfe; cur.value.shelters[i].depth100 = f.depth100
+            n += 1
+        }
+        shelters = cur
+        let inZone = cur.value.shelters.filter(\.inFloodZone).count
+        flog.notice("[Flood] shelter zone check n=\(n) in_zone=\(inZone) source=\(source, privacy: .public)")
+    }
+
+    /// Shelters still without zone data inside a loaded region: point-in-polygon against its zones, ground from
+    /// its grid and BFE by the FEMA rule, so ranking never relies on a missing check.
+    func computeShelterZones(in d: RegionData) {
+        guard var cur = shelters else { return }
+        var n = 0
+        for i in cur.value.shelters.indices {
+            let s = cur.value.shelters[i]
+            guard s.fld_zone == nil, d.region.contains(lon: s.lon, lat: s.lat) else { continue }
+            let p = Pt(x: s.lon, y: s.lat)
+            guard let z = d.zone(at: p) else { continue }
+            cur.value.shelters[i].fld_zone = z.zone; cur.value.shelters[i].zone_sub = z.subtype; cur.value.shelters[i].zone_risk = z.risk.rawValue
+            let g = s.ground_1m ?? d.elev?.sample(lon: p.x, lat: p.y)
+            cur.value.shelters[i].ground_1m = g
+            if let b = Flood.bfe(at: p, zone: z, lines: d.bfe)?.ft {
+                cur.value.shelters[i].bfe = b
+                if let g { cur.value.shelters[i].depth100 = b - g }
+            }
+            n += 1
+        }
+        guard n > 0 else { return }
+        shelters = cur
+        flog.notice("[Flood] shelter zone check n=\(n) in_zone=\(cur.value.shelters.filter(\.inFloodZone).count) source=computed(\(d.region.id, privacy: .public))")
     }
 
     /// FEMA zone at any point covered by a loaded region (destinations, shelters without a pack check).
@@ -286,6 +329,7 @@ final class Store {
             let have = Set(cur.value.shelters.map(\.id))
             cur.value.shelters += sf.shelters.filter { !have.contains($0.id) }
             shelters = cur
+            mergeShelterFlood(from: sf.shelters, source: "pack \(m.rid) v\(m.version)")
         }
         regionData[m.rid] = nil
         refreshReport(reason: "pack installed", force: true)

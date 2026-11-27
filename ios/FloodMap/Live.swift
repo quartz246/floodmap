@@ -89,6 +89,7 @@ enum Live {
             flog.notice("[Flood] live refresh done in \(When.ms(since: t0)) ms ok=[\(ok.joined(separator: "; "), privacy: .public)] failed=[\(bad.joined(separator: ","), privacy: .public)]")
             refreshing = false
             s.refreshReport(reason: "live refresh", force: true)
+            PackManager.shared.refresh(reason: "after live refresh")
         }
     }
 
