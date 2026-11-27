@@ -76,7 +76,7 @@ struct LiveView: View {
 
                 if let g = store.guidance {
                     Section("Flood safety") {
-                        ForEach(g.now + g.facts + g.driving + g.trapped + g.water, id: \.self) { Text($0).font(.body) }
+                        ForEach(g.all, id: \.self) { Text($0).font(.body) }
                         Text(g.source).font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -102,6 +102,15 @@ struct LiveView: View {
 
 struct GaugeRow: View {
     let n: GaugeNear
+    static func nowLine(_ g: Gauge, _ o: TV) -> String {
+        let stage: String = g.categories.minor.map { " (flood stage " + String(format: "%.1f", $0) + ")" } ?? ""
+        let age: String = o.date.map { When.age($0) } ?? ""
+        return "Now " + String(format: "%.1f", o.v) + " ft" + stage + " · " + age
+    }
+    static func crestLine(_ g: Gauge, _ c: TV) -> String {
+        let when: String = c.date.map { When.short($0) } ?? ""
+        return "Forecast crest " + String(format: "%.1f", c.v) + " ft " + when + " · " + g.category(of: c.v).label
+    }
     var body: some View {
         let g = n.gauge, cat = g.worst
         HStack(alignment: .top, spacing: 10) {
@@ -109,10 +118,8 @@ struct GaugeRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(g.name).font(.headline)
                 Text("\(Geo.miles(n.meters)) away · \(cat.label)").font(.subheadline.weight(.semibold)).foregroundStyle(Color(uiColor: Palette.category(cat)))
-                if let o = g.latest {
-                    Text("Now \(String(format: "%.1f", o.v)) ft\(g.categories.minor.map { " (flood stage \(String(format: "%.1f", $0)))" } ?? "") · \(o.date.map { When.age($0) } ?? "")").font(.subheadline)
-                }
-                if let c = g.crest() { Text("Forecast crest \(String(format: "%.1f", c.v)) ft \(c.date.map(When.short) ?? "") · \(g.category(of: c.v).label)").font(.subheadline) }
+                if let o = g.latest { Text(Self.nowLine(g, o)).font(.subheadline) }
+                if let c = g.crest() { Text(Self.crestLine(g, c)).font(.subheadline) }
             }
         }
     }
@@ -120,15 +127,27 @@ struct GaugeRow: View {
 
 struct TideRow: View {
     let s: TideStation
+    static func waterLine(_ o: TV, _ c: FloodCategory) -> String {
+        let age: String = o.date.map { When.age($0) } ?? ""
+        return "Water " + String(format: "%.2f", o.v) + " ft NAVD88 · " + c.label + " · " + age
+    }
+    static func highLine(_ h: HiLo) -> String {
+        let when: String = h.date.map { When.short($0) } ?? h.t
+        return "Next high tide (astronomical prediction) " + String(format: "%.1f", h.v) + " ft at " + when
+    }
+    static func thresholdLine(_ minor: Double, _ moderate: Double?) -> String {
+        let mod: String = moderate.map { String(format: "%.1f", $0) } ?? "?"
+        return "NWS minor flooding at " + String(format: "%.1f", minor) + " ft, moderate " + mod
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(s.name).font(.headline)
             if let o = s.observed.last {
                 let c = s.category(o.v)
-                Text("Water \(String(format: "%.2f", o.v)) ft NAVD88 · \(c.label) · \(o.date.map { When.age($0) } ?? "")").font(.subheadline).foregroundStyle(Color(uiColor: Palette.category(c)))
+                Text(Self.waterLine(o, c)).font(.subheadline).foregroundStyle(Color(uiColor: Palette.category(c)))
             } else if let e = s.error { Text(e).font(.subheadline) }
-            if let h = s.nextHigh { Text("Next high tide (astronomical prediction) \(String(format: "%.1f", h.v)) ft at \(h.date.map(When.short) ?? h.t)").font(.subheadline) }
-            if let m = s.thresholds_navd88["nws_minor"] { Text("NWS minor flooding at \(String(format: "%.1f", m)) ft, moderate \(s.thresholds_navd88["nws_moderate"].map { String(format: "%.1f", $0) } ?? "?")").font(.caption).foregroundStyle(.secondary) }
+            if let h = s.nextHigh { Text(Self.highLine(h)).font(.subheadline) }
+            if let m = s.thresholds_navd88["nws_minor"] { Text(Self.thresholdLine(m, s.thresholds_navd88["nws_moderate"])).font(.caption).foregroundStyle(.secondary) }
         }
     }
 }

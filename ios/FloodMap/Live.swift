@@ -13,7 +13,7 @@ struct SF: Decodable, Sendable {
 /// snapshot is the floor: the app is never empty.
 @MainActor
 enum Live {
-    static let ua = "floodmap-demo/1.0"
+    nonisolated static let ua = "floodmap-demo/1.0"
     static var pointCodes: [String]? = nil
     private static var refreshing = false
     private static var groundInFlight: Set<String> = []

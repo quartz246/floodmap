@@ -95,7 +95,7 @@
  ],
  "files": {
   "alerts.json": {
-   "fetched": "2026-11-27T06:31:29+00:00",
+   "fetched": "2026-11-27T06:58:52+00:00",
    "source": "NWS api.weather.gov/alerts/active?area=NJ,PA",
    "bytes": 15602
   },
@@ -145,9 +145,9 @@
    "bytes": 420
   },
   "gauges.json": {
-   "fetched": "2026-11-27T06:31:31+00:00",
+   "fetched": "2026-11-27T06:58:52+00:00",
    "source": "NOAA National Water Prediction Service api.water.noaa.gov/nwps/v1",
-   "bytes": 85080
+   "bytes": 85081
   },
   "guidance.json": {
    "fetched": "2026-11-27T06:40:00+00:00",
@@ -180,14 +180,14 @@
    "bytes": 932
   },
   "shelters.json": {
-   "fetched": "2026-11-27T06:31:49+00:00",
+   "fetched": "2026-11-27T06:59:10+00:00",
    "source": "FEMA ESF#6 Shelter System (formerly National Shelter System), gis.fema.gov NSS/FEMA_NSS layers 0 (open) + 5 (all locations)",
    "bytes": 547260
   },
   "tides.json": {
-   "fetched": "2026-11-27T06:31:43+00:00",
+   "fetched": "2026-11-27T06:59:04+00:00",
    "source": "NOAA CO-OPS Tides & Currents api.tidesandcurrents.noaa.gov",
-   "bytes": 7067
+   "bytes": 7003
   },
   "zones_hoboken.json": {
    "fetched": "2026-11-27T06:19:14+00:00",

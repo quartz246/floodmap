@@ -287,6 +287,11 @@ struct ShelterFile: Codable, Sendable { var fetched: String; var source: String;
 struct Guidance: Codable, Sendable {
     let source: String
     let now, facts, driving, trapped, water: [String]
+    var all: [String] {
+        var out: [String] = now
+        out.append(contentsOf: facts); out.append(contentsOf: driving); out.append(contentsOf: trapped); out.append(contentsOf: water)
+        return out
+    }
 }
 
 // MARK: - Loading
