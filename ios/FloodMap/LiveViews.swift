@@ -18,6 +18,18 @@ struct LiveView: View {
                     if let t = Live.lastRefresh { Text("\(Live.lastResult) · \(When.short(t))").font(.footnote).foregroundStyle(.secondary) }
                 }
 
+                Section("Offline county packs") {
+                    let pm = PackManager.shared
+                    if pm.installed.isEmpty { Text(Cloud.enabled ? "No county packs downloaded yet. Built-in areas still work offline." : "Cloud is off in this build: built-in areas only.").font(.subheadline) }
+                    ForEach(pm.installed.values.sorted { $0.fips < $1.fips }, id: \.fips) { m in
+                        Text("\(m.name) · v\(m.version) · \(m.total_bytes / 1024) KB · built \(String(m.built_at.prefix(10)))").font(.subheadline)
+                    }
+                    if !pm.downloading.isEmpty { ProgressView("Downloading \(pm.downloading.sorted().joined(separator: ", "))…") }
+                    if !pm.lastNote.isEmpty { Text(pm.lastNote).font(.caption).foregroundStyle(.secondary) }
+                    Button("Update packs now (home, saved places, warned counties)") { pm.refresh(reason: "button", force: true) }.disabled(!store.online || !Cloud.enabled)
+                    Button("Get flood warning alerts for saved places") { Push.shared.askPermission(); Push.shared.syncTopics() }.disabled(!Cloud.enabled)
+                }
+
                 Section("NWS alerts · NJ + PA") {
                     let all = store.activeAlerts.sorted { ($0.isFlood ? 0 : 1, $0.event) < ($1.isFlood ? 0 : 1, $1.event) }
                     if all.isEmpty { Text("No active alerts in the saved data.").font(.body) }

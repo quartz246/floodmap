@@ -32,7 +32,8 @@ final class Store {
     static let shared = Store()
 
     let manifest: Manifest?
-    var regions: [Region] { manifest?.regions ?? [] }
+    /// Downloaded county packs first (bigger, newer), then the bundled demo regions.
+    var regions: [Region] { PackManager.shared.regions + (manifest?.regions ?? []) }
     var presets: [Preset] { manifest?.presets ?? [] }
 
     var spot: Spot = .gps { didSet { persistSpot(); refreshReport(reason: "spot") } }
@@ -93,6 +94,10 @@ final class Store {
         monitor.start(queue: DispatchQueue(label: "net"))
         startGPS()
         refreshReport(reason: "start")
+        RemoteSettings.start()
+        CloudStore.shared.listenPlaces()
+        watchCloud()
+        PackManager.shared.refresh(reason: "launch")
     }
 
     private func startGPS() {
@@ -171,6 +176,7 @@ final class Store {
         report = Flood.report(at: p, label: spotLabel, data: data, gauges: gauges?.value, liveGround: liveGround[key])
         lastReportPoint = p
         if online, liveGround[key] == nil { Live.fetchGround(self, p) }
+        if let c = Counties.at(p) { CloudStore.shared.watch([c.fips]) }
     }
 
     // MARK: alerts / shelters near me
@@ -183,7 +189,9 @@ final class Store {
         if case .preset(let p) = spot { [p.zone, p.county].compactMap { $0 }.forEach { codes.insert($0) } }
         if let r = currentRegion { presets.filter { $0.region == r.id }.forEach { p in [p.zone, p.county].compactMap { $0 }.forEach { codes.insert($0) } } }
         if let z = Live.pointCodes { z.forEach { codes.insert($0) } }
-        return a.filter { $0.active && !Set($0.ugc).isDisjoint(with: codes) }
+        var out = a.filter { $0.active && !Set($0.ugc).isDisjoint(with: codes) }
+        if let p = point { for c in cloudAlerts(at: p) where !out.contains(where: { $0.id == c.id }) { out.append(c) } }
+        return out
     }
 
     var activeAlerts: [NWSAlert] { (alerts?.value.alerts ?? []).filter(\.active) }
@@ -233,6 +241,69 @@ final class Store {
     }
 
     func loadAllRegions() { regions.forEach(ensureLoaded) }
+
+    var gpsPoint: Pt? { gpsCoord.map { Pt(x: $0.longitude, y: $0.latitude) } }
+
+    /// Counties (FIPS) under an active NWS flood warning: county-coded alerts, plus the cloud summaries.
+    var warningCounties: Set<String> {
+        var out = Set<String>()
+        for a in activeAlerts where a.isFlood && a.event.localizedCaseInsensitiveContains("warning") {
+            for c in Counties.list where a.ugc.contains(c.ugc) { out.insert(c.fips) }
+        }
+        for (f, l) in CloudStore.shared.live where l.alerts.contains(where: { $0.isFlood && $0.active && $0.event.localizedCaseInsensitiveContains("warning") }) { out.insert(f) }
+        return out
+    }
+
+    /// Listen to the cloud live summaries for the spot's county and every saved place's county.
+    func watchCloud() {
+        var f = Set(CloudStore.shared.places.compactMap(\.fips))
+        if let p = point, let c = Counties.at(p) { f.insert(c.fips) }
+        CloudStore.shared.watch(f)
+    }
+
+    /// A cloud summary (regions/{fips}/live/summary) newer than our own fetch replaces gauge readings
+    /// and shelter open status; its alerts are matched to the spot by county.
+    func mergeCloud(_ c: CloudLive) {
+        guard let up = c.updated else { return }
+        if var g = gauges, (g.fetched ?? .distantPast) < up {
+            var n = 0
+            for (lid, v) in c.gauges {
+                guard var gauge = g.value.gauges[lid] else { continue }
+                if !v.series.isEmpty { gauge.observed = Series(issued: nil, data: v.series + (v.obs.map { [$0] } ?? [])) }
+                else if let o = v.obs { gauge.observed = Series(issued: nil, data: gauge.observed.data + [o]) }
+                if let cr = v.crest { gauge.forecast = Series(issued: gauge.forecast.issued, data: [cr]) }
+                g.value.gauges[lid] = gauge; n += 1
+            }
+            if n > 0 { g.fetched = up; g.origin = .live; gauges = g }
+        }
+        if var s = shelters, (s.fetched ?? .distantPast) < up {
+            let open = Set(c.openShelters)
+            for i in s.value.shelters.indices where open.contains(s.value.shelters[i].id) { s.value.shelters[i].open = true }
+            shelters = s
+        }
+        refreshReport(reason: "cloud live", force: true)
+    }
+
+    func cloudAlerts(at p: Pt) -> [NWSAlert] {
+        guard let c = Counties.at(p) else { return [] }
+        return (CloudStore.shared.live[c.fips]?.alerts ?? []).filter(\.active)
+    }
+
+    /// A county pack arrived: add its gauges and shelters, and recompute the spot (it may now be covered).
+    func packInstalled(_ m: PackManifest) {
+        if let g = Pack.decode(GaugeFile.self, "gauges_\(m.rid).json"), var cur = gauges {
+            for (k, v) in g.gauges where cur.value.gauges[k] == nil { cur.value.gauges[k] = v }
+            cur.value.regions[m.rid] = Array(g.gauges.keys)
+            gauges = cur
+        }
+        if let sf = Pack.decode(ShelterFile.self, "shelters_\(m.rid).json"), var cur = shelters {
+            let have = Set(cur.value.shelters.map(\.id))
+            cur.value.shelters += sf.shelters.filter { !have.contains($0.id) }
+            shelters = cur
+        }
+        regionData[m.rid] = nil
+        refreshReport(reason: "pack installed", force: true)
+    }
 
     var locationAuth: CLAuthorizationStatus { locator.authorizationStatus }
     /// GPS can't be used: denied/restricted, or never asked while on a demo place.

@@ -64,23 +64,20 @@ enum Depth {
     static let adultFt = 5.75  // 5'9"
     static let doorFt = 80.0 / 12
 
-    /// Body landmarks for a 5'9" adult, in feet above the ground.
-    static let marks: [(name: String, ft: Double)] = [("ankle", 0.4), ("knee", 1.6), ("waist", 3.3), ("chest", 4.2), ("shoulder", 4.7), ("neck", 5.0), ("head", 5.75)]
+    /// Body landmarks for a 5'9" adult, in feet above the ground (Remote Config "depth_bands" can replace them).
+    nonisolated(unsafe) static var marks: [(name: String, ft: Double)] = [("ankle", 0.4), ("knee", 1.6), ("waist", 3.3), ("chest", 4.2), ("shoulder", 4.7), ("neck", 5.0), ("head", 5.75)]
 
     /// Where the water reaches on a 5'9" adult. Between two landmarks it names both ("Chest to shoulder-deep");
     /// a landmark is the upper bound of its band, so 4.7 ft is chest to shoulder, not neck.
     static func band(_ ft: Double) -> String {
-        switch ft {
-        case ..<0.05: "Dry at ground level"
-        case ...0.4: "Ankle-deep"
-        case ...1.6: "Ankle to knee-deep"
-        case ...3.3: "Knee to waist-deep"
-        case ...4.2: "Waist to chest-deep"
-        case ...4.7: "Chest to shoulder-deep"
-        case ...5.0: "Shoulder to neck-deep"
-        case ..<5.75: "Neck-deep, over the mouth"
-        default: "Over an adult's head"
+        if ft < 0.05 { return "Dry at ground level" }
+        let m = marks
+        for i in m.indices where ft <= m[i].ft {
+            if i == 0 { return "\(m[0].name.capitalized)-deep" }
+            if m[i].name == "head" { return "\(m[i - 1].name.capitalized)-deep, over the mouth" }
+            return "\(m[i - 1].name.capitalized) to \(m[i].name)-deep"
         }
+        return "Over an adult's head"
     }
 
     static func phrase(_ ft: Double) -> String {

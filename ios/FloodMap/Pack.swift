@@ -297,7 +297,14 @@ struct Guidance: Codable, Sendable {
 // MARK: - Loading
 
 enum Pack {
+    /// Downloaded county pack folders (searched before the bundle).
+    nonisolated(unsafe) static var extraDirs: [URL] = []
+
     static func url(_ name: String) -> URL? {
+        for d in extraDirs {
+            let u = d.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: u.path) { return u }
+        }
         let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
         return Bundle.main.url(forResource: base, withExtension: ext, subdirectory: "pack")
     }

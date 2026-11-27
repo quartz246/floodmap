@@ -5,6 +5,7 @@ let log = Logger(subsystem: "com.viabox.floodmap", category: "Flood")
 
 @main
 struct FloodMapApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     init() {
         log.notice("[Flood] launch version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?", privacy: .public)")
         Cloud.configure()

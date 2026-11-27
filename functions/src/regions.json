@@ -1,0 +1,6 @@
+[
+ {"fips": "34017", "name": "Hudson County, NJ", "state": "NJ", "bbox": [-74.166, 40.643, -73.984, 40.823], "gauges": ["BATN6"], "tides": ["8518750"]},
+ {"fips": "42101", "name": "Philadelphia County, PA", "state": "PA", "bbox": [-75.2803, 39.867, -74.9558, 40.1379], "gauges": ["PHBP1", "PADP1", "PHDP1", "DRCP1"], "tides": ["8545240"]},
+ {"fips": "34009", "name": "Cape May County, NJ", "state": "NJ", "bbox": [-75.05, 38.85, -74.54, 39.33], "gauges": ["ONCN4", "SICN4", "AVLN4"], "tides": ["8534720", "8536110"]},
+ {"fips": "34035", "name": "Somerset County, NJ", "state": "NJ", "bbox": [-74.80, 40.40, -74.46, 40.78], "gauges": ["MNVN4", "WETN4", "BDKN4", "MITN4"], "tides": []}
+]

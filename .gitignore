@@ -7,3 +7,5 @@ ios/FloodMap.xcodeproj/xcuserdata/
 ios/FloodMap.xcodeproj/project.xcworkspace/xcuserdata/
 .DS_Store
 __pycache__/
+data/osm/
+data/packs/

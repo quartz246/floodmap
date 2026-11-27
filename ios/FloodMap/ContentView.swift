@@ -83,6 +83,15 @@ struct HereView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if store.locationOff { LocationCard(store: store) }
                     PlaceButton(store: store, picking: $picking)
+                    if let p = store.point, !CloudStore.shared.places.contains(where: { Geo.dist($0.point, p) < 30 }) {
+                        Button {
+                            CloudStore.shared.save(name: store.spotLabel, at: p)
+                            Push.shared.askPermission()
+                        } label: {
+                            Label("Save this place · get flood warnings for it", systemImage: "star.fill").font(.headline).frame(maxWidth: .infinity).padding(12)
+                                .background(Color.card, in: .rect(cornerRadius: 14))
+                        }.buttonStyle(.plain)
+                    }
                     if let r = store.report {
                         ZoneCard(report: r)
                         ForEach(store.alertsHere) { AlertCard(alert: $0) }
@@ -237,6 +246,16 @@ struct PlacePicker: View {
                         dismiss()
                     } label: {
                         Label(store.locationOff ? "Use my location (turn on in Settings)" : "My location (GPS)", systemImage: "location.fill").font(.title3.weight(.semibold))
+                    }
+                }
+                if !CloudStore.shared.places.isEmpty {
+                    Section("Saved places") {
+                        ForEach(CloudStore.shared.places) { sp in
+                            Button {
+                                store.spot = .pinned(.init(latitude: sp.lat, longitude: sp.lon)); dismiss()
+                            } label: { Label(sp.name, systemImage: "star.fill").font(.title3) }
+                            .swipeActions { Button("Remove", role: .destructive) { CloudStore.shared.remove(sp) } }
+                        }
                     }
                 }
                 Section("Demo places (simulated location)") {
