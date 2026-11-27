@@ -92,9 +92,23 @@ export const Say = {
   },
 
   /** Route card summary and the route tool's sentence (same logic, so the card never contradicts the counts). */
-  route({ to, meters, seconds, mode, blocked, zone, avoided, why = '' }) {
+  route({ to, meters, seconds, mode, blocked, zone, avoided, why = '', underwaterAvoided = 0, underwaterUsed = 0, inund = '' }) {
     const pl = n => (n === 1 ? '' : 's');
     let s = `${to}: ${Say.mi(meters)} by road, ${Say.minutes(seconds)} ${mode === 'walk' ? 'walking' : 'driving'}`;
+    if (inund) {
+      // inundation map in use: only streets the map puts under water count as flooded.
+      // Anything still under water on the chosen route is said first and plainly.
+      if (underwaterUsed > 0) {
+        s += `. ⚠ It crosses ${underwaterUsed} street segment${pl(underwaterUsed)} forecast to be underwater at the crest; no dry way exists (${inund})`;
+        if (underwaterAvoided > 0) s += `. It avoids ${underwaterAvoided} other${pl(underwaterAvoided)}`;
+      } else if (underwaterAvoided > 0) {
+        s += `, avoids ${underwaterAvoided} street segment${pl(underwaterAvoided)} forecast to be underwater at the crest (${inund})`;
+      } else {
+        s += `, no street on this route is forecast underwater (${inund})`;
+      }
+      if (underwaterUsed === 0 && zone > 0) s += `; ${zone} segment${pl(zone)} in a FEMA flood zone but not forecast underwater`;
+      return s + '.' + (why ? ` ${why}` : '');
+    }
     if (blocked > 0) {
       s += avoided > 0
         ? `, avoids ${avoided} flooded road segment${pl(avoided)} but still passes ${blocked} that may be flooded (no fully dry way exists)`

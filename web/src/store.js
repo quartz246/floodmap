@@ -8,6 +8,7 @@ import { getFile, isCached, PACK_CACHE, MAP_CACHE } from './files.js';
 import { kv } from './kv.js';
 import * as Live from './live.js';
 import { googleURL } from './router-core.js';
+import { states as inundStates } from './inundation.js';
 import { saveAssets, NATIONAL_URL } from './basemap.js';
 
 import { DATA, HOST } from './paths.js';
@@ -57,7 +58,7 @@ class Store extends EventTarget {
     this.worker = new Worker(new URL('./router-worker.js', import.meta.url), { type: 'module' });
     this.wseq = 0; this.wpending = new Map();
     this.worker.onmessage = ({ data }) => { const p = this.wpending.get(data.id); if (p) { this.wpending.delete(data.id); data.ok ? p.res(data.v) : p.rej(new Error(data.v)); } };
-    addEventListener('online', () => { this.online = true; console.log('[Flood] network ONLINE'); this.emit(); this.refreshAll('network back'); });
+    addEventListener('online', () => { this.online = true; console.log('[Flood] network ONLINE'); this.emit(); if (!this.liveOff) this.refreshAll('network back'); });
     addEventListener('offline', () => { this.online = false; this.logOfflineAges(); this.emit(); });
   }
 
@@ -75,7 +76,15 @@ class Store extends EventTarget {
     this.elevCheck = elevCheck?.regions ?? {};
     this.gauges = fed(gauges, 'pack snapshot'); this.tides = fed(tides, 'pack snapshot'); this.alerts = fed(alerts, 'pack snapshot');
     this.shelters = fed(shelters, 'pack snapshot'); this.national = fed(national, 'pack snapshot');
-    await this.loadCache();
+    // Test params: ?live=0 keeps the shipped snapshot (no live fetch, no saved copies); ?now=snapshot|ISO pins the
+    // clock used for the inundation level (forecast crest from that time on).
+    const qp = new URLSearchParams(location.search);
+    this.liveOff = qp.get('live') === '0';
+    if (!this.liveOff) await this.loadCache();
+    else this.places = (await kv.get('places'))?.value ?? [];
+    const pin = qp.get('now');
+    if (pin) this.pinnedNow = pin === 'snapshot' ? this.gauges?.fetched ?? null : When.parse(pin);
+    if (this.pinnedNow) console.log(`[Flood] clock pinned to ${this.pinnedNow.toISOString()} for the inundation level`);
     try {
       this.index = await getFile(`${HOST}packs/manifest.json`, { immutable: false });
     } catch (e) { console.warn('[Flood] pack index unavailable', e.message); }
@@ -87,7 +96,7 @@ class Store extends EventTarget {
     console.log(`[Flood] start: ${this.presets.length} demo places, ${this.regions.length} hosted packs, gauges ${Object.keys(this.gauges?.value.gauges ?? {}).length} alerts ${this.alerts?.value.alerts.length ?? 0} shelters ${this.shelters?.value.shelters.length ?? 0} in ${When.ms(t0)} ms`);
     for (const r of this.regions) if (this.saved[r.fips]) this.mergePackFeeds(r);
     this.refreshReport('start');
-    if (this.online) this.refreshAll('launch');
+    if (this.online && !this.liveOff) this.refreshAll('launch');
   }
 
   async loadCache() {
@@ -283,16 +292,19 @@ class Store extends EventTarget {
   async routeTo({ from, fromName, to, toName, mode = 'drive', setCurrent = true }) {
     this.routeBusy = true; this.routeError = null; this.emit();
     try {
-      const res = await this.call('route', { packs: this.routePacks([from, to]), req: { from, fromName, to, toName, mode, rules: this.rules(from) } });
+      const packs = this.routePacks([from, to]);
+      const { libs, note } = await this.inundation(packs.map(p => p.rid), from);
+      const res = await this.call('route', { packs, inund: libs, req: { from, fromName, to, toName, mode, rules: this.rules(from) } });
       if (!res || res.error) {
         this.routeError = res?.error ?? `No ${mode === 'drive' ? 'driving' : 'walking'} route found between these points on the saved road map.`;
         console.warn(`[Flood] route to ${toName} mode=${mode} failed: ${this.routeError}`);
         return null;
       }
-      res.summary = Say.route({ to: res.toName, meters: res.meters, seconds: res.seconds, mode, blocked: res.blockedUsed, zone: res.zoneUsed, avoided: res.avoided, why: res.why });
+      res.inundNote = note;
+      res.summary = routeSay(res);
       res.google = googleURL(res);
       if (setCurrent) { this.route = res; }
-      console.log(`[Flood] route${setCurrent ? '' : ' candidate'} to ${toName} mode=${mode} mi=${fmt(res.meters / 1609.344, 2)} min=${fmt(res.seconds / 60, 1)} blocked_edges=${res.blockedUsed} zone_edges=${res.zoneUsed} avoided_zone_edges=${res.avoided} steps=${res.steps.length} ms=${res.ms}`);
+      console.log(`[Flood] route${setCurrent ? '' : ' candidate'} to ${toName} mode=${mode} mi=${fmt(res.meters / 1609.344, 2)} min=${fmt(res.seconds / 60, 1)} blocked_edges=${res.blockedUsed} zone_edges=${res.zoneUsed} avoided_zone_edges=${res.avoided} underwater_avoided=${res.underwaterAvoided} underwater_used=${res.underwaterUsed} inund=${res.inundNote || 'none'} steps=${res.steps.length} ms=${res.ms}`);
       return res;
     } catch (e) { this.routeError = e.message; return null; } finally { this.routeBusy = false; this.emit(); }
   }
@@ -334,8 +346,9 @@ class Store extends EventTarget {
     best.why = (warned ? 'Nearest shelter by safe route under the active flood warning (flood-zone roads count as blocked).' : 'Nearest shelter by safe route.')
       + (k > 0 ? ` Skipped ${k} closer site${k === 1 ? '' : 's'} in a FEMA flood zone.` : '')
       + (shelterInZone(top.shelter) ? ` Warning: this site is in flood zone ${top.shelter.fld_zone ?? 'A'}${warned ? '; no reachable site outside the flood zone was found' : ''}.` : '');
-    best.summary = Say.route({ to: best.toName, meters: best.meters, seconds: best.seconds, mode, blocked: best.blockedUsed, zone: best.zoneUsed, avoided: best.avoided, why: best.why });
+    best.summary = routeSay(best);
     this.route = best; this.emit();
+    console.log(`[Flood] route to ${best.toName} (chosen) mode=${mode} mi=${fmt(best.meters / 1609.344, 2)} min=${fmt(best.seconds / 60, 1)} underwater_used=${best.underwaterUsed} underwater_avoided=${best.underwaterAvoided} blocked_edges=${best.blockedUsed}`);
     console.log(`[Flood] nearest shelter by safe route: ${best.toName} ${fmt(best.seconds / 60, 1)} min zone=${top.shelter.fld_zone ?? 'not checked'}`);
     return best;
   }
@@ -346,6 +359,41 @@ class Store extends EventTarget {
       if (p[0] >= r.bbox[0] && p[0] <= r.bbox[2] && p[1] >= r.bbox[1] && p[1] <= r.bbox[3]) { const z = this.regionData[r.id]?.zoneAt(p); if (z) return z; }
     }
     return null;
+  }
+
+  /** "Now" for the inundation level: the clock, or pinned (?now=snapshot / ISO time) for reproducible tests. */
+  get now() { return this.pinnedNow ?? new Date(); }
+
+  /** Inundation libraries (docs/PACK_FORMAT.md §13) of these counties with the current level per source, and the
+   * note for the spot's county ("NOAA coastal inundation map, The Battery forecast 6.9 ft"). */
+  async inundation(rids, p) {
+    const libs = [], notes = [];
+    const spotRid = (c => (c ? `c${c.fips}` : null))(Counties.at(p));
+    for (const rid of rids) {
+      const r = this.regions.find(x => x.id === rid);
+      if (!r?.manifest.files[`inund_${rid}.json`]) continue;
+      let lib;
+      try { lib = await getFile(this.packUrl(r, `inund_${rid}.json`)); } catch { continue; }
+      const st = inundStates(lib, this.gauges?.value.gauges, this.now);
+      libs.push({ rid, sources: st.map(x => ({ id: x.source.id, gauge: x.source.gauge, index: x.index, water: x.water, levelText: x.levelText, nLevels: x.source.levels.length,
+        edgesUrl: this.packUrl(r, x.source.edges_file), lowUrl: x.source.lowlying_file ? this.packUrl(r, x.source.lowlying_file) : null })) });
+      if (rid === spotRid) st.forEach(x => notes.push(`${x.label}, ${x.gaugeText}`));
+    }
+    return { libs, note: notes[0] ?? '' };
+  }
+
+  /** Current inundation image per library for the map's "Forecast flooding" layer (loaded packs only). */
+  async inundLayers() {
+    const out = [];
+    for (const r of this.regions) {
+      if (!this.regionData[r.id] || !r.manifest.files[`inund_${r.id}.json`]) continue;
+      let lib; try { lib = await getFile(this.packUrl(r, `inund_${r.id}.json`)); } catch { continue; }
+      for (const st of inundStates(lib, this.gauges?.value.gauges, this.now)) {
+        out.push({ id: `${r.id}-${st.source.id}`, rid: r.id, index: st.index, levelText: st.levelText, note: `${st.label}, ${st.gaugeText}`,
+          url: st.image ? this.packUrl(r, st.image) : null, bbox: st.source.image_bbox, sourceId: st.source.id });
+      }
+    }
+    return out;
   }
 
   clearRoute() { this.route = null; this.emit(); }
@@ -485,6 +533,9 @@ class Store extends EventTarget {
     console.log(`[Flood] network OFFLINE: working from saved data; data ages ${this.ages.map(a => `${a.what}=${a.date ? When.age(a.date) : '?'}(${a.origin})`).join('; ')}`);
   }
 }
+
+const routeSay = r => Say.route({ to: r.toName, meters: r.meters, seconds: r.seconds, mode: r.mode, blocked: r.blockedUsed, zone: r.zoneUsed, avoided: r.avoided, why: r.why,
+  underwaterAvoided: r.underwaterAvoided, underwaterUsed: r.underwaterUsed, inund: r.inundNote });
 
 export const groundKey = p => `${p[1].toFixed(4)},${p[0].toFixed(4)}`;
 

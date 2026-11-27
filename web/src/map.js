@@ -4,9 +4,9 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 maplibregl.setWorkerUrl(workerUrl);
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { store } from './store.js';
+import { store, Counties } from './store.js';
 import { buildStyle, ATTRIBUTION, NATIONAL_URL } from './basemap.js';
-import { isCached, MAP_CACHE } from './files.js';
+import { isCached, MAP_CACHE, getFile } from './files.js';
 import { RISK_COLOR, G, CAT_COLOR, CAT_LABEL, shelterInFlood, shelterTitle, shelterAddress } from './flood.js';
 
 const FEMA = 'https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/export';
@@ -126,8 +126,41 @@ export class FloodMap {
       m.getSource('risky').setData(r ? { type: 'FeatureCollection', features: r.risky.map(x => ({ type: 'Feature', properties: { kind: x.kind }, geometry: { type: 'LineString', coordinates: x.pts } })) } : EMPTY);
       if (r) { const b = new maplibregl.LngLatBounds(); r.points.forEach(p => b.extend(p)); m.fitBounds(b, { padding: 60, duration: 0, maxZoom: 16 }); }
     }
+    this.updateInund();
     const p = store.point;
     if (p) { this.marker.setLngLat(p).addTo(m); if (!this.spotKey || this.spotKey !== p.join()) { const first = !this.spotKey; this.spotKey = p.join(); if (!r) m.jumpTo({ center: p, zoom: first ? m.getZoom() : Math.max(m.getZoom(), 13) }); } }
+  }
+
+  /** "Forecast flooding": the inundation map image for the current/forecast level (blue), per library, plus a legend row. */
+  async updateInund() {
+    const key = `${Object.keys(store.regionData).sort()}|${store.gauges?.fetched}|${store.pinnedNow}`;
+    if (key === this.inundKey || this.inundBusy) return;
+    this.inundBusy = true; this.inundKey = key;
+    try {
+      const layers = await store.inundLayers();
+      const m = this.map;
+      for (const id of this.inundIds ?? []) { if (m.getLayer(id)) m.removeLayer(id); if (m.getSource(id)) m.removeSource(id); }
+      this.inundIds = [];
+      let shown = 0;
+      for (const l of layers) {
+        if (l.index < 0 || !l.url || l.bbox?.length !== 4) continue;
+        const blob = await getFile(l.url, { as: 'blob' }).catch(() => null); // from the device when saved
+        if (!blob) continue;
+        const [w, s, e, n] = l.bbox, id = `inund-${l.id}`;
+        m.addSource(id, { type: 'image', url: URL.createObjectURL(blob), coordinates: [[w, n], [e, n], [e, s], [w, s]] });
+        m.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 0.75, 'raster-fade-duration': 0 } }, 'natalerts-fill');
+        this.inundIds.push(id); shown++;
+      }
+      console.log(`[Flood] map forecast flooding layers=${shown} [${layers.map(l => `${l.sourceId}@${l.levelText}`).join(', ')}]`);
+      const c = store.point && Counties.at(store.point);
+      const here = layers.find(l => c && l.rid === `c${c.fips}`);
+      this.legend ??= Object.assign(document.createElement('div'), { className: 'legend' });
+      this.el.appendChild(this.legend);
+      this.legend.innerHTML = `<details><summary class="lg-title">Legend · forecast flooding</summary><div><span class="sw" style="background:#2878ff"></span>${here ? `${esc(here.note)} → ${esc(here.levelText)}` : 'inundation map (where available)'}</div>
+        <div><span class="sw" style="background:#338cff;opacity:.6"></span>FEMA 100-year zone</div><div><span class="sw" style="background:#ff2a1a"></span>route part forecast underwater / blocked</div></details>`;
+      this.inundShown = shown;
+    } catch (e) { console.warn('[Flood] forecast flooding layer failed', e.message); }
+    finally { this.inundBusy = false; }
   }
 
   click(e) {
@@ -154,7 +187,7 @@ export class FloodMap {
     const near = store.regions.find(r => { const c = m.getCenter(); return c.lng >= r.bbox[0] && c.lng <= r.bbox[2] && c.lat >= r.bbox[1] && c.lat <= r.bbox[3]; });
     const basemapIds = m.getStyle().layers.filter(l => /(_roads_|_water|_buildings|_earth)/.test(l.id)).map(l => l.id);
     this.stats = { zoom: +z.toFixed(1), basemap: q(basemapIds), zones: q(['zones-fill']), route: q(['route']), risky: q(['risky']), shelters: q(['shelters']), gauges: q(['gauges']),
-      fema: this.femaOn && z >= 11, source: near && z >= 6 ? `pmtiles(${near.id})` : 'national', online: store.online };
+      fema: this.femaOn && z >= 11, inund: this.inundShown ?? 0, source: near && z >= 6 ? `pmtiles(${near.id})` : 'national', online: store.online };
     const key = JSON.stringify(this.stats);
     if (key !== this.lastStats) { this.lastStats = key; console.log(`[Flood] map drawn ${key}`); }
   }

@@ -58,6 +58,19 @@ if (run('route')) {
   console.log('ROUTE2', await p.evaluate(() => floodTest.store.route.summary));
 }
 
+if (run('inund')) {
+  // inundation routing, "now" pinned to the shipped gauge snapshot and no live refresh (same check as Android/iOS)
+  for (const [place, to, label] of [['eastwick', '39.912201,-75.253056', 'Colwyn'], ['manayunk', '40.023065,-75.237495', 'Belmont Hills'], ['hoboken', '40.741136,-74.028682', 'St. Peter & Paul']]) {
+    await open(`?place=${place}&live=0&now=snapshot&tab=map&route_to=${encodeURIComponent(to)}`);
+    await p.waitForFunction(() => floodTest.store.route, { timeout: 90000 });
+    const r = await p.evaluate(() => { const r = floodTest.store.route; return { mi: +(r.meters / 1609.344).toFixed(2), min: +(r.seconds / 60).toFixed(1), underwaterUsed: r.underwaterUsed, underwaterAvoided: r.underwaterAvoided, blocked: r.blockedUsed, inund: r.inundNote, summary: r.summary }; });
+    console.log(`INUND ${place} -> ${label}: ${JSON.stringify(r)}`);
+    console.log('CARD', (await p.$eval('#route-card', e => e.innerText)).replace(/\n+/g, ' | ').slice(0, 500));
+    console.log('MAP', JSON.stringify(await mapIdle()));
+    await p.screenshot({ path: shots + `inund_${place}.png` });
+  }
+}
+
 if (run('ask')) {
   await open('?place=hoboken&tab=ask');
   const o = { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };

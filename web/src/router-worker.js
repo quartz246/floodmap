@@ -1,5 +1,5 @@
 // Routing worker: holds the merged road graph and search index off the main thread.
-import { RoadGraph, plan, buildSearch, searchIndex } from './router-core.js';
+import { RoadGraph, plan, buildSearch, searchIndex, addInundation } from './router-core.js';
 import { getFile } from './files.js';
 
 let graph = null, graphKey = '', index = [], loading = null;
@@ -36,6 +36,19 @@ self.onmessage = async ({ data: m }) => {
     if (m.cmd === 'route') {
       const g = await ensure(m.packs);
       if (!g) return reply(true, { error: 'No road map for this area yet.' });
+      const libs = [];
+      for (const lib of m.inund ?? []) {
+        const sources = [];
+        for (const s of lib.sources) {
+          try {
+            const edges = new Uint8Array(await getFile(s.edgesUrl, { as: 'buf' }));
+            const low = s.lowUrl ? new Uint8Array(await getFile(s.lowUrl, { as: 'buf' }).catch(() => new ArrayBuffer(0))) : null;
+            sources.push({ ...s, edges, low });
+          } catch (e) { console.warn(`[Flood] inundation ${lib.rid}/${s.id} unavailable: ${e.message}`); }
+        }
+        libs.push({ rid: lib.rid, sources });
+      }
+      addInundation(m.req.rules, g, libs);
       return reply(true, plan(g, m.req));
     }
     if (m.cmd === 'search') { await ensure(m.packs); return reply(true, searchIndex(index, m.q, m.limit ?? 25)); }

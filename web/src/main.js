@@ -159,7 +159,7 @@ function renderRouteCard() {
   c.hidden = false;
   const destZone = store.zoneAt(r.to);
   c.innerHTML = `<div class="summary ${r.blockedUsed ? 'bad' : r.zoneUsed ? 'mid' : 'good'}">${esc(r.summary)}</div>
-    ${r.note ? `<p class="small">${esc(r.note)}</p>` : ''}
+    ${r.inundNote ? `<p class="${r.underwaterUsed ? 'warn' : 'small'}">${r.underwaterUsed ? `⚠ Still uses ${r.underwaterUsed} street segment${r.underwaterUsed === 1 ? '' : 's'} forecast underwater: no dry way exists.` : r.underwaterAvoided ? `Avoids ${r.underwaterAvoided} segment${r.underwaterAvoided === 1 ? '' : 's'} forecast underwater.` : 'No segment on this route is forecast underwater.'} Water level from the ${esc(r.inundNote)}.</p>` : r.note ? `<p class="small">${esc(r.note)}</p>` : ''}
     ${r.shelter && shelterZoneWarning(r.shelter) ? `<p class="warn">${esc(shelterZoneWarning(r.shelter))}</p>` : ''}
     ${destZone && !r.shelter ? `<p class="small">Destination is in FEMA zone ${esc(destZone.zone)} (${RISK_TITLE[destZone.risk].toLowerCase()}).</p>` : ''}
     <details><summary>${r.steps.length} steps · computed in ${r.ms} ms on this device</summary><ol>${r.steps.map(s => `<li>${esc(s.text)}${s.meters > 0 ? ` · ${Say.mi(s.meters)}` : ''}</li>`).join('')}</ol></details>

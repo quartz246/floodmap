@@ -9,7 +9,7 @@ export class RoadGraph {
     const t0 = performance.now();
     const g = new RoadGraph();
     const lat = [], lon = [], ea = [], eb = [], len = [], flags = [], cls = [], zone = [], ground = [], name = [], gStart = [], gCount = [], gLat = [], gLon = [];
-    g.names = []; g.counties = [];
+    g.names = []; g.counties = []; g.edgeBase = {}; g.edgeCountOf = {};
     const key = new Map();
     for (const pk of packs) {
       const buf = pk.roads;
@@ -29,6 +29,7 @@ export class RoadGraph {
         else { const id = lat.length; key.set(k, id); local[i] = id; lat.push(la); lon.push(lo); }
       }
       const geomBase = gLat.length, eOff = o, gOff = o + nE * 32;
+      g.edgeBase[pk.rid] = ea.length; g.edgeCountOf[pk.rid] = nE;
       for (let i = 0; i < nE; i++) {
         const b = eOff + i * 32;
         ea.push(local[dv.getUint32(b, true)]); eb.push(local[dv.getUint32(b + 4, true)]);
@@ -115,7 +116,26 @@ export const MODE = {
 
 /** Flood rules for one request (built on the page from alerts and gauges). */
 export function defaultRules() {
-  return { sfha: 6, floodway: 20, blockedFactor: 1000, warningCounty: false, hotGauges: [], gaugeRadius: 2000, waterLevels: [] };
+  return { sfha: 6, floodway: 20, blockedFactor: 1000, warningCounty: false, hotGauges: [], gaugeRadius: 2000, waterLevels: [], inund: [] };
+}
+
+export const UNDERWATER = 'forecast underwater (inundation map)';
+
+/** Inundation rules for the counties in the graph: [{rid, sources: [{id, gauge, index, water, levelText, edges: Uint8Array, low: Uint8Array|null}]}]. */
+export function addInundation(rules, g, libs) {
+  rules.inund = [];
+  for (const lib of libs) {
+    const base = g.edgeBase[lib.rid], n = g.edgeCountOf[lib.rid];
+    if (base == null) continue;
+    for (const s of lib.sources) {
+      if (!s.edges || s.edges.length !== n) continue;
+      rules.inund.push({ base, count: n, levels: s.edges, index: s.index, low: s.low?.length === n ? s.low : null });
+      let blocked = 0;
+      if (s.index >= 0) for (const b of s.edges) if (b < 254 && b <= s.index) blocked++;
+      console.log(`[Flood] inundation source=${s.id} gauge=${s.gauge} water=${s.water != null ? s.water.toFixed(2) : '-'} level=${s.levelText} levels=${s.nLevels} blocked_edges=${blocked} county=${lib.rid}`);
+    }
+  }
+  if (!rules.inund.length) console.log('[Flood] inundation: no library for these counties; using the FEMA-zone rule');
 }
 
 /** -> [mult, verdict 'ok'|'zone'|'blocked', why] */
@@ -123,6 +143,22 @@ export function verdict(rules, g, e) {
   if (g.flags[e] & 16) return [1, 'ok', 'bridge'];
   const z = g.zone[e];
   const inSFHA = (z & 1) !== 0;
+  // Inundation library first: blocked only where the map shows water at the current/forecast level;
+  // a covered edge that stays dry gets the ordinary flood-zone penalty, not a block.
+  let covered = false;
+  for (const r of rules.inund ?? []) {
+    if (e < r.base || e >= r.base + r.count) continue;
+    const b = r.levels[e - r.base];
+    if (b === 254) continue;
+    covered = true;
+    if (b < 254 && b <= r.index) return [rules.blockedFactor, 'blocked', UNDERWATER];
+    if (r.low) { const l = r.low[e - r.base]; if (l < 254 && l <= r.index) return [rules.sfha * 2, 'zone', 'low-lying, not connected to the water']; }
+  }
+  if (covered) {
+    if (z & 2) return [rules.floodway, 'zone', 'floodway'];
+    if (inSFHA) return [rules.sfha, 'zone', 'FEMA flood zone'];
+    return [1, 'ok', ''];
+  }
   const p = g.pt(g.ea[e]);
   if (inSFHA && rules.warningCounty) return [rules.blockedFactor, 'blocked', 'flood zone under an active warning'];
   if (inSFHA && rules.hotGauges.some(h => Geo.dist(p, h) <= rules.gaugeRadius)) return [rules.blockedFactor, 'blocked', 'flood zone next to a gauge at flood stage'];
@@ -234,11 +270,13 @@ export function plan(g, { from, fromName, to, toName, mode, rules }) {
   const avoided = plain.filter(([e]) => !safeSet.has(e) && verdict(rules, g, e)[1] !== 'ok').length;
   const stepsList = steps(g, safe, toName);
   const [wps, div] = decisionPoints(g, safe, plain);
+  const underwaterAvoided = plain.filter(([e]) => !safeSet.has(e) && verdict(rules, g, e)[2] === UNDERWATER).length;
+  const underwaterUsed = safe.filter(([e]) => verdict(rules, g, e)[2] === UNDERWATER).length;
   let note = '';
   if (blocked > 0) note = `${blocked} road segment${pl(blocked)} on this route may be flooded and could not be avoided (often right at the start or end). Check before you go.`;
   else if (zoneN > 0) note = `Passes through ${zoneN} segment${pl(zoneN)} in a FEMA flood zone (no active flooding reported there).`;
   return { from, to, fromName, toName, mode, meters, seconds: secs, points: pts, risky, blockedUsed: blocked, zoneUsed: zoneN, avoided,
-    steps: stepsList, ms: Math.round(performance.now() - t0), note, why: '', handoffWaypoints: wps, divergences: div };
+    steps: stepsList, ms: Math.round(performance.now() - t0), note, why: '', handoffWaypoints: wps, divergences: div, underwaterAvoided, underwaterUsed, inundNote: '' };
 }
 
 /** Where the safe route leaves the plain shortest path (Google Maps waypoints), same rules as iOS. */
