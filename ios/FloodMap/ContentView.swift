@@ -474,11 +474,8 @@ struct MapScreen: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
+                // Map view stays clean (owner): no safety buttons and no status line; the route card shows only once a route exists.
                 if let r = Router.shared.current { RouteCard(route: r, online: store.online, steps: { directions = true }) }
-                else if store.report != nil { SafetyActions(store: store) }
-                StatusLine(text: statusText) {
-                    MapFooter(store: store, fema: fema, outline: outline, osm: engine == "osm", zoom: zoom)
-                }
             }
             .padding(.horizontal, 10).padding(.bottom, 6)
         }
