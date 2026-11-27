@@ -14,22 +14,16 @@ Needs a Mac with **Xcode 27** and an iPhone on **iOS 27** (Apple Intelligence on
 
 Data pack: `tools/build_all.sh` (Python, network) rebuilds `ios/FloodMap/Resources/pack/`.
 
-## Cloud data plane (stage E, needs the Blaze plan)
+## Cloud (free Spark plan)
 
-Everything below runs as Firebase's own runtime service account. No service-account key is created or stored.
-
-| Piece | Where | What |
-|---|---|---|
-| `liveFetch` | `functions/src/index.ts`, every 5 min, maxInstances 1, 256 MiB | NWS alerts (by county SAME code), NWPS gauges, CO-OPS tides, FEMA open shelters → `regions/{fips}/live/summary` (no push; the app polls on open and in a silent background refresh) |
-| `packIndex` | Storage trigger on `packs/<fips>/v<n>/manifest.json` | mirrors the pack manifest into Firestore `packs/{fips}` |
-| Rules | `firestore.rules`, `storage.rules` | `regions/*`, `packs/*`: read if signed in, no client writes; `users/{uid}/**`: owner only |
-| Packs | `tools/build_county_pack.py` → `data/packs/<fips>/v<n>/` → `tools/upload_packs.py` | per county: zones, BFE, 3DEP grid, outline, gauges, shelters, road graph |
-
-Local test (real NOAA/FEMA feeds, no Firebase): `cd functions && npm install && npm test`.
-
-Deploy (only after the project is on Blaze; check with `firebase deploy --only functions --dry-run`):
-1. Console → Firestore → Create database (production mode, nam5).
-2. Console → Storage → Get started (default bucket).
-3. `firebase deploy --only firestore:rules,storage,functions --project floodmap-ig67b1`
-4. Upload packs with your own login, no key: `gcloud auth application-default login`, then
-   `.venv/bin/pip install google-cloud-storage && .venv/bin/python tools/upload_packs.py`
+- **Live data:** the app fetches NWS / NWPS / CO-OPS / FEMA directly and keeps each feed on the phone with its
+  "as of" time. No server.
+- **County packs:** Firebase Hosting, https://floodmap-ig67b1.web.app/packs/manifest.json (version, files, sizes,
+  sha256). Build with `tools/build_county_pack.py` + `tools/build_roads.py`, stage with `tools/stage_hosting.py`
+  (drops address indexes over 100k entries), deploy with `firebase deploy --only hosting`. The 4 demo counties
+  also ship inside the app. Measured transfer for all 4 packs: 19.5 MB compressed (Spark allows 360 MB/day).
+- **Firestore:** saved places only (`users/{uid}/places`, owner read/write) plus the client's offline cache.
+  Rules: `firebase deploy --only firestore:rules` once the database exists.
+- **Remote Config:** model name, depth bands, pack list, routing penalties.
+- **functions/** (liveFetch every 5 min -> `regions/{fips}/live/summary`, packIndex): future work, **needs Blaze,
+  not deployed**; the app does not depend on it. Local test: `cd functions && npm install && npm test`.

@@ -6,7 +6,6 @@ import FirebaseCore
 import FirebaseAuth
 import FirebaseFirestore
 import FirebaseRemoteConfig
-import FirebaseStorage
 
 // MARK: - Counties (pack list; Remote Config "pack_list" can replace it)
 
@@ -78,24 +77,11 @@ enum RemoteSettings {
     }
 }
 
-// MARK: - Live summaries written by the liveFetch Cloud Function (regions/{fips}/live/summary)
-
-struct CloudLive: Sendable {
-    let fips: String
-    let updated: Date?
-    let alerts: [NWSAlert]
-    let gauges: [String: (obs: TV?, crest: TV?, series: [TV])]
-    let openShelters: [Int]
-    let fromCache: Bool
-}
-
 @MainActor
 @Observable
 final class CloudStore {
     static let shared = CloudStore()
-    private(set) var live: [String: CloudLive] = [:]
     private(set) var places: [SavedPlace] = []
-    @ObservationIgnored private var listeners: [String: ListenerRegistration] = [:]
     @ObservationIgnored private var placesListener: ListenerRegistration?
 
     init() {
@@ -103,40 +89,6 @@ final class CloudStore {
     }
 
     var uid: String? { Cloud.enabled ? Auth.auth().currentUser?.uid : nil }
-
-    /// Listen to the live summary of each county we care about. Firestore's offline cache keeps the last one.
-    func watch(_ fips: Set<String>) {
-        guard Cloud.enabled else { return }
-        for f in fips where listeners[f] == nil {
-            let t0 = Date()
-            listeners[f] = Firestore.firestore().document("regions/\(f)/live/summary").addSnapshotListener { snap, err in
-                if let err { log.error("[Flood] cloud live \(f, privacy: .public) listen failed: \((err as NSError).localizedDescription, privacy: .public)"); return }
-                guard let snap, let x = snap.data() else { log.notice("[Flood] cloud live \(f, privacy: .public): no document (function not deployed yet?)"); return }
-                let parsed = Self.parse(f, x, cache: snap.metadata.isFromCache)
-                Task { @MainActor in
-                    CloudStore.shared.live[f] = parsed
-                    log.notice("[Flood] cloud live \(f, privacy: .public) alerts=\(parsed.alerts.count) gauges=\(parsed.gauges.count) open_shelters=\(parsed.openShelters.count) updated=\(parsed.updated.map { When.age($0) } ?? "?", privacy: .public) cache=\(parsed.fromCache) after \(When.ms(since: t0)) ms")
-                    Store.shared.mergeCloud(parsed)
-                }
-            }
-        }
-    }
-
-    nonisolated static func parse(_ fips: String, _ x: [String: Any], cache: Bool) -> CloudLive {
-        func tv(_ a: Any?) -> TV? { guard let a = a as? [Any], a.count == 2, let t = a[0] as? String, let v = (a[1] as? NSNumber)?.doubleValue else { return nil }; return TV(t: t, v: v) }
-        let alerts: [NWSAlert] = (x["alerts"] as? [[String: Any]] ?? []).map { a in
-            func s(_ k: String) -> String? { a[k] as? String }
-            return NWSAlert(id: s("id") ?? UUID().uuidString, event: s("event") ?? "", severity: s("severity"), urgency: nil, headline: s("headline") ?? "",
-                            area: s("area") ?? "", ugc: a["ugc"] as? [String] ?? [], sent: s("sent"), effective: nil, onset: s("onset"),
-                            expires: s("expires"), ends: s("ends"), sender: s("sender") ?? "", description: s("description") ?? "", instruction: s("instruction") ?? "")
-        }
-        var gauges: [String: (obs: TV?, crest: TV?, series: [TV])] = [:]
-        for (lid, v) in x["gauges"] as? [String: [String: Any]] ?? [:] {
-            gauges[lid] = (tv(v["obs"]), tv(v["crest"]), (v["obs_series"] as? [Any] ?? []).compactMap(tv))
-        }
-        let open = (x["shelters_open"] as? [[String: Any]] ?? []).compactMap { ($0["id"] as? NSNumber)?.intValue }
-        return CloudLive(fips: fips, updated: When.parse(x["updated_at"] as? String), alerts: alerts, gauges: gauges, openShelters: open, fromCache: cache)
-    }
 
     // MARK: saved places (users/{uid}/places), kept on the phone too
 
@@ -194,7 +146,7 @@ struct SavedPlace: Codable, Sendable, Identifiable, Hashable {
     var point: Pt { Pt(x: lon, y: lat) }
 }
 
-// MARK: - County packs (Cloud Storage packs/<fips>/v<n>/..., manifest mirrored in Firestore packs/{fips})
+// MARK: - County packs (Firebase Hosting, free plan: https://floodmap-ig67b1.web.app/packs/manifest.json)
 
 struct PackManifest: Codable, Sendable {
     struct F: Codable, Sendable { let bytes: Int; let sha256: String }
@@ -206,16 +158,21 @@ struct PackManifest: Codable, Sendable {
     let built_at: String
     let files: [String: F]
     let total_bytes: Int
+    var base: String?
 }
+
+struct HostedIndex: Codable, Sendable { let updated: String; let packs: [String: PackManifest] }
 
 @MainActor
 @Observable
 final class PackManager {
     static let shared = PackManager()
+    nonisolated static let host = "https://floodmap-ig67b1.web.app/"
     private(set) var installed: [String: PackManifest] = [:]
     private(set) var downloading: Set<String> = []
     private(set) var lastNote = ""
     @ObservationIgnored private var lastCheck: [String: Date] = [:]
+    @ObservationIgnored private var index: (HostedIndex, Date)?
 
     static var root: URL {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("packs", isDirectory: true)
@@ -238,7 +195,7 @@ final class PackManager {
 
     var regions: [Region] { installed.values.sorted { $0.fips < $1.fips }.map { Region(id: $0.rid, name: $0.name, bbox: $0.bbox, state: String($0.name.suffix(2))) } }
 
-    /// Counties to keep on the phone: home (GPS), saved places, and any county under an active flood warning.
+    /// Counties to keep fresh: home (GPS), saved places, and any county under an active flood warning.
     func wanted() -> [String: String] {
         var w: [String: String] = [:]
         if let g = Store.shared.gpsPoint, let c = Counties.at(g) { w[c.fips] = "home" }
@@ -247,58 +204,62 @@ final class PackManager {
         return w
     }
 
-    /// Weekly check, or immediately for a warning / new saved place.
+    /// Weekly check, or immediately for a warning / new saved place. Plain HTTPS: no Firebase account needed.
     func refresh(reason: String, force: Bool = false) {
-        guard Cloud.enabled else { return }
-        let days = RemoteConfig.remoteConfig()["pack_refresh_days"].numberValue.doubleValue
+        guard Store.shared.online else { return }
+        let days = Cloud.enabled ? RemoteConfig.remoteConfig()["pack_refresh_days"].numberValue.doubleValue : 7
         for (fips, why) in wanted() {
             let stale = Date().timeIntervalSince(lastCheck[fips] ?? .distantPast) > max(1, days) * 86_400
-            if force || installed[fips] == nil || stale || why == "flood warning" && lastCheck[fips] == nil {
+            if force || stale || why == "flood warning" && lastCheck[fips] == nil {
                 Task { await ensure(fips, reason: "\(reason): \(why)") }
             }
         }
     }
 
-    /// Download (or update) one county pack: Firestore manifest -> Storage files -> sha256 check -> install.
+    private func hostedIndex() async -> HostedIndex? {
+        if let c = index, Date().timeIntervalSince(c.1) < 300 { return c.0 }
+        let t0 = Date()
+        guard let d = await Live.get(Self.host + "packs/manifest.json", timeout: 15), let i = try? JSONDecoder().decode(HostedIndex.self, from: d) else {
+            log.error("[Flood] pack index unavailable from hosting"); return nil
+        }
+        index = (i, Date())
+        log.notice("[Flood] pack index from hosting: \(i.packs.count) packs, updated \(i.updated, privacy: .public), \(When.ms(since: t0)) ms")
+        return i
+    }
+
+    /// Download (or update) one county pack: hosted manifest -> files -> sha256 check -> install.
     @discardableResult
     func ensure(_ fips: String, reason: String) async -> Bool {
-        guard Cloud.enabled, !downloading.contains(fips) else { return false }
+        guard !downloading.contains(fips) else { return false }
         downloading.insert(fips)
         defer { downloading.remove(fips) }
         lastCheck[fips] = Date()
         let t0 = Date()
         do {
-            let snap = try await Firestore.firestore().document("packs/\(fips)").getDocument()
-            guard let x = snap.data(), let v = (x["version"] as? NSNumber)?.intValue, let prefix = x["prefix"] as? String else {
-                lastNote = "No pack published for \(fips) yet"
-                log.notice("[Flood] pack \(fips, privacy: .public): no manifest in Firestore (\(reason, privacy: .public))")
+            guard let idx = await hostedIndex(), let m = idx.packs[fips], let base = m.base else {
+                lastNote = "No hosted pack for \(fips)"
+                log.notice("[Flood] pack \(fips, privacy: .public): not in hosted index (\(reason, privacy: .public))")
                 return false
             }
-            if let cur = installed[fips], cur.version >= v { log.notice("[Flood] pack \(fips, privacy: .public) v\(v) already on phone"); return true }
-            let filesAny = x["files"] as? [String: [String: Any]] ?? [:]
-            let dir = Self.root.appendingPathComponent("\(fips)/v\(v)", isDirectory: true)
-            let tmp = Self.root.appendingPathComponent("\(fips)/.v\(v)-tmp", isDirectory: true)
+            if let cur = installed[fips], cur.version >= m.version { log.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) already on phone"); return true }
+            let dir = Self.root.appendingPathComponent("\(fips)/v\(m.version)", isDirectory: true)
+            let tmp = Self.root.appendingPathComponent("\(fips)/.v\(m.version)-tmp", isDirectory: true)
             try? FileManager.default.removeItem(at: tmp)
             try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-            log.notice("[Flood] pack \(fips, privacy: .public) v\(v) download start: \(filesAny.count) files (\(reason, privacy: .public))")
-            var bytes = 0
-            for name in filesAny.keys.sorted() + ["manifest.json"] {
-                let dest = tmp.appendingPathComponent(name)
-                _ = try await Storage.storage().reference(withPath: prefix + name).writeAsync(toFile: dest)
-                let data = try Data(contentsOf: dest)
-                bytes += data.count
-                if let want = filesAny[name]?["sha256"] as? String {
-                    let got = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-                    guard got == want else { throw NSError(domain: "pack", code: 1, userInfo: [NSLocalizedDescriptionKey: "sha256 mismatch for \(name)"]) }
-                }
+            log.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) download start: \(m.files.count) files \(m.total_bytes / 1024) KB (\(reason, privacy: .public))")
+            for (name, f) in m.files.sorted(by: { $0.key < $1.key }) {
+                guard let data = await Live.get(Self.host + base + name, timeout: 60) else { throw NSError(domain: "pack", code: 2, userInfo: [NSLocalizedDescriptionKey: "download failed: \(name)"]) }
+                let got = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                guard got == f.sha256 else { throw NSError(domain: "pack", code: 1, userInfo: [NSLocalizedDescriptionKey: "sha256 mismatch for \(name)"]) }
+                try data.write(to: tmp.appendingPathComponent(name))
             }
+            try JSONEncoder().encode(m).write(to: tmp.appendingPathComponent("manifest.json"))
             try? FileManager.default.removeItem(at: dir)
             try FileManager.default.moveItem(at: tmp, to: dir)
-            let m = try JSONDecoder().decode(PackManifest.self, from: Data(contentsOf: dir.appendingPathComponent("manifest.json")))
             installed[fips] = m
             Pack.extraDirs = installed.values.map { Self.root.appendingPathComponent("\($0.fips)/v\($0.version)") }
-            lastNote = "\(m.name) pack v\(v) saved on this phone"
-            log.notice("[Flood] pack \(fips, privacy: .public) v\(v) installed \(m.files.count) files \(bytes / 1024) KB in \(When.ms(since: t0)) ms")
+            lastNote = "\(m.name) pack v\(m.version) saved on this phone"
+            log.notice("[Flood] pack \(fips, privacy: .public) v\(m.version) installed \(m.files.count) files \(m.total_bytes / 1024) KB in \(When.ms(since: t0)) ms")
             Store.shared.packInstalled(m)
             return true
         } catch {
@@ -311,9 +272,9 @@ final class PackManager {
 
 // MARK: - Silent check-and-refresh (no push, no notifications: user decision)
 
-/// On app open / foreground, in a silent BGAppRefreshTask, and with FLOOD_DEMO_BGREFRESH=1: read the live
-/// summaries for the saved places' counties (Firestore, else NWS directly), and when a new flood warning or
-/// watch covers one, refresh that county's pack. The result shows as an in-app banner, never a notification.
+/// On app open / foreground, in a silent BGAppRefreshTask, and with FLOOD_DEMO_BGREFRESH=1: fetch NWS alerts
+/// directly (the free-plan design has no server), and when a new flood warning or watch covers a saved
+/// place's county, refresh that county's pack from Firebase Hosting. The result shows as an in-app banner, never a notification.
 @MainActor
 @Observable
 final class Watcher {
@@ -355,18 +316,8 @@ final class Watcher {
         var places: [(name: String, fips: String)] = CloudStore.shared.places.compactMap { p in p.fips.map { (p.name, $0) } }
         if places.isEmpty, let p = Store.shared.point, let c = Counties.at(p) { places = [(Store.shared.spotLabel, c.fips)] }
         var byCounty: [String: [NWSAlert]] = [:]
-        var source = "nws"
-        if Cloud.enabled {
-            for f in Set(places.map(\.fips)) {
-                if let snap = try? await Firestore.firestore().document("regions/\(f)/live/summary").getDocument(), let x = snap.data() {
-                    let live = CloudStore.parse(f, x, cache: snap.metadata.isFromCache)
-                    byCounty[f] = live.alerts
-                    Store.shared.mergeCloud(live)
-                    source = "firestore"
-                }
-            }
-        }
-        if byCounty.isEmpty, let a = await Live.fetchAlerts() {
+        let source = "nws"
+        if let a = await Live.fetchAlerts() {
             for f in Set(places.map(\.fips)) {
                 guard let c = Counties.named(f) else { continue }
                 let word = c.name.components(separatedBy: " County").first ?? c.name

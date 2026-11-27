@@ -20,13 +20,13 @@ struct LiveView: View {
 
                 Section("Offline county packs") {
                     let pm = PackManager.shared
-                    if pm.installed.isEmpty { Text(Cloud.enabled ? "No county packs downloaded yet. Built-in areas still work offline." : "Cloud is off in this build: built-in areas only.").font(.subheadline) }
+                    if pm.installed.isEmpty { Text("No extra county packs downloaded. The 4 built-in areas and their road maps work offline.").font(.subheadline) }
                     ForEach(pm.installed.values.sorted { $0.fips < $1.fips }, id: \.fips) { m in
                         Text("\(m.name) · v\(m.version) · \(m.total_bytes / 1024) KB · built \(String(m.built_at.prefix(10)))").font(.subheadline)
                     }
                     if !pm.downloading.isEmpty { ProgressView("Downloading \(pm.downloading.sorted().joined(separator: ", "))…") }
                     if !pm.lastNote.isEmpty { Text(pm.lastNote).font(.caption).foregroundStyle(.secondary) }
-                    Button("Update packs now (home, saved places, warned counties)") { pm.refresh(reason: "button", force: true) }.disabled(!store.online || !Cloud.enabled)
+                    Button("Update packs now (home, saved places, warned counties)") { pm.refresh(reason: "button", force: true) }.disabled(!store.online)
                     Button("Check saved places for flood warnings now") { Task { await Watcher.shared.check(reason: "button") } }
                 }
 

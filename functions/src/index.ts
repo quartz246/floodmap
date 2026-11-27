@@ -1,3 +1,4 @@
+// FUTURE WORK: needs the Blaze plan; NOT deployed. The app fetches live data itself (free Spark design).
 // Flood Map cloud side (Firebase, Blaze). Runs as the functions' runtime service account: no keys anywhere.
 //  liveFetch  every 5 min: NWS alerts, NWPS gauges, CO-OPS tides, FEMA open shelters -> regions/{fips}/live/summary;
 //             new flood warnings are logged (no push: the app polls on open / background refresh).

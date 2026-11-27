@@ -69,5 +69,3 @@ targets:
         product: FirebaseFirestore
       - package: Firebase
         product: FirebaseRemoteConfig
-      - package: Firebase
-        product: FirebaseStorage
