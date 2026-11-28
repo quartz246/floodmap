@@ -1021,7 +1021,8 @@ final class Mesh {
                 guard told[nid] != nil else { return }
                 answers[nid, default: []].append((m.from, t))
                 settle[nid]?.cancel()
-                let wait = max(6, pace * 1.5)
+                // Conclude once the answers have gone quiet: agents answer several seconds apart (measured: 6 to 7 s).
+                let wait = max(10, pace * 2.5)
                 settle[nid] = Task { try? await Task.sleep(for: .seconds(wait)); if !Task.isCancelled { await self.conclude(nid, store: store) } }
             case "ack":
                 guard m.to == myId else { return }
@@ -1039,13 +1040,24 @@ final class Mesh {
     private func conclude(_ nid: String, store: Store) async {
         guard let got = answers[nid], !got.isEmpty, let mine = told[nid] else { return }
         let t0 = Date()
-        var plan = SwarmPlan(summary: got.map(\.text).joined(separator: " "), place: "", avoid: ""), engine = "", ms = 0
-        if let d = await think(SwarmPlan.self, "You are a person's agent on a phone-to-phone network between neighbors in a flood. Other agents answered your owner's need with what their owners know. Tell your owner what that adds up to. Use only their replies. No medical advice.",
-                               "Your owner told you: \"\(mine)\"\nThe other agents replied:\n" + got.map { "- \($0.from): \($0.text)" }.joined(separator: "\n"), store: store) { plan = d.value; engine = d.engine; ms = d.ms }
+        var plan = SwarmPlan(summary: "", place: "", avoid: ""), engine = "", ms = 0
+        let instructions = "You are a person's agent on a phone-to-phone network between neighbors in a flood. Other agents answered your owner's need with what their owners know. Tell your owner what that adds up to. Use only their replies. No medical advice."
+        let prompt = "Your owner told you: \"\(mine)\"\nThe other agents replied:\n" + got.map { "- \($0.from): \($0.text)" }.joined(separator: "\n")
+        // The summary is always a model's: one retry, and if no model answers the agents' own lines stay as they are.
+        for attempt in 1...2 {
+            if let d = await think(SwarmPlan.self, instructions, prompt, store: store) { plan = d.value; engine = d.engine; ms = d.ms; break }
+            flog.error("[Flood] mesh conclude: no model answer, attempt \(attempt)")
+        }
+        guard answers[nid]?.count == got.count else { return }      // another answer came in meanwhile: its own timer concludes
+        if engine.isEmpty {
+            say(.tool, "no model available to sum up · the agents' answers are above")
+            put(MeshCard(id: nid, kind: .info, title: "What \(got.count) agent\(got.count == 1 ? " knows" : "s know")", detail: got.map { "\($0.from): \($0.text)" }.joined(separator: "\n")))
+            return
+        }
         say(.mine, "For my owner: \(plan.summary)", engine, ms)
         var detail = plan.summary
         if !plan.avoid.trimmingCharacters(in: .whitespaces).isEmpty { detail += "\nAvoid: \(plan.avoid)" }
-        var title = "What \(got.count) agent\(got.count == 1 ? "" : "s") know", status = ""
+        var title = "What \(got.count) agent\(got.count == 1 ? " knows" : "s know")", status = ""
         // A place counts only if it is a public shelter this phone already knows: then the phone routes there itself.
         let want = plan.place.lowercased().trimmingCharacters(in: .whitespaces)
         if !want.isEmpty, let me = store.point,
@@ -1062,7 +1074,7 @@ final class Mesh {
         put(MeshCard(id: nid, kind: .meetup, title: title, detail: detail, status: status))
         // FLOOD_DEMO_MESH_ROUTE=1: after the card has been read, open the Map on the route (same as tapping the button)
         if showRoute, status.contains("on foot") {
-            Task { try? await Task.sleep(for: .seconds(6)); MapUI.shared.goTab = 0; MapUI.shared.refitRoute(seconds: 1.0) }
+            Task { try? await Task.sleep(for: .seconds(8)); MapUI.shared.goTab = 0; MapUI.shared.refitRoute(seconds: 1.0) }
         }
         flog.notice("[Flood] mesh concluded need=\(nid.prefix(8), privacy: .public) agents=\(got.count) place=\(plan.place, privacy: .public) engine=\(engine, privacy: .public) ms=\(ms) total_ms=\(When.ms(since: t0))")
     }
