@@ -246,8 +246,9 @@ final class BLELink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, C
 
     func start() {
         q.async {
-            self.central = CBCentralManager(delegate: self, queue: self.q)
-            self.periph = CBPeripheralManager(delegate: self, queue: self.q)
+            // no system alert when Bluetooth is switched off: the other links carry the mesh then
+            self.central = CBCentralManager(delegate: self, queue: self.q, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+            self.periph = CBPeripheralManager(delegate: self, queue: self.q, options: [CBPeripheralManagerOptionShowPowerAlertKey: false])
             self.log("ble link starting as \(self.name)")
         }
     }
@@ -554,8 +555,8 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
                 return
             }
             guard !knows.isEmpty else { print("[peer] my owner has reported nothing; passed along"); return }
-            if asks {
-                // this agent asks one thing back first, then answers once it has the reply
+            if asks, n.category == "medical" {
+                // for a medical need this agent asks one thing back first, then answers once it has the reply
                 waiting[m.id] = m
                 Task {
                     let (q, by) = await agentQuestion(item: n.item, summary: n.summary, have: "notes that may help")

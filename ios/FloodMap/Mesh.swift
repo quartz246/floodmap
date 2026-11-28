@@ -540,8 +540,9 @@ final class BLELink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, C
 
     func start() {
         q.async {
-            self.central = CBCentralManager(delegate: self, queue: self.q)
-            self.periph = CBPeripheralManager(delegate: self, queue: self.q)
+            // no system alert when Bluetooth is switched off: the other links carry the mesh then
+            self.central = CBCentralManager(delegate: self, queue: self.q, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+            self.periph = CBPeripheralManager(delegate: self, queue: self.q, options: [CBPeripheralManagerOptionShowPowerAlertKey: false])
             self.log("ble link starting as \(self.name)")
         }
     }
