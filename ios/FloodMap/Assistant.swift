@@ -110,6 +110,17 @@ final class ToolLog: @unchecked Sendable {
     var all: [String] { lock.lock(); defer { lock.unlock() }; return names }
 }
 
+/// What neighbors on the local mesh are reporting (posts and open needs), for questions like "is 5th Street passable?".
+struct NeighborhoodTool: Tool {
+    let name = "neighborhood"
+    let description = "What nearby neighbors on the phone-to-phone mesh have posted: hazards, road conditions, who needs help, who offers help. Use for questions about what is happening nearby or what neighbors are saying."
+    func call(arguments: SpotArgs) async throws -> String {
+        flog.notice("[Flood] tool neighborhood called")
+        ToolLog.shared.add("neighborhood")
+        return await MainActor.run { Mesh.shared.on ? "Neighbors' posts, newest first: " + Mesh.shared.feedText.replacingOccurrences(of: "\n", with: " | ") : "The neighbor mesh is off. Turn it on in the Neighbors tab." }
+    }
+}
+
 @Generable
 struct RouteArgs {
     @Guide(description: "Start: 'here' for the user's current spot, or a place, street, address or 'lat,lon'")
@@ -205,7 +216,7 @@ enum Assistant {
     }
 
     static func tools(_ c: AskContext) -> [any Tool] {
-        [MyZoneTool(ctx: c), WaterTool(ctx: c), ShelterTool(ctx: c), GaugeTool(ctx: c), TodoTool(ctx: c), RouteTool()]
+        [MyZoneTool(ctx: c), WaterTool(ctx: c), ShelterTool(ctx: c), GaugeTool(ctx: c), TodoTool(ctx: c), RouteTool(), NeighborhoodTool()]
     }
 
     /// Cloud when online (richer answer), Apple's on-device model offline or if the cloud fails,

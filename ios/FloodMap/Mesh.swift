@@ -52,6 +52,14 @@ struct NeedDraft {
 }
 
 @Generable
+struct AreaBrief {
+    @Guide(description: "One sentence: what is going on around this person right now, from the neighbors' posts only")
+    var headline: String
+    @Guide(description: "1 to 4 short points, each from a post: hazards, roads, who needs what, who offers what", .count(1...4))
+    var points: [String]
+}
+
+@Generable
 struct PostTag {
     @Guide(description: "What kind of neighborhood post this is", .anyOf(["danger", "road", "need", "offer", "info"]))
     var tag: String
@@ -168,6 +176,38 @@ final class Mesh {
     /// Neighborhood chat, newest first, and who is around (approximate areas only).
     private(set) var posts: [MeshPost] = []
     private(set) var neighbors: [String: MeshNeighbor] = [:]
+    /// What the phone's own AI makes of the neighborhood feed, for its owner.
+    private(set) var brief: AreaBrief?
+    private(set) var briefSource = ""
+    private(set) var briefAt: Date?
+    @ObservationIgnored private var briefTask: Task<Void, Never>?
+
+    /// The feed as plain lines, newest first (also what the Ask tab's `neighborhood` tool returns).
+    var feedText: String {
+        var lines = posts.prefix(20).map { p in "[\(p.tag)] \(p.mine ? "me" : p.from): \(p.text)" }
+        lines += cards.filter { $0.kind == .incoming && !$0.answered }.prefix(5).map { "[need] a neighbor needs: \($0.title). \($0.detail)" }
+        return lines.isEmpty ? "No neighbor has posted anything yet." : lines.joined(separator: "\n")
+    }
+
+    /// Local AI reads the feed for its owner: on device (works with no network); Gemini through Firebase AI Logic when online.
+    func refreshBrief(store: Store) {
+        guard on, !posts.isEmpty || cards.contains(where: { $0.kind == .incoming }) else { return }
+        briefTask?.cancel()
+        let feed = feedText, online = Cloud.enabled && store.online
+        briefTask = Task {
+            try? await Task.sleep(for: .seconds(2))      // let a burst of posts settle
+            guard !Task.isCancelled else { return }
+            let t0 = Date()
+            let instructions = "You brief one person on what their neighbors are reporting during a flood. Use only the posts given. No advice beyond them, no invented streets or numbers."
+            let prompt = "Neighbors' posts, newest first:\n" + feed
+            var got: AreaBrief?, src = ""
+            if online, let b = try? await Assistant.withTimeout(8, { try await LanguageModelSession(model: Cloud.gemini, instructions: instructions).respond(to: prompt, generating: AreaBrief.self).content }) { got = b; src = "Gemini · Firebase AI Logic" }
+            else if SystemLanguageModel.default.isAvailable, let b = try? await LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions).respond(to: prompt, generating: AreaBrief.self).content { got = b; src = "On device · Firebase AI Logic" }
+            guard !Task.isCancelled, let got else { return }
+            brief = got; briefSource = src; briefAt = Date()
+            flog.notice("[Flood] mesh brief source=\(src, privacy: .public) points=\(got.points.count) posts=\(self.posts.count) ms=\(When.ms(since: t0))")
+        }
+    }
     private(set) var busy = false
     /// Demo: answer "Can help" and accept the first offer without a tap (only with FLOOD_DEMO_MESH_AUTO=1).
     var auto = false
@@ -218,6 +258,7 @@ final class Mesh {
         seen.insert(m.id); send(m)
         posts.insert(MeshPost(id: m.id, from: myId, text: m.text ?? t, tag: tag, at: Date(), lat: m.lat, lon: m.lon, hops: 0, mine: true), at: 0)
         flog.notice("[Flood] mesh post id=\(m.id.prefix(8), privacy: .public) tag=\(tag, privacy: .public) chars=\(t.count) peers=\(self.peers.count)")
+        refreshBrief(store: store)
     }
 
     private func peersChanged(_ names: [String]) {
@@ -289,6 +330,7 @@ final class Mesh {
             posts.insert(MeshPost(id: m.id, from: m.from, text: t, tag: m.tag ?? "info", at: Date(timeIntervalSince1970: m.at), lat: m.lat, lon: m.lon, hops: m.hops), at: 0)
             if posts.count > 200 { posts.removeLast(posts.count - 200) }
             flog.notice("[Flood] mesh post received from=\(m.from, privacy: .public) tag=\(m.tag ?? "info", privacy: .public) hops=\(m.hops)")
+            refreshBrief(store: store)
         case "need":
             guard m.from != myId, let need = m.need else { return }
             flog.notice("[Flood] mesh need received id=\(m.id.prefix(8), privacy: .public) cat=\(need.category, privacy: .public) hops=\(m.hops) from=\(m.from, privacy: .public)")
@@ -416,7 +458,7 @@ struct NeighborsView: View {
                     Toggle(isOn: Bindable(mesh).on) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Join the neighbor mesh").font(.headline)
-                            Text("Phone to phone over Bluetooth and Wi-Fi. No internet needed. You are \(mesh.myId), never your name.")
+                            Text("A local, AI-powered network: phone to phone over Bluetooth and Wi-Fi, no internet needed. You are \(mesh.myId), never your name.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -426,6 +468,22 @@ struct NeighborsView: View {
                         Label(mesh.peers.isEmpty ? "Looking for phones nearby…" : "\(mesh.peers.count) phone\(mesh.peers.count == 1 ? "" : "s") in reach: \(mesh.peers.joined(separator: ", "))",
                               systemImage: "point.3.connected.trianglepath.dotted").font(.subheadline.weight(.semibold)).foregroundStyle(mesh.peers.isEmpty ? Color.secondary : Color.green)
 
+                        if let b = mesh.brief {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "sparkles").font(.caption.weight(.bold))
+                                    Text("AROUND YOU · " + mesh.briefSource.uppercased()).font(.caption.weight(.bold))
+                                    if let t = mesh.briefAt { Text(When.age(t)).font(.caption).foregroundStyle(.secondary) }
+                                }.foregroundStyle(.cyan)
+                                Text(b.headline).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                                ForEach(Array(b.points.enumerated()), id: \.offset) { _, pt in
+                                    Label(pt, systemImage: "circle.fill").labelStyle(.titleAndIcon).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                                }
+                                Text("Your phone's own AI read your neighbors' posts for you. Nothing left the mesh.").font(.caption2).foregroundStyle(.secondary)
+                            }
+                            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.card, in: .rect(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.cyan.opacity(0.5), lineWidth: 1))
+                        }
                         NeighborRadar(me: store.point, neighbors: Array(mesh.neighbors.values))
                             .frame(height: 220).padding(10).background(Color.card, in: .rect(cornerRadius: 16))
 
