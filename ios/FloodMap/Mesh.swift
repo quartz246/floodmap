@@ -1217,12 +1217,15 @@ struct NeighborsView: View {
             Text(c.detail).font(.body).fixedSize(horizontal: false, vertical: true)
             if !c.status.isEmpty { Text(c.status).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             if c.kind == .meetup, c.status.contains("on foot") {
-                Button { MapUI.shared.goTab = 0; MapUI.shared.refitRoute(seconds: 1.0) } label: { Label("Show the route on the map", systemImage: "map.fill") }.buttonStyle(.bordered)
+                Label("Tap to see the route on the map", systemImage: "map.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.cyan)
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.card, in: .rect(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(color.opacity(0.5), lineWidth: 1))
+        // the whole card is the button: "Go to <shelter>" opens the Map on the route around the water
+        .contentShape(.rect(cornerRadius: 16))
+        .onTapGesture { if c.kind == .meetup, c.status.contains("on foot") { MapUI.shared.goTab = 0; MapUI.shared.refitRoute(seconds: 1.0) } }
     }
 }
 
