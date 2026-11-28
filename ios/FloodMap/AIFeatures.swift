@@ -128,8 +128,14 @@ enum Adviser {
     @MainActor static func make(store: Store, mode: AskMode) async -> (AdviceResult, AskSource, Int)? {
         let t0 = Date()
         let c = Assistant.context(store, question: "now")
-        let fl = PlanMaker.floor(store)
         let alerts = store.alertsHere.filter(\.isFlood)
+        // Advice follows the LIVE picture, not the long-term zone: warning or forecast water -> leave; another flood
+        // alert -> get ready; nothing active and dry -> stay and watch (also the ceiling, so it never over-alarms).
+        let warning = alerts.contains { $0.event.localizedCaseInsensitiveContains("warning") }
+        let wet = ([store.report?.scenario(.now)?.depthFt, store.report?.scenario(.forecast)?.depthFt].compactMap { $0 }.max() ?? 0) > 0
+        let fl: (String, String) = warning || wet ? ("Leave now", warning ? "flood warning here" : "water forecast above ground here")
+            : !alerts.isEmpty ? ("Get ready to leave", "flood alert active here") : ("Stay and watch", "no active alert and no forecast water here")
+        let calm = !warning && !wet && alerts.isEmpty
         let alertLines = alerts.prefix(3).map { a in "\(a.event)\(a.endDate.map { " until " + When.short($0) } ?? ""): \(a.headline)" }
         let asOf = store.feedsAsOf
         let age = asOf.map { "as of \(When.short($0)) (\(When.age($0)))" } ?? "age unknown"
@@ -147,13 +153,14 @@ enum Adviser {
         Water at this spot: \(c.water)
         Zone: \(c.zone)
         Nearest shelter: \(shelter)
-        Safety rule: the decision must be at least "\(fl.0)" (\(fl.1)).
+        Decision rule from the live data: "\(fl.0)" (\(fl.1)). The 100-year zone alone is not a reason to leave today.
         \(savedNote)
         """
         func finish(_ a: LiveAdvice, _ src: AskSource) -> (AdviceResult, AskSource, Int) {
             var out = a, raised: String?
             let have = PlanMaker.order.firstIndex(of: a.decision) ?? 0, need = PlanMaker.order.firstIndex(of: fl.0) ?? 0
             if have < need { raised = a.decision; out.decision = fl.0 }
+            if calm && have > need { out.decision = fl.0 }    // nothing active: never more alarming than the live data
             let ageS = asOf.map { Int(Date().timeIntervalSince($0)) } ?? -1
             flog.notice("[Flood] advice source=\(src == .cloud ? "cloud" : "on-device", privacy: .public) alerts=\(alerts.count) gauge=\(nGauges) decision=\(out.decision, privacy: .public) raised_from=\(raised ?? "-", privacy: .public) feed_age_s=\(ageS) online=\(store.online) ms=\(When.ms(since: t0))")
             return (AdviceResult(advice: out, raisedFrom: raised, asOf: asOf, online: store.online, used: used), src, When.ms(since: t0))
