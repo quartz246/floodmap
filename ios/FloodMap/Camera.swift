@@ -94,6 +94,7 @@ final class MapCamera {
     }
 
     var center: CLLocationCoordinate2D? { view?.centerCoordinate }
+    var heading: Double { view?.camera.heading ?? 0 }
 
     /// After any zoom change (including a pinch), ease the pitch toward the zoom's pitch.
     func followZoom(_ m: MLNMapView) {

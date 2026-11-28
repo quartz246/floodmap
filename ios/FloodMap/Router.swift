@@ -391,6 +391,8 @@ final class Router {
     @ObservationIgnored private var graph: RoadGraph?
     @ObservationIgnored private var graphKey = ""
     @ObservationIgnored private var search: [SearchItem] = []
+    /// Tier of the last offline search: full | street | place | none.
+    @ObservationIgnored private(set) var lastTier = "none"
 
     /// County road graphs available on the phone (downloaded packs, then the ones shipped in the app).
     var availableRids: [String] {
@@ -797,6 +799,7 @@ final class Router {
             tier = "place"
         }
         out += rank(hits).prefix(limit)
+        lastTier = hits.isEmpty ? "none" : tier
         flog.notice("[Flood] search offline q=\(q, privacy: .public) tokens=[\(tokens.joined(separator: " "), privacy: .public)] tier=\(hits.isEmpty ? "none" : tier, privacy: .public) results=\(hits.count)")
         return Array(out.prefix(limit))
     }

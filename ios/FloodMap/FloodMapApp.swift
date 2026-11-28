@@ -121,6 +121,14 @@ enum Demo {
             Task { @MainActor in _ = await shots(store: store, tab: { tabSetter($0) }) }
             return
         }
+        if let q = env["FLOOD_DEMO_SEARCH"], !q.isEmpty {
+            // types the text into the Map search bar letter by letter, then picks the top result (the text is
+            // given at launch only: never written to the repo)
+            setTab(0)
+            try? await Task.sleep(for: .seconds(2))
+            MapUI.shared.demoSearch = q
+            return
+        }
         if let p = place {
             if let pr = store.presets.first(where: { $0.id == p }) { store.spot = .preset(pr) }
             else { flog.error("[Flood] demo place \(p, privacy: .public) unknown; presets: \(store.presets.map(\.id).joined(separator: ","), privacy: .public)") }

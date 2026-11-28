@@ -38,6 +38,7 @@ struct ContentView: View {
             store.start()
             await Demo.run(store: store, tab: { tab = $0 })
         }
+        .onChange(of: MapUI.shared.goTab) { _, t in if let t { tab = t; MapUI.shared.goTab = nil } }
         .onChange(of: tab) { _, t in flog.notice("[Flood] tab \(["map", "depth", "ask", "live"][t], privacy: .public)") }
         .onChange(of: phase) { _, p in
             if p == .active, store.online { Live.refreshAll(store, reason: "foreground") }
@@ -431,9 +432,9 @@ struct MapScreen: View {
                 .ignoresSafeArea(edges: .horizontal)
             }
             VStack(spacing: 8) {
-                HStack(alignment: .top) {
-                    LegendChip(fema: fema)
-                    Spacer()
+                HStack(alignment: .top, spacing: 8) {
+                    LegendChip(fema: fema).padding(.top, 8)
+                    MapSearchBar(store: store).frame(maxWidth: .infinity)
                     VStack(spacing: 8) {
                         Menu {
                             Picker("Flood zones", selection: $zoneRaw) { ForEach(ZoneMode.allCases) { Text($0.label).tag($0.rawValue) } }
@@ -555,6 +556,12 @@ struct LegendChip: View {
     var legendOpen = false
     /// Demo shots: the one layer being shown (small highlighted chip instead of the open legend).
     var activeLayer: String?
+    /// Search bar: the picked place's name (shows the result chip), a tab to switch to, keyboard dismiss ticks,
+    /// and FLOOD_DEMO_SEARCH text to type.
+    var searchPicked: String?
+    var goTab: Int?
+    var dismissKeyboard = 0
+    var demoSearch: String?
 
     func setLegend(_ open: Bool, why: String) {
         legendOpen = open

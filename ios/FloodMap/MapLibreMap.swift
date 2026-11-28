@@ -455,6 +455,12 @@ struct MapLibreFloodMap: UIViewRepresentable {
 
         // MARK: logs, zoom, gestures
 
+        /// A pan or pinch by the user dismisses the search keyboard (MLNMapViewDelegate regionWillChangeWithReason).
+        func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+            guard reason.contains(.gesturePan) || reason.contains(.gesturePinch) else { return }
+            DispatchQueue.main.async { MapUI.shared.dismissKeyboard += 1 }
+        }
+
         func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
             changed = Date()
             MapCamera.shared.followZoom(mapView)   // pitch follows zoom, also after a manual pinch
