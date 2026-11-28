@@ -66,7 +66,8 @@ enum Demo {
         ["100yr": .base, "100-yr": .base, "base": .base, "forecast": .forecast, "now": .now, "record": .record][(env["FLOOD_DEMO_SCENARIO"] ?? "").lowercased()]
     }
     static var scrollPerson: Bool { env["FLOOD_DEMO_SCROLL"]?.lowercased() == "person" }
-    static var speak: Bool { env["FLOOD_DEMO_SPEAK"] == "1" }
+    /// Owner: no talking agents. Answers are text and cards only; FLOOD_DEMO_SPEAK is ignored.
+    static var speak: Bool { false }
     static var zoom: Double? { env["FLOOD_DEMO_ZOOM"].flatMap(Double.init) }
     /// FLOOD_DEMO_MAP=osm opens the Map tab on the MapLibre / OSM basemap preview.
     static var osmMap: Bool { env["FLOOD_DEMO_MAP"]?.lowercased() == "osm" }

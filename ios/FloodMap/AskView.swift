@@ -52,7 +52,6 @@ final class AskModel {
         guard !text.isEmpty, !busy else { return }
         lines.append(ChatLine(mine: true, text: text))
         busy = true; busyWhat = "ask"
-        Speaker.shared.stop()
         ToolLog.shared.reset()
         let watch = watchTools()
         let (answer, src, ms) = await Assistant.ask(text, store: store, mode: mode)
@@ -63,7 +62,6 @@ final class AskModel {
         let source = src == .cloud ? "cloud" : src == .onDevice ? "on-device" : "data-only"
         let flat = answer.replacingOccurrences(of: "\n", with: " ")
         flog.notice("[Flood] ask q=\(text, privacy: .public) source=\(source, privacy: .public) tools=[\(tools.joined(separator: ","), privacy: .public)] ms=\(ms) answer=\(flat, privacy: .public)")
-        if speak { Speaker.shared.say(answer) }
     }
 
     /// "Make my plan": structured output (FloodPlan) from Gemini online, the on-device model offline.
@@ -71,7 +69,6 @@ final class AskModel {
         guard !busy else { return }
         lines.append(ChatLine(mine: true, text: "Make my plan"))
         busy = true; busyWhat = "plan"
-        Speaker.shared.stop()
         defer { busy = false }
         guard let made = await PlanMaker.make(store: store, mode: mode) else {
             lines.append(ChatLine(mine: false, text: "Could not make a plan on this phone right now. Ask a question instead.", source: .rules)); return
@@ -80,7 +77,6 @@ final class AskModel {
         let p = res.plan
         let said = "\(p.decision). \(p.why) Go to: \(p.goTo). " + p.steps.joined(separator: ". ")
         lines.append(ChatLine(mine: false, text: said, source: src, ms: ms, model: src == .cloud ? Cloud.modelName : nil, plan: res))
-        if speak { Speaker.shared.say("\(p.decision). \(p.why) Go to \(p.goTo).") }
     }
 
     /// "Check a photo": Gemini reads the waterline in the photo (multimodal, JSON schema).
@@ -88,13 +84,11 @@ final class AskModel {
         guard !busy else { return }
         lines.append(ChatLine(mine: true, text: "Check this photo", image: img))
         busy = true; busyWhat = "photo"
-        Speaker.shared.stop()
         defer { busy = false }
         switch await PhotoChecker.check(img, store: store) {
         case .success(let (pc, ms)):
             let said = pc.water_visible ? "About \(pc.depth_low_in) to \(pc.depth_high_in) inches. \(pc.summary) Walking: \(pc.walk == "ok" ? "OK" : pc.walk). Driving: \(pc.drive == "ok" ? "OK" : pc.drive)." : pc.summary
             lines.append(ChatLine(mine: false, text: said, source: .cloud, ms: ms, model: Cloud.modelName, photo: pc))
-            if speak { Speaker.shared.say(said) }
         case .failure(let e):
             lines.append(ChatLine(mine: false, text: e.localizedDescription, source: .rules))
         }
@@ -110,7 +104,6 @@ struct AskView: View {
     private var busy: Bool { model.busy }
     @State private var listener = Listener.shared
     @AppStorage("askMode") private var modeRaw = AskMode.auto.rawValue
-    @AppStorage("speakAnswers") private var speak = true
     @FocusState private var typing: Bool
     @State private var pick: PhotosPickerItem?
 
@@ -199,7 +192,6 @@ struct AskView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Picker("Model", selection: $modeRaw) { ForEach(AskMode.allCases) { Text($0.label).tag($0.rawValue) } }
-                        Toggle("Speak answers", isOn: $speak)
                     } label: { Image(systemName: "slider.horizontal.3").font(.title3) }
                 }
             }
@@ -207,26 +199,25 @@ struct AskView: View {
             .onChange(of: pick) { _, item in
                 guard let item else { return }
                 pick = nil
-                let sp = speak
-                Task {
+                                Task {
                     guard let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) else { flog.error("[Flood] photo pick: no image"); return }
-                    await model.photo(img, store: store, speak: sp)
+                    await model.photo(img, store: store, speak: false)
                 }
             }
         }
     }
 
     func makePlan() {
-        let mode = AskMode(rawValue: modeRaw) ?? .auto, sp = speak
-        Task { await model.plan(store: store, mode: mode, speak: sp) }
+        let mode = AskMode(rawValue: modeRaw) ?? .auto
+        Task { await model.plan(store: store, mode: mode, speak: false) }
     }
 
     func send(_ q: String) {
         let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !busy else { return }
         input = ""; typing = false
-        let mode = AskMode(rawValue: modeRaw) ?? .auto, sp = speak
-        Task { await model.ask(text, store: store, mode: mode, speak: sp) }
+        let mode = AskMode(rawValue: modeRaw) ?? .auto
+        Task { await model.ask(text, store: store, mode: mode, speak: false) }
     }
 }
 
@@ -250,10 +241,6 @@ struct Bubble: View {
                         .frame(width: 30, height: 30).background(Color.cyan, in: .circle)
                     if let s = line.source { SourceBadge(source: s, ms: line.ms, model: line.model) }
                     Spacer()
-                    Button { Speaker.shared.say(line.text) } label: {
-                        Image(systemName: "speaker.wave.2.fill").font(.title3).frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel("Read aloud")
                 }
                 if let p = line.plan {
                     PlanCard(result: p)
@@ -350,33 +337,9 @@ struct TalkButton: View {
             .frame(minWidth: 80, minHeight: 80)
             .accessibilityLabel("Hold to talk")
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in if !pressing { pressing = true; Speaker.shared.stop(); listener.start() } }
+                .onChanged { _ in if !pressing { pressing = true; listener.start() } }
                 .onEnded { _ in pressing = false; listener.finish() })
     }
-}
-
-// MARK: - Voice out
-
-@MainActor
-final class Speaker {
-    static let shared = Speaker()
-    private let synth = AVSpeechSynthesizer()
-    /// Gemini voice through Firebase AI Logic when online; Apple's system voice offline or on failure.
-    func say(_ text: String) {
-        GeminiVoice.shared.say(text) { [weak self] in self?.system(text) }
-    }
-    private func system(_ text: String) {
-        let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-        try? s.setActive(true)
-        synth.stopSpeaking(at: .immediate)
-        let u = AVSpeechUtterance(string: text)
-        u.voice = AVSpeechSynthesisVoice(language: "en-US")
-        u.rate = AVSpeechUtteranceDefaultSpeechRate
-        synth.speak(u)
-        flog.notice("[Flood] speak system voice chars=\(text.count)")
-    }
-    func stop() { GeminiVoice.shared.stop(); synth.stopSpeaking(at: .immediate) }
 }
 
 // MARK: - Voice in (on-device speech recognition when the iPhone supports it, so it works offline)

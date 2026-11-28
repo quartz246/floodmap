@@ -43,7 +43,7 @@ Turn on Airplane Mode, force-quit, relaunch with the flags.
 
 ## C. Devpost video script
 
-`FLOOD_DEMO_SCRIPT=1` (optional `FLOOD_DEMO_SPEAK=1`, `FLOOD_DEMO_SCENES="here=8,map=8,safety=12,airplane=15,offline=12,ask=15"` in seconds).
+`FLOOD_DEMO_SCRIPT=1` (`FLOOD_DEMO_SCENES="here=8,map=8,safety=12,airplane=15,offline=12,ask=15"` in seconds).
 Starts at the Hoboken demo place (unless `FLOOD_DEMO_PLACE` is set) on the OpenStreetMap engine. Each scene logs
 `[Flood] scene <n> start <name> epoch=<unix seconds> online=<bool>` so the recording can be cut on the log.
 
@@ -54,7 +54,7 @@ Starts at the Hoboken demo place (unless `FLOOD_DEMO_PLACE` is set) on the OpenS
 | 3 safety | "Get me to safety": route to St. Peter & Paul (Hoboken HS skipped, in zone AE); big Google Maps button; `scene 3 route … mi=0.88 google_button=true` | — |
 | 4 airplane | `scene airplane cue …: toggle Airplane Mode now` | turn on Airplane Mode during this pause |
 | 5 offline | map with the same route (OFFLINE banner), then the depth screen | — |
-| 6 ask | "How deep could it get here?" answered on device (`ask … source=on-device`), spoken with FLOOD_DEMO_SPEAK=1 | — |
+| 6 ask | "How deep could it get here?" answered on device (`ask … source=on-device`) | — |
 
 Ends with `[Flood] scene end epoch=…`. Hoboken under the warning depends on the live NWS alert at recording time;
 without an active warning the in-zone shelter still counts triple time, so the pick is normally the same.
@@ -86,7 +86,7 @@ Scene lengths: `FLOOD_DEMO_SCENES="zonehold=3.5,follow=14,overview=6,saved=6,rou
 | Flyover Hoboken | `FLOOD_DEMO_FLYOVER=hoboken` | 13 s: Hoboken → Jersey City (Newport, Exchange Place) → Liberty State Park → the Hudson looking north. |
 | Long route | `FLOOD_DEMO_ROUTE_SHOT=1 FLOOD_DEMO_SAFETY_PAIR=hoboken-long` | Camera rides the safe route (pitch 50), then both lines tilted, then Google Maps (online). `schuylkill` is the alternative pair. |
 | Layer tour | `FLOOD_DEMO_LAYERS=1` (`nyc` still works) | One layer at a time, each flown to where it has data on the phone. The legend pane opens only that layer's group. Stops: forecast water (Hoboken waterfront, today's level or the 1 ft what-if, labelled) → AE Hoboken → VE Ocean City → floodway Cobbs Creek → 0.2% Eastwick → NWS alerts (active polygon nearest Hoboken) → gauges (densest cluster) → shelters (densest cluster) → hoboken-long safe route → all layers over Hoboken. 2.5 s each (`layerhold=`). A layer with nothing today gets a 1.2 s caption and is skipped. Log: `[Flood] layer step <id> shown=0|1 caption=…` |
-| Full script | `FLOOD_DEMO_SCRIPT=1 FLOOD_DEMO_SAFETY_PAIR=hoboken-long FLOOD_DEMO_SPEAK=1` | As C, the safety scene now rides the long route; the offline half runs back to back: zones → saved → route → depth → Ask, with "Airplane Mode · no network" under the OFFLINE banner. |
+| Full script | `FLOOD_DEMO_SCRIPT=1 FLOOD_DEMO_SAFETY_PAIR=hoboken-long` | As C, the safety scene now rides the long route; the offline half runs back to back: zones → saved → route → depth → Ask, with "Airplane Mode · no network" under the OFFLINE banner. |
 
 Map search: `FLOOD_DEMO_SEARCH="<text>"` types into the Map search bar letter by letter, picks the top result, logs `[Flood] search q= tier= picked= ms=` (pass the address at launch only; never commit it).
 
@@ -119,3 +119,5 @@ Tabs: Map (launch default) · Depth · Ask · Live; `FLOOD_DEMO_TAB=map|depth|as
   - Log: `[Flood] rc model_cloud= source=remote|default` and `remote config realtime update keys=`
 - **Tabs in a script:** `@map` shows the Map tab for 5 s (route refitted), `@ask` comes back.
 - **Example:** `FLOOD_DEMO_PLACE=hoboken FLOOD_DEMO_ASKS="How deep could it get here?|Where's the nearest shelter?|@plan|@photo"`
+
+**No spoken answers (owner, Nov 27): no talking agents.** Voice.swift and the read-aloud button are removed, and FLOOD_DEMO_SPEAK is ignored. Push-to-talk input (on-device speech recognition) stays.
