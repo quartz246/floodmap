@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import CoreLocation
 import MultipeerConnectivity
+import MapLibre
 import FoundationModels
 import FirebaseAILogic
 import FirebaseFirestore
@@ -124,6 +125,8 @@ struct MeshNeighbor: Identifiable, Hashable {
     var hops = 0
 }
 
+struct MeshMeet: Hashable { var name: String; var lat: Double; var lon: Double }
+
 struct MeshPost: Identifiable, Hashable {
     let id: String
     let from: String
@@ -226,6 +229,8 @@ final class Mesh {
     /// Neighborhood chat, newest first, and who is around (approximate areas only).
     private(set) var posts: [MeshPost] = []
     private(set) var neighbors: [String: MeshNeighbor] = [:]
+    /// The agreed meeting point, drawn on the neighborhood map.
+    private(set) var meet: MeshMeet? = nil
     /// What the phone's own AI makes of the neighborhood feed, for its owner.
     private(set) var brief: AreaBrief?
     private(set) var briefSource = ""
@@ -462,6 +467,7 @@ final class Mesh {
     }
 
     private func showMeetup(id: String, name: String, at spot: Pt, with other: String, store: Store) async {
+        meet = MeshMeet(name: name, lat: spot.y, lon: spot.x)
         var detail = "with \(other)"
         var mi = -1.0
         if let me = store.point, let r = await Router.shared.route(from: me, fromName: store.spotLabel, to: spot, toName: name, mode: .walk) {
@@ -554,8 +560,13 @@ struct NeighborsView: View {
                             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                             .background(Color.card, in: .rect(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.cyan.opacity(0.5), lineWidth: 1))
                         }
-                        NeighborRadar(me: store.point, neighbors: Array(mesh.neighbors.values))
-                            .frame(height: 220).padding(10).background(Color.card, in: .rect(cornerRadius: 16))
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Neighborhood map").font(.headline)
+                            NeighborMap(me: store.point, neighbors: mesh.neighbors.values.sorted { $0.id < $1.id }, posts: Array(mesh.posts.prefix(8)), meet: mesh.meet)
+                                .frame(height: 300).clipShape(.rect(cornerRadius: 12))
+                            Text("Each neighbor is drawn as an area about half a mile wide, never an address. The map is saved on the phone and works with no connection.").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(14).background(Color.card, in: .rect(cornerRadius: 16))
 
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Neighborhood chat").font(.headline)
@@ -643,30 +654,124 @@ struct NeighborsView: View {
 
 /// Who is around, drawn without map tiles so it works with no network: you in the middle, each neighbor as a soft
 /// disc about half a mile wide in their direction. Areas, never exact spots.
-struct NeighborRadar: View {
+/// The neighborhood on the real map (the offline OpenStreetMap basemap already on the phone): you, each neighbor as an
+/// approximate area (never a point address), where posts came from, and the agreed meeting point.
+struct NeighborMap: UIViewRepresentable {
     let me: Pt?
     let neighbors: [MeshNeighbor]
-    var body: some View {
-        GeometryReader { geo in
-            let c = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2), R = min(geo.size.width, geo.size.height) / 2 - 8
-            let far = max(800, (neighbors.compactMap { n in me.map { Geo.dist($0, Pt(x: n.lon, y: n.lat)) } }.max() ?? 800) * 1.25)
-            ZStack {
-                ForEach([1.0, 0.66, 0.33], id: \.self) { f in Circle().stroke(Color.white.opacity(0.12), lineWidth: 1).frame(width: R * 2 * f, height: R * 2 * f).position(c) }
-                Text(Say.mi(far)).font(.caption2).foregroundStyle(.secondary).position(x: c.x, y: c.y - R + 8)
-                Text("N").font(.caption2.weight(.bold)).foregroundStyle(.secondary).position(x: c.x + R - 6, y: c.y - R + 8)
-                ForEach(neighbors) { n in
-                    if let me {
-                        let dx = (n.lon - me.x) * 111_320 * cos(me.y * .pi / 180), dy = (n.lat - me.y) * 110_540
-                        let k = R / far
-                        ZStack {
-                            Circle().fill(Color.cyan.opacity(0.22)).frame(width: max(26, 800 * k), height: max(26, 800 * k))
-                            Text(n.id).font(.caption2.weight(.bold))
-                        }.position(x: c.x + dx * k, y: c.y - dy * k)
-                    }
-                }
-                ZStack { Circle().fill(Color.green).frame(width: 14, height: 14); Text("You").font(.caption2.weight(.bold)).offset(y: 14) }.position(c)
-                if neighbors.isEmpty { Text("No neighbors in reach yet").font(.caption).foregroundStyle(.secondary).position(x: c.x, y: c.y + R - 10) }
+    let posts: [MeshPost]
+    let meet: MeshMeet?
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> MLNMapView {
+        let m = MLNMapView(frame: .zero, styleURL: Basemap.styleURL())
+        m.delegate = context.coordinator
+        m.logoView.isHidden = true; m.attributionButton.isHidden = true
+        m.isRotateEnabled = false; m.isPitchEnabled = false
+        let c = me.map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) } ?? CLLocationCoordinate2D(latitude: 39.0, longitude: -96.5)
+        m.setCenter(c, zoomLevel: me == nil ? 3 : 13.5, animated: false)
+        context.coordinator.want = self
+        return m
+    }
+
+    func updateUIView(_ m: MLNMapView, context: Context) {
+        context.coordinator.want = self
+        context.coordinator.draw(m)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, @preconcurrency MLNMapViewDelegate {
+        var want: NeighborMap?
+        var drawn = ""
+        var framed = ""
+
+        func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) { drawn = ""; draw(mapView) }
+
+        private func source(_ style: MLNStyle, _ id: String, _ shapes: [MLNPointFeature]) -> MLNShapeSource {
+            let shape = MLNShapeCollectionFeature(shapes: shapes)
+            if let s = style.source(withIdentifier: id) as? MLNShapeSource { s.shape = shape; return s }
+            let s = MLNShapeSource(identifier: id, shape: shape, options: nil)
+            style.addSource(s); return s
+        }
+        private func point(_ lat: Double, _ lon: Double, _ label: String) -> MLNPointFeature {
+            let f = MLNPointFeature(); f.coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lon); f.attributes = ["label": label]; return f
+        }
+        private func label(_ id: String, _ src: MLNShapeSource, _ color: UIColor, dy: Double) -> MLNSymbolStyleLayer {
+            let l = MLNSymbolStyleLayer(identifier: id, source: src)
+            l.text = NSExpression(forKeyPath: "label")
+            l.textFontNames = NSExpression(forConstantValue: ["NotoSans-Medium"]); l.textFontSize = NSExpression(forConstantValue: 13)
+            l.textColor = NSExpression(forConstantValue: color); l.textHaloColor = NSExpression(forConstantValue: UIColor.black); l.textHaloWidth = NSExpression(forConstantValue: 2)
+            l.textOffset = NSExpression(forConstantValue: NSValue(cgVector: CGVector(dx: 0, dy: dy)))
+            l.textAllowsOverlap = NSExpression(forConstantValue: true); l.textIgnoresPlacement = NSExpression(forConstantValue: true)
+            return l
+        }
+
+        func draw(_ m: MLNMapView) {
+            guard let p = want, let style = m.style else { return }
+            let key = "\(p.me?.x ?? 0),\(p.me?.y ?? 0)|" + p.neighbors.map { "\($0.id)@\($0.lat),\($0.lon)" }.joined(separator: ";") + "|" + p.posts.map(\.id).joined(separator: ";") + "|\(p.meet?.name ?? "")"
+            guard key != drawn else { return }
+            drawn = key
+            let cyan = UIColor(red: 0.2, green: 0.85, blue: 1, alpha: 1), amber = UIColor(red: 1, green: 0.75, blue: 0.2, alpha: 1), green = UIColor(red: 0.3, green: 0.95, blue: 0.5, alpha: 1)
+
+            // neighbors: an area about 400 m in radius at every zoom (the position itself is already rounded to 0.01 degree)
+            let ns = source(style, "nb-area", p.neighbors.map { point($0.lat, $0.lon, $0.hops > 0 ? "\($0.id) · \($0.hops + 1) hops" : $0.id) })
+            if style.layer(withIdentifier: "nb-area") == nil {
+                let lat = p.me?.y ?? 40
+                var stops: [NSNumber: NSNumber] = [:]
+                for z in [9, 11, 13, 15, 17] { stops[NSNumber(value: z)] = NSNumber(value: 400 / (78271.5 * cos(lat * .pi / 180) / pow(2, Double(z)))) }
+                let a = MLNCircleStyleLayer(identifier: "nb-area", source: ns)
+                a.circleRadius = NSExpression(format: "mgl_interpolate:withCurveType:parameters:stops:($zoomLevel, 'exponential', 2, %@)", stops)
+                a.circleColor = NSExpression(forConstantValue: cyan); a.circleOpacity = NSExpression(forConstantValue: 0.22)
+                a.circleStrokeColor = NSExpression(forConstantValue: cyan); a.circleStrokeWidth = NSExpression(forConstantValue: 2); a.circleStrokeOpacity = NSExpression(forConstantValue: 0.9)
+                style.addLayer(a)
+                style.addLayer(label("nb-label", ns, .white, dy: 0))
             }
+            // where posts came from (area only), nudged so several posts from one neighbor do not sit on top of each other
+            let ps = source(style, "nb-posts", p.posts.enumerated().compactMap { (i, q) -> MLNPointFeature? in
+                guard let la = q.lat, let lo = q.lon, !q.mine else { return nil }
+                let a = Double(i) * 1.3
+                return point(la + 0.0018 * sin(a), lo + 0.0024 * cos(a), q.tag)
+            })
+            if style.layer(withIdentifier: "nb-posts") == nil {
+                let c = MLNCircleStyleLayer(identifier: "nb-posts", source: ps)
+                c.circleRadius = NSExpression(forConstantValue: 6); c.circleColor = NSExpression(forConstantValue: amber)
+                c.circleStrokeColor = NSExpression(forConstantValue: UIColor.black); c.circleStrokeWidth = NSExpression(forConstantValue: 2)
+                style.addLayer(c)
+                style.addLayer(label("nb-posts-label", ps, amber, dy: 1.2))
+            }
+            let ms = source(style, "nb-meet", p.meet.map { [point($0.lat, $0.lon, "Meet: " + $0.name)] } ?? [])
+            if style.layer(withIdentifier: "nb-meet") == nil {
+                let c = MLNCircleStyleLayer(identifier: "nb-meet", source: ms)
+                c.circleRadius = NSExpression(forConstantValue: 10); c.circleColor = NSExpression(forConstantValue: green)
+                c.circleStrokeColor = NSExpression(forConstantValue: UIColor.black); c.circleStrokeWidth = NSExpression(forConstantValue: 3)
+                style.addLayer(c)
+                style.addLayer(label("nb-meet-label", ms, green, dy: 1.5))
+            }
+            let me = source(style, "nb-me", p.me.map { [point($0.y, $0.x, "You")] } ?? [])
+            if style.layer(withIdentifier: "nb-me") == nil {
+                let c = MLNCircleStyleLayer(identifier: "nb-me", source: me)
+                c.circleRadius = NSExpression(forConstantValue: 8); c.circleColor = NSExpression(forConstantValue: UIColor.white)
+                c.circleStrokeColor = NSExpression(forConstantValue: UIColor.black); c.circleStrokeWidth = NSExpression(forConstantValue: 3)
+                style.addLayer(c)
+                style.addLayer(label("nb-me-label", me, .white, dy: 1.4))
+            }
+
+            // frame everyone: you, the neighbors and the meeting point
+            var pts = p.neighbors.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+            if let q = p.meet { pts.append(CLLocationCoordinate2D(latitude: q.lat, longitude: q.lon)) }
+            guard let s = p.me else { return }
+            let fkey = "\(pts.count)|\(p.meet?.name ?? "")|\(s.x),\(s.y)"
+            guard fkey != framed, m.bounds.width > 0 else { return }
+            framed = fkey
+            let here = CLLocationCoordinate2D(latitude: s.y, longitude: s.x)
+            if pts.isEmpty { m.setCenter(here, zoomLevel: 13.5, animated: false); return }
+            pts.append(here)
+            let la = pts.map(\.latitude), lo = pts.map(\.longitude)
+            let pad = 0.006   // room for the neighbor's area circle
+            let b = MLNCoordinateBounds(sw: CLLocationCoordinate2D(latitude: la.min()! - pad, longitude: lo.min()! - pad), ne: CLLocationCoordinate2D(latitude: la.max()! + pad, longitude: lo.max()! + pad))
+            m.setVisibleCoordinateBounds(b, edgePadding: UIEdgeInsets(top: 24, left: 24, bottom: 24, right: 24), animated: true, completionHandler: nil)
+            flog.notice("[Flood] mesh map neighbors=\(p.neighbors.count) posts=\(p.posts.count) meet=\(p.meet?.name ?? "none", privacy: .public)")
         }
     }
 }
