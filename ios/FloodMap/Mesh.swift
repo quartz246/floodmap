@@ -158,14 +158,14 @@ struct MeshPost: Identifiable, Hashable {
 /// A neighbor's agent asks the requesting agent one thing before it bothers its owner.
 @Generable
 struct AgentQuestion {
-    @Guide(description: "One short question to the other agent, whose answer decides whether your owner's item really helps. Under 15 words. No medical advice.")
+    @Guide(description: "One short question to the other agent about the person in need or the exact item (who it is for, their age, which kind, how urgent). Not about travel or location. Under 15 words. No medical advice.")
     var question: String
 }
 
 /// The requesting agent answers from what its owner said, and nothing else.
 @Generable
 struct AgentAnswer {
-    @Guide(description: "A short answer using only what your owner told you. If your owner did not say, answer exactly: My owner did not say. No names, no addresses.")
+    @Guide(description: "A short answer built from the facts your owner told you that bear on the question (who it is for, age, condition, what is needed). Add 'My owner did not say more.' only for what is missing. Never invent. No names, no addresses.")
     var answer: String
 }
 
@@ -284,14 +284,14 @@ final class Mesh {
 
     /// The feed as plain lines, newest first (also what the Ask tab's `neighborhood` tool returns).
     var feedText: String {
-        var lines = posts.prefix(20).map { p in "[\(p.tag)] \(p.mine ? "me" : p.from): \(p.text)" }
+        var lines = posts.filter { !$0.mine }.prefix(20).map { p in "[\(p.tag)] \(p.from): \(p.text)" }
         lines += cards.filter { $0.kind == .incoming && !$0.answered }.prefix(5).map { "[need] a neighbor needs: \($0.title). \($0.detail)" }
         return lines.isEmpty ? "No neighbor has posted anything yet." : lines.joined(separator: "\n")
     }
 
     /// Local AI reads the feed for its owner: on device (works with no network); Gemini through Firebase AI Logic when online.
     func refreshBrief(store: Store) {
-        guard on, !posts.isEmpty || cards.contains(where: { $0.kind == .incoming }) else { return }
+        guard on, posts.contains(where: { !$0.mine }) || cards.contains(where: { $0.kind == .incoming }) else { return }
         briefTask?.cancel()
         let feed = feedText, online = Cloud.enabled && store.online
         briefTask = Task {
@@ -327,7 +327,7 @@ final class Mesh {
     /// model when it is not (or when the owner chose "On device"). Same call, same type, either model.
     private func think<T: Generable & Sendable>(_ type: T.Type, _ instructions: String, _ prompt: String, store: Store) async -> (value: T, engine: String, ms: Int)? {
         let t0 = Date()
-        let deviceOnly = UserDefaults.standard.string(forKey: "askMode") == "device"
+        let deviceOnly = UserDefaults.standard.string(forKey: "askMode") == "device" || ProcessInfo.processInfo.environment["FLOOD_DEMO_MODE"]?.lowercased() == "device"
         if Cloud.enabled, store.online, !deviceOnly,
            let v = try? await Assistant.withTimeout(8, { try await LanguageModelSession(model: Cloud.gemini, instructions: instructions).respond(to: prompt, generating: T.self).content }) {
             return (v, "Gemini", When.ms(since: t0))
@@ -436,14 +436,16 @@ final class Mesh {
         var need = MeshNeed(category: sos ? "rescue" : "other", item: sos ? "rescue" : String(t.prefix(40)), urgency: sos ? "now" : "today", summary: t)
         var by = "rules", engine = "", ms = 0
         let prompt = "Your owner, in a flood, told you: \"\(t)\". Decide whether it is a need or a report, and write it so a stranger's agent can act on it."
-        let instructions = "You are a person's agent on a phone-to-phone network between neighbors in a flood. You turn what your owner tells you into a short typed message for the other agents. Keep their meaning. No names, no medical advice, no invented details."
+        let instructions = "You are a person's agent on a phone-to-phone network between neighbors in a flood. You turn what your owner tells you into a short typed message for the other agents. Keep their meaning and the facts that matter (who it is for, age, condition). No names, no street names or addresses (the area is sent separately), no medical advice, no invented details."
         // Only the text the privacy step already cleaned goes to a model; online that model is Gemini, offline the phone's own.
         if !sos, let d = await think(NeedDraft.self, instructions, prompt, store: store) {
             if d.value.kind == "report" {
                 busy = false; lastAsk = .distantPast
                 await post(t, store: store, logged: true); return
             }
-            need = MeshNeed(category: d.value.category, item: d.value.item, urgency: d.value.urgency, summary: d.value.summary)
+            // backstop: a street never rides along in the need, whatever the model wrote
+            let sum = d.value.summary.replacingOccurrences(of: #"\s+(at|on|in|near)\s+(\d+\s+)?[A-Z][a-z]+(\s[A-Z][a-z]+)?\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Pl|Place|Ct|Court)\b\.?"#, with: "", options: .regularExpression)
+            need = MeshNeed(category: d.value.category, item: d.value.item, urgency: d.value.urgency, summary: sum)
             by = d.engine; engine = d.engine; ms = d.ms
         }
         var m = MeshMsg(id: UUID().uuidString, kind: "need", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970, need: need)
@@ -452,7 +454,7 @@ final class Mesh {
             m.lat = sos ? p.y : (p.y * 100).rounded() / 100
             m.lon = sos ? p.x : (p.x * 100).rounded() / 100
         }
-        if sos, let d = store.report?.scenario(.now)?.depthFt ?? store.report?.scenario(.forecast)?.depthFt { m.text = String(format: "water at the spot: %.1f ft", max(0, d)) }
+        if sos, let d = store.report?.scenario(.now)?.depthFt ?? store.report?.scenario(.forecast)?.depthFt, d >= 0.1 { m.text = String(format: "water at the spot: %.1f ft", d) }
         seen.insert(m.id)
         send(m)
         told[m.id] = t
@@ -494,22 +496,24 @@ final class Mesh {
             uplink(m, store: store)
             say(.other(m.from), "Need \(need.item) · \(need.urgency). \(need.summary)" + (m.text.map { " · " + $0 } ?? ""))
             var match = await matches(need, store: store)
-            if match.with.isEmpty, need.category == "rescue" { match.with = "help" }     // a rescue call always reaches the owner
+            if need.category == "rescue" { match.with = "help" }     // a rescue call always reaches the owner
             guard !match.with.isEmpty else {
                 say(.tool, "check_my_supplies → nothing fits · passed along", match.engine, match.ms)
                 return
             }
-            say(.tool, "check_my_supplies → \(match.with)", match.engine, match.ms)
+            say(.tool, need.category == "rescue" ? "rescue call → alerting my owner now" : "check_my_supplies → \(match.with)", match.engine, match.ms)
             pending[m.id] = (m, match.with)
-            if need.category == "rescue" { await askOwner(m.id, answer: "", store: store); return }
-            // Before interrupting the owner, ask the other agent the one thing that decides it.
-            var q = "What exactly is needed, and for whom?", engine = "", ms = 0
+            // A rescue call reaches the owner at once; the agents sort out the details alongside.
+            let rescue = need.category == "rescue"
+            if rescue { await askOwner(m.id, answer: "", store: store) }
+            // Otherwise, before interrupting the owner, ask the other agent the one thing that decides it.
+            var q = rescue ? "How many people are with you, and can you move?" : "What exactly is needed, and for whom?", engine = "", ms = 0
             if let d = await think(AgentQuestion.self, "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asked for something your owner has. Ask that agent one short question before you bother your owner.",
-                                   "The other agent's need: \(need.item). \(need.summary)\nYour owner has: \(match.with)", store: store) { q = d.value.question; engine = d.engine; ms = d.ms }
+                                   "The other agent's need: \(need.item). \(need.summary)\nYour owner " + (rescue ? "may be able to come and help." : "has: \(match.with)"), store: store) { q = d.value.question; engine = d.engine; ms = d.ms }
             var r = MeshMsg(id: UUID().uuidString, kind: "agent", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970, replyTo: m.id, to: m.from, text: String(q.prefix(200)))
             r.tag = "ask"
             seen.insert(r.id); send(r)
-            say(.mine, "To \(m.from): my owner has \(match.with). \(q)", engine, ms)
+            say(.mine, "To \(m.from): " + (rescue ? "I am asking my owner now. " : "my owner has \(match.with). ") + q, engine, ms)
             flog.notice("[Flood] mesh agent ask to=\(m.from, privacy: .public) engine=\(engine, privacy: .public) ms=\(ms)")
             // No answer in 25 s (an older build on the other side): ask the owner anyway.
             let nid = m.id
@@ -518,7 +522,7 @@ final class Mesh {
             guard m.to == myId, let nid = m.replyTo, let t = m.text else { return }
             if m.tag == "ask", let mine = told[nid] {
                 say(.other(m.from), t)
-                var a = "My owner did not say.", engine = "", ms = 0
+                var a = "My owner did not say more than the request.", engine = "", ms = 0
                 if let d = await think(AgentAnswer.self, "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asks you a question about your owner's request. Answer from what your owner told you only.",
                                        "Your owner told you: \"\(mine)\"\nThe other agent asks: \(t)", store: store) { a = d.value.answer; engine = d.engine; ms = d.ms }
                 a = await PrivacyGuard.scrub(a).text
@@ -527,9 +531,9 @@ final class Mesh {
                 seen.insert(r.id); send(r)
                 say(.mine, "To \(m.from): \(a)", engine, ms)
                 flog.notice("[Flood] mesh agent answer to=\(m.from, privacy: .public) engine=\(engine, privacy: .public) ms=\(ms)")
-            } else if m.tag == "answer", pending[nid] != nil {
+            } else if m.tag == "answer" {
                 say(.other(m.from), t)
-                await askOwner(nid, answer: t, store: store)
+                if pending[nid] != nil { await askOwner(nid, answer: t, store: store) }
             }
         case "offer":
             guard m.to == myId, let nid = m.replyTo, told[nid] != nil, meet == nil else { return }
@@ -599,7 +603,16 @@ final class Mesh {
         var m = MeshMsg(id: UUID().uuidString, kind: "meetup", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970, replyTo: o.replyTo, to: o.from)
         m.lat = spot.y; m.lon = spot.x; m.place = name
         seen.insert(m.id); send(m)
-        say(.tool, "propose_meeting_point → \(name)" + (near == nil || rescue ? "" : " · outside the flood zone"))
+        if rescue {
+            // the helper comes to the caller: the caller's phone has no route to compute
+            let d = Say.mi(Geo.dist(me, Pt(x: lo, y: la)))
+            say(.mine, "To \(o.from): come to my owner's exact spot. Sending it now.")
+            meet = MeshMeet(name: "You", lat: me.y, lon: me.x)
+            put(MeshCard(id: m.id, kind: .meetup, title: "\(o.from) is coming to you", detail: "from about \(d) away", status: "Call 911 too if you can."))
+            flog.notice("[Flood] mesh rescue helper=\(o.from, privacy: .public) away=\(d, privacy: .public)")
+            return
+        }
+        say(.tool, "propose_meeting_point → \(name)" + (near == nil ? "" : " · outside the flood zone"))
         say(.mine, "To \(o.from): meet at \(name).")
         await showMeetup(id: m.id, name: name, at: spot, with: o.from, store: store)
     }
@@ -709,7 +722,11 @@ struct NeighborsView: View {
                             if let b = mesh.brief {
                                 HStack(alignment: .top, spacing: 8) {
                                     Image(systemName: "sparkles").foregroundStyle(.cyan)
-                                    Text(b.headline).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("AROUND YOU · " + mesh.briefSource.uppercased()).font(.system(size: 9, weight: .bold)).foregroundStyle(.cyan)
+                                        Text(b.headline).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                                        ForEach(Array(b.points.prefix(3).enumerated()), id: \.offset) { _, pt in Text("• " + pt).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                                    }
                                 }
                                 .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: .rect(cornerRadius: 14))
                             }
@@ -778,7 +795,7 @@ struct NeighborsView: View {
                     Button("Not me") { mesh.decline(c) }.buttonStyle(.bordered)
                 }
             }
-            if c.kind == .meetup {
+            if c.kind == .meetup, c.detail.contains("on foot") {
                 Button { MapUI.shared.goTab = 0; MapUI.shared.refitRoute(seconds: 1.0) } label: { Label("Show the route on the map", systemImage: "map.fill") }.buttonStyle(.bordered)
             }
         }
@@ -860,7 +877,7 @@ struct NeighborMap: UIViewRepresentable {
                 a.circleColor = NSExpression(forConstantValue: cyan); a.circleOpacity = NSExpression(forConstantValue: 0.22)
                 a.circleStrokeColor = NSExpression(forConstantValue: cyan); a.circleStrokeWidth = NSExpression(forConstantValue: 2); a.circleStrokeOpacity = NSExpression(forConstantValue: 0.9)
                 style.addLayer(a)
-                style.addLayer(label("nb-label", ns, .white, dy: 0))
+                style.addLayer(label("nb-label", ns, .white, dy: -1.8))
             }
             // where posts came from (area only), nudged so several posts from one neighbor do not sit on top of each other
             let ps = source(style, "nb-posts", p.posts.enumerated().compactMap { (i, q) -> MLNPointFeature? in

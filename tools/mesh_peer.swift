@@ -17,14 +17,14 @@ import FoundationModels
 func agentQuestion(item: String, summary: String, have: String) async -> (String, String) {
     #if canImport(FoundationModels)
     if #available(macOS 26.0, *), SystemLanguageModel.default.isAvailable {
-        let s = LanguageModelSession(model: SystemLanguageModel.default, instructions: "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asked for something your owner has. Reply with one short question (under 15 words) to that agent, whose answer decides whether your owner's item really helps. Only the question.")
+        let s = LanguageModelSession(model: SystemLanguageModel.default, instructions: "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asked for something your owner has. Reply with one short question (under 15 words) to that agent about the person in need or the exact item: who it is for, their age, which kind, how urgent. Not about travel or location. Only the question.")
         if let r = try? await s.respond(to: "The other agent's need: \(item). \(summary)\nYour owner has: \(have)").content {
             let q = r.trimmingCharacters(in: .whitespacesAndNewlines)
             if !q.isEmpty { return (String(q.prefix(200)), "on-device model") }
         }
     }
     #endif
-    return ("What exactly is needed, and for whom?", "fixed question")
+    return ("Who is it for, and how old are they?", "fixed question")
 }
 setvbuf(stdout, nil, _IONBF, 0)   // print at once, also when the output is a pipe or a file
 
@@ -91,18 +91,20 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
             guard let fit = offers.first(where: { text.contains($0) || $0.split(separator: " ").contains { text.contains($0) && $0.count > 3 } }) ?? (n.category == "rescue" ? "help" : nil) else {
                 print("[peer] nothing on the list fits; not answering"); return
             }
-            if n.category == "rescue" { decide(m, fit, answer: ""); return }
-            pending[m.id] = (m, fit)
+            let rescue = n.category == "rescue"
+            if !rescue { pending[m.id] = (m, fit) }
             Task {
-                let (q, by) = await agentQuestion(item: n.item, summary: n.summary, have: fit)
+                let (q, by) = rescue ? ("How many people are with you, and can you move?", "fixed question") : await agentQuestion(item: n.item, summary: n.summary, have: fit)
                 var r = MeshMsg(id: UUID().uuidString, kind: "agent", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970)
                 r.replyTo = m.id; r.to = m.from; r.text = q; r.tag = "ask"
                 let msg = r
-                DispatchQueue.main.async { self.seen.insert(msg.id); self.send(msg); print("[peer] AGENT -> \(m.from) (\(by)): my owner has \(fit). \(q)") }
+                DispatchQueue.main.async { self.seen.insert(msg.id); self.send(msg); print("[peer] AGENT -> \(m.from) (\(by)): \(rescue ? "asking my owner now" : "my owner has \(fit)"). \(q)") }
             }
+            if rescue { decide(m, "help", answer: "") }     // a rescue call reaches the owner at once
         case "agent":
-            guard m.to == myId, m.tag == "answer", let nid = m.replyTo, let p = pending[nid] else { return }
+            guard m.to == myId, m.tag == "answer", let nid = m.replyTo else { return }
             print("[peer] AGENT <- \(m.from): \(m.text ?? "")")
+            guard let p = pending[nid] else { return }
             pending[nid] = nil
             decide(p.0, p.1, answer: m.text ?? "")
         case "post":
