@@ -60,7 +60,7 @@ enum PlanMaker {
         """
     }
 
-    static let instructions = "You are Flood Map, a flood safety assistant. You write short, calm, concrete plans that a stressed person can follow."
+    static let instructions = "You are HighGround, a flood safety assistant. You write short, calm, concrete plans that a stressed person can follow."
 
     /// Gemini through Firebase AI Logic when online, the on-device model otherwise. Same @Generable type both ways.
     @MainActor static func make(store: Store, mode: AskMode) async -> (PlanResult, AskSource, Int)? {
@@ -123,7 +123,7 @@ struct AdviceResult {
 }
 
 enum Adviser {
-    static let instructions = "You are Flood Map, a flood safety assistant. You give short, calm advice for right now, based only on the live data given. Never invent an alert, a number or a time."
+    static let instructions = "You are HighGround, a flood safety assistant. You give short, calm advice for right now, based only on the live data given. Never invent an alert, a number or a time."
 
     @MainActor static func make(store: Store, mode: AskMode) async -> (AdviceResult, AskSource, Int)? {
         let t0 = Date()

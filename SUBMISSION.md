@@ -1,4 +1,4 @@
-# FloodMap: Devpost submission text (#BuildHybridAI)
+# HighGround: Devpost submission text (#BuildHybridAI)
 
 **Tagline:** When the network goes down in a flood, the phones become the network. Every phone runs an agent that works for its owner, and the agents talk to each other, phone to phone. Each agent step is one typed call through Firebase AI Logic: Gemini when there is a connection, the on-device model when there is none.
 
@@ -6,7 +6,7 @@
 A flood alert says water is coming. It does not say how deep it gets at your door, which shelter is not itself in the flood zone, or who nearby has the thing you need. That is when people need answers, and it is also when the network fails.
 
 ## What it does
-FloodMap is an iPhone app. Its headline feature is an **offline mesh of AI agents**:
+HighGround is an iPhone app. Its headline feature is an **offline mesh of AI agents**:
 - **Phones find each other** over Bluetooth and peer-to-peer Wi-Fi (MultipeerConnectivity), with no internet and no cell signal.
 - **You tell your agent once** ("my son needs his asthma inhaler, he is 8 and wheezing").
 - **Privacy on the phone first.** Before anything is sent, the name, house number and phone number are removed on the device; the on-device model points at names, code removes them. Neighbors appear as an area about half a mile wide, never an address.

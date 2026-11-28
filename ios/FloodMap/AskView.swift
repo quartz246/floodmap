@@ -394,8 +394,8 @@ final class Listener {
         guard !listening else { return }
         error = nil; transcript = ""; wantStop = false
         Task {
-            guard await Self.speechAuthorized() else { error = "Speech recognition is off for Flood Map in Settings."; return }
-            guard await AVAudioApplication.requestRecordPermission() else { error = "Microphone is off for Flood Map in Settings."; return }
+            guard await Self.speechAuthorized() else { error = "Speech recognition is off for HighGround in Settings."; return }
+            guard await AVAudioApplication.requestRecordPermission() else { error = "Microphone is off for HighGround in Settings."; return }
             guard let recognizer, recognizer.isAvailable || recognizer.supportsOnDeviceRecognition else { error = "Speech recognition is not available right now."; return }
             if wantStop { return }
             do { try begin(recognizer) } catch {

@@ -218,7 +218,7 @@ struct LocationCard: View {
     let store: Store
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(store.locationAsked ? "Location is off for Flood Map" : "Flood Map can use your location", systemImage: "location.slash.fill").font(.title3.weight(.bold))
+            Label(store.locationAsked ? "Location is off for HighGround" : "HighGround can use your location", systemImage: "location.slash.fill").font(.title3.weight(.bold))
             Text("Your location stays on this iPhone. Demo places below keep working either way.").font(.subheadline).foregroundStyle(.secondary)
             Button {
                 if store.locationAsked, let u = URL(string: UIApplication.openSettingsURLString) {

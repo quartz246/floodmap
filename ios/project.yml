@@ -36,8 +36,8 @@ targets:
         UIBackgroundModes: [fetch]
         # Neighbor mesh (MultipeerConnectivity): Bluetooth + peer-to-peer Wi-Fi, no internet.
         NSBonjourServices: ["_floodmesh._tcp", "_floodmesh._udp"]
-        NSLocalNetworkUsageDescription: "Flood Map finds nearby phones running Flood Map, so neighbors can ask each other for help when there is no internet."
-        NSBluetoothAlwaysUsageDescription: "Flood Map uses Bluetooth to reach nearby phones when there is no internet."
+        NSLocalNetworkUsageDescription: "HighGround finds nearby phones running HighGround, so neighbors can ask each other for help when there is no internet."
+        NSBluetoothAlwaysUsageDescription: "HighGround uses Bluetooth to reach nearby phones when there is no internet."
         BGTaskSchedulerPermittedIdentifiers: [com.viabox.floodmap.ig67b1.refresh]
     postBuildScripts:
       # GoogleService-Info.plist is gitignored. If it is present on the Mac it is copied into the app;
@@ -56,11 +56,11 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.viabox.floodmap.ig67b1
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Flood Map uses your location to tell you which flood zone you are in, how deep water could get where you stand, and where the nearest shelter is. Your location stays on this iPhone."
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Flood Map listens while you hold the talk button, so you can ask about flood risk hands-free."
-        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Flood Map turns your spoken question into text on this iPhone."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "HighGround uses your location to tell you which flood zone you are in, how deep water could get where you stand, and where the nearest shelter is. Your location stays on this iPhone."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "HighGround listens while you hold the talk button, so you can ask about flood risk hands-free."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "HighGround turns your spoken question into text on this iPhone."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Flood Map
+        INFOPLIST_KEY_CFBundleDisplayName: HighGround
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.weather
         ENABLE_USER_SCRIPT_SANDBOXING: NO
