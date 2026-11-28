@@ -121,6 +121,15 @@ enum Demo {
             Task { @MainActor in _ = await shots(store: store, tab: { tabSetter($0) }) }
             return
         }
+        if let l = env["FLOOD_DEMO_LEGEND"]?.lowercased(), !l.isEmpty {
+            // open|forecast|fema|live: opens the legend pane (and that one group) for a screenshot
+            setTab(0)
+            try? await Task.sleep(for: .seconds(2))
+            MapUI.shared.setLegend(true, why: "demo flag")
+            MapUI.shared.legendGroup = ["forecast": "FORECAST", "fema": "FEMA", "live": "LIVE"][l]
+            flog.notice("[Flood] demo legend=\(l, privacy: .public) group=\(MapUI.shared.legendGroup ?? "none", privacy: .public)")
+            if (env["FLOOD_DEMO_SEARCH"] ?? "").isEmpty { return }
+        }
         if let q = env["FLOOD_DEMO_SEARCH"], !q.isEmpty {
             // types the text into the Map search bar letter by letter, then picks the top result (the text is
             // given at launch only: never written to the repo)

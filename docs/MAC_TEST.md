@@ -90,6 +90,8 @@ Scene lengths: `FLOOD_DEMO_SCENES="zonehold=3.5,follow=14,overview=6,saved=6,rou
 
 Map search: `FLOOD_DEMO_SEARCH="<text>"` types into the Map search bar letter by letter, picks the top result, logs `[Flood] search q= tier= picked= ms=` (pass the address at launch only; never commit it).
 
+Legend: `FLOOD_DEMO_LEGEND=open|forecast|fema|live` opens the top-left legend pane after 2 s (`open` = all groups collapsed, otherwise that one group expanded), logs `[Flood] demo legend=`.
+
 Tabs: Map (launch default) · Depth · Ask · Live; `FLOOD_DEMO_TAB=map|depth|ask|live` (`here` = depth). The Map footer line reads "Hoboken NJ · Zone AE · Nov 27 · data 2:19 PM" (offline "saved 2:19 PM"). Tap outside the legend closes it.
 
 ### Long pairs (tools/find_safety_pair.py --min-mi 5 --max-mi 15, live gauges + alerts 2026-11-27 ~23:00 UTC)
