@@ -51,6 +51,39 @@ struct NeedDraft {
     var summary: String
 }
 
+/// Privacy guard: before a message leaves this phone, the phone's own AI takes personal details out of it.
+@Generable
+struct Scrubbed {
+    @Guide(description: "The same message with personal details removed: people's names, phone numbers, emails, house or apartment numbers. Keep the street name, the need, and every fact a helper needs. Do not add anything.")
+    var text: String
+    @Guide(description: "What was removed, as kinds only, like 'a name' or 'a phone number'. Empty if nothing was removed.")
+    var removed: [String]
+}
+
+enum PrivacyGuard {
+    /// On the phone only: the model rewrites, then fixed patterns catch what it missed. Never sent to the cloud for this.
+    static func scrub(_ text: String) async -> (text: String, removed: [String], by: String) {
+        var out = text, removed: [String] = [], by = "patterns"
+        if SystemLanguageModel.default.isAvailable,
+           let d = try? await LanguageModelSession(model: SystemLanguageModel.default, instructions: "You remove personal details from a short message before it is shown to strangers nearby. Change nothing else.")
+            .respond(to: "Message: \"\(text)\"", generating: Scrubbed.self).content,
+           !d.text.isEmpty, d.text.count <= text.count + 20 {
+            out = d.text; removed = d.removed.filter { !$0.isEmpty }; by = "on-device model"
+        }
+        // Backstop that does not depend on any model.
+        for (pattern, kind, with) in [(#"(\+?\d[\d\s().-]{7,}\d)"#, "a phone number", "[number removed]"),
+                                      (#"[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#, "an email", "[email removed]"),
+                                      (#"\b\d{1,5}(?=\s+[A-Z][a-z]+\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Pl|Place|Ct|Court)\b)"#, "a house number", "")] {
+            if out.range(of: pattern, options: .regularExpression) != nil {
+                out = out.replacingOccurrences(of: pattern, with: with, options: .regularExpression)
+                if !removed.contains(kind) { removed.append(kind) }
+            }
+        }
+        out = out.replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        return (out, removed, by)
+    }
+}
+
 @Generable
 struct AreaBrief {
     @Guide(description: "One sentence: what is going on around this person right now, from the neighbors' posts only")
@@ -180,6 +213,8 @@ final class Mesh {
     private(set) var brief: AreaBrief?
     private(set) var briefSource = ""
     private(set) var briefAt: Date?
+    /// What the privacy guard took out of the last outgoing message (shown under the composer).
+    private(set) var lastScrub: String?
     @ObservationIgnored private var briefTask: Task<Void, Never>?
 
     /// The feed as plain lines, newest first (also what the Ask tab's `neighborhood` tool returns).
@@ -201,8 +236,9 @@ final class Mesh {
             let instructions = "You brief one person on what their neighbors are reporting during a flood. Use only the posts given. No advice beyond them, no invented streets or numbers."
             let prompt = "Neighbors' posts, newest first:\n" + feed
             var got: AreaBrief?, src = ""
-            if online, let b = try? await Assistant.withTimeout(8, { try await LanguageModelSession(model: Cloud.gemini, instructions: instructions).respond(to: prompt, generating: AreaBrief.self).content }) { got = b; src = "Gemini · Firebase AI Logic" }
-            else if SystemLanguageModel.default.isAvailable, let b = try? await LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions).respond(to: prompt, generating: AreaBrief.self).content { got = b; src = "On device · Firebase AI Logic" }
+            // Neighbors' posts are read on the phone. Gemini is used only on a phone with no on-device model.
+            if SystemLanguageModel.default.isAvailable, let b = try? await LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions).respond(to: prompt, generating: AreaBrief.self).content { got = b; src = "On device · Firebase AI Logic" }
+            else if online, let b = try? await Assistant.withTimeout(8, { try await LanguageModelSession(model: Cloud.gemini, instructions: instructions).respond(to: prompt, generating: AreaBrief.self).content }) { got = b; src = "Gemini · Firebase AI Logic" }
             guard !Task.isCancelled, let got else { return }
             brief = got; briefSource = src; briefAt = Date()
             flog.notice("[Flood] mesh brief source=\(src, privacy: .public) points=\(got.points.count) posts=\(self.posts.count) ms=\(When.ms(since: t0))")
@@ -246,8 +282,12 @@ final class Mesh {
 
     /// Neighborhood chat: a post every phone in reach sees and relays, with the sender's area. The on-device model tags it.
     func post(_ text: String, store: Store) async {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard on, !t.isEmpty else { return }
+        let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard on, !raw.isEmpty else { return }
+        let clean = await PrivacyGuard.scrub(raw)
+        let t = clean.text
+        if !clean.removed.isEmpty { lastScrub = "Your phone removed \(clean.removed.joined(separator: ", ")) before sending." } else { lastScrub = nil }
+        flog.notice("[Flood] mesh privacy by=\(clean.by, privacy: .public) removed=\(clean.removed.joined(separator: ","), privacy: .public)")
         var tag = "info"
         if SystemLanguageModel.default.isAvailable,
            let d = try? await LanguageModelSession(model: SystemLanguageModel.default, instructions: "You label short neighborhood messages sent during a flood.")
@@ -277,8 +317,13 @@ final class Mesh {
 
     /// "My son needs an asthma inhaler" -> a typed need, sent to every phone in reach. `sos`: rescue, with the exact spot.
     func ask(_ text: String, sos: Bool = false, store: Store) async {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard on, !t.isEmpty, !busy else { return }
+        let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard on, !raw.isEmpty, !busy else { return }
+        // Privacy first: personal details come out on the phone, before the request is parsed, sent or saved anywhere.
+        let clean = await PrivacyGuard.scrub(raw)
+        let t = clean.text
+        if !clean.removed.isEmpty { lastScrub = "Your phone removed \(clean.removed.joined(separator: ", ")) before sending." } else { lastScrub = nil }
+        flog.notice("[Flood] mesh privacy by=\(clean.by, privacy: .public) removed=\(clean.removed.joined(separator: ","), privacy: .public)")
         guard Date().timeIntervalSince(lastAsk) > 15 else { put(MeshCard(id: "rate", kind: .info, title: "One request at a time", detail: "Wait a few seconds before sending another.")); return }
         lastAsk = Date(); busy = true
         defer { busy = false }
@@ -287,10 +332,12 @@ final class Mesh {
         var by = "rules"
         let prompt = "Someone in a flood wrote this to their neighbors: \"\(t)\". Turn it into a need a stranger can act on."
         let instructions = "You turn a person's message into a short, typed request for help between neighbors in a flood. Keep their meaning. No names, no medical advice, no invented details."
-        if Cloud.enabled, store.online, let d = try? await Assistant.withTimeout(8, { try await LanguageModelSession(model: Cloud.gemini, instructions: instructions).respond(to: prompt, generating: NeedDraft.self).content }) {
-            need = MeshNeed(category: sos ? "rescue" : d.category, item: d.item, urgency: sos ? "now" : d.urgency, summary: d.summary); by = "cloud"
-        } else if SystemLanguageModel.default.isAvailable, let d = try? await LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions).respond(to: prompt, generating: NeedDraft.self).content {
+        // The phone's own model first (the words never leave the phone); Gemini only if this phone has no model, and then
+        // only the text the privacy guard already cleaned.
+        if SystemLanguageModel.default.isAvailable, let d = try? await LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions).respond(to: prompt, generating: NeedDraft.self).content {
             need = MeshNeed(category: sos ? "rescue" : d.category, item: d.item, urgency: sos ? "now" : d.urgency, summary: d.summary); by = "on-device"
+        } else if Cloud.enabled, store.online, let d = try? await Assistant.withTimeout(8, { try await LanguageModelSession(model: Cloud.gemini, instructions: instructions).respond(to: prompt, generating: NeedDraft.self).content }) {
+            need = MeshNeed(category: sos ? "rescue" : d.category, item: d.item, urgency: sos ? "now" : d.urgency, summary: d.summary); by = "cloud"
         }
         var m = MeshMsg(id: UUID().uuidString, kind: "need", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970, need: need)
         if let p = store.point {
@@ -465,6 +512,12 @@ struct NeighborsView: View {
                     .padding(14).background(Color.card, in: .rect(cornerRadius: 16))
 
                     if mesh.on {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("Private by design", systemImage: "lock.shield.fill").font(.subheadline.weight(.bold)).foregroundStyle(.green)
+                            Text("Your phone's own AI handles it: it removes names, phone numbers and house numbers before anything is sent, shows others only your area (about half a mile), and asks you before it offers help or shares your spot. No account, no server in between.")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.green.opacity(0.10), in: .rect(cornerRadius: 14))
                         Label(mesh.peers.isEmpty ? "Looking for phones nearby…" : "\(mesh.peers.count) phone\(mesh.peers.count == 1 ? "" : "s") in reach: \(mesh.peers.joined(separator: ", "))",
                               systemImage: "point.3.connected.trianglepath.dotted").font(.subheadline.weight(.semibold)).foregroundStyle(mesh.peers.isEmpty ? Color.secondary : Color.green)
 
@@ -479,7 +532,7 @@ struct NeighborsView: View {
                                 ForEach(Array(b.points.enumerated()), id: \.offset) { _, pt in
                                     Label(pt, systemImage: "circle.fill").labelStyle(.titleAndIcon).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                                 }
-                                Text("Your phone's own AI read your neighbors' posts for you. Nothing left the mesh.").font(.caption2).foregroundStyle(.secondary)
+                                Text(mesh.briefSource.hasPrefix("On device") ? "Your phone's own AI read your neighbors' posts for you. Nothing left the mesh." : "This phone has no on-device model, so Gemini read the posts.").font(.caption2).foregroundStyle(.secondary)
                             }
                             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                             .background(Color.card, in: .rect(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.cyan.opacity(0.5), lineWidth: 1))
@@ -495,6 +548,7 @@ struct NeighborsView: View {
                                 Button { let t = chat; chat = ""; Task { await mesh.post(t, store: store) } } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 36)) }
                                     .disabled(chat.trimmingCharacters(in: .whitespaces).isEmpty)
                             }
+                            if let n = mesh.lastScrub { Label(n, systemImage: "lock.shield.fill").font(.caption.weight(.semibold)).foregroundStyle(.green) }
                             if mesh.posts.isEmpty { Text("Nothing posted yet. Posts reach every phone on the mesh and show your area, not your address.").font(.caption).foregroundStyle(.secondary) }
                             ForEach(mesh.posts.prefix(8)) { p in postRow(p) }
                         }
