@@ -489,6 +489,8 @@ struct MapLibreFloodMap: UIViewRepresentable {
 
         @objc func tap(_ g: UITapGestureRecognizer) {
             // Only a real tap on a drawn shelter/gauge opens a sheet: ended state, map loaded, after launch settles.
+            // a map tap also closes the legend pane (no full-screen overlay, so panning is never blocked)
+            if g.state == .ended { DispatchQueue.main.async { MapUI.shared.setLegend(false, why: "map tap") } }
             guard g.state == .ended, styleReady, Date().timeIntervalSince(started) > 2, let m = g.view as? MLNMapView else { return }
             let pt = g.location(in: m)
             let box = CGRect(x: pt.x - 12, y: pt.y - 12, width: 24, height: 24)

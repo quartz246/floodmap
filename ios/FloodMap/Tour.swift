@@ -350,12 +350,14 @@ extension Demo {
         Router.shared.clear()
         setTab(0)
         await Tour.ready(store)
-        MapUI.shared.legendOpen = false            // the map stays visible: one small chip per layer instead
-        defer { MapUI.shared.activeLayer = nil }
+        MapUI.shared.legendOpen = false            // per step: only the layer's group opens, its row highlighted
+        defer { MapUI.shared.activeLayer = nil; MapUI.shared.legendGroup = nil; MapUI.shared.legendOpen = false }
         func only(_ ids: [String]) { for id in all { LayerPrefs.shared.setTemporarily(id, visible: ids.contains(id)) } }
         func go(_ s: LayerStep, _ caption: String, _ name: String) async {
             only(s.ids)
             MapUI.shared.activeLayer = s.ids.first
+            MapUI.shared.legendGroup = s.ids.first.flatMap(MapUI.group(of:))
+            MapUI.shared.legendOpen = true
             await MapCamera.shared.keyframe(.init(latitude: s.lat, longitude: s.lon), zoom: s.zoom, pitch: s.pitch, heading: s.heading, seconds: 2.0, label: "layers \(name)")
             DemoPrompt.shared.caption = caption
             flog.notice("[Flood] layer step \(name, privacy: .public) caption=\(caption, privacy: .public)")
@@ -400,11 +402,12 @@ extension Demo {
         await go(LayerStep(ids: ["shelters"], lat: 40.725, lon: -73.99, zoom: 13.2, pitch: 0, heading: 0), "Shelters · \(ns) in Manhattan", "shelters")
 
         // 9. Route: nearest safe shelter from the Lower Manhattan demo address, on the phone
-        only(["route"]); MapUI.shared.activeLayer = "route"
+        only(["route"]); MapUI.shared.activeLayer = "route"; MapUI.shared.legendGroup = "LIVE"; MapUI.shared.legendOpen = true
         var rcap = "Route"
         if let p = store.point, let r = await Router.shared.routeToNearestShelter(from: p, fromName: store.spotLabel, mode: .drive) {
             rcap = "Safe route · \(Say.mi(r.meters))"
-            MapCamera.shared.tiltRoute(r, seconds: 2.0, hold: 20)
+            let w = MapCamera.shared.view?.bounds.width ?? 390
+            MapCamera.shared.tiltRoute(r, seconds: 2.0, hold: 20, left: w * MapUI.paneShare + 24)   // right of the pane
             try? await Task.sleep(for: .seconds(2.0))
         }
         DemoPrompt.shared.caption = rcap
@@ -412,7 +415,7 @@ extension Demo {
         try? await Task.sleep(for: .seconds(hold))
 
         // 10. All layers
-        LayerPrefs.shared.showAll(); MapUI.shared.activeLayer = nil
+        LayerPrefs.shared.showAll(); MapUI.shared.activeLayer = nil; MapUI.shared.legendOpen = false
         DemoPrompt.shared.caption = "All layers"
         await MapCamera.shared.keyframe(.init(latitude: 40.7075, longitude: -74.008), zoom: 14.2, pitch: 45, heading: 20, seconds: 2.5, label: "layers all")
         try? await Task.sleep(for: .seconds(hold + 1))

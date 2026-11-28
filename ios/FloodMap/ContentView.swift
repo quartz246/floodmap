@@ -384,6 +384,7 @@ struct MapScreen: View {
     @State private var shelter: Shelter?
     @State private var directions = false
     @State private var roads: RoadGraph?
+    @State private var mapSize = CGSize(width: 390, height: 700)
 
     var base: BaseMode { BaseMode(rawValue: baseRaw) ?? .auto }
     var zoneMode: ZoneMode { ZoneMode(rawValue: zoneRaw) ?? .auto }
@@ -459,6 +460,13 @@ struct MapScreen: View {
                         .accessibilityLabel("Locate me")
                     }
                 }
+                if MapUI.shared.legendOpen {
+                    HStack {
+                        LegendAccordion(maxW: mapSize.width * MapUI.paneShare, maxH: mapSize.height * 0.40)
+                        Spacer()
+                    }
+                    .padding(.top, -4)
+                }
                 if fema && zoom < 10.5 && Router.shared.current == nil && !TileStats.shared.recentlyDrawn {
                     Text("Zoom in to see flood zones").font(.subheadline.weight(.semibold)).padding(10).background(.ultraThinMaterial, in: .capsule)
                 } else if !fema && zoom < 9 && Router.shared.current == nil {
@@ -469,18 +477,13 @@ struct MapScreen: View {
             .padding(12)
         }
         .overlay(alignment: .bottom) {
-            // legend row along the bottom edge, above the credit line; hidden while a route card is up (never overlaps)
-            if Router.shared.current == nil && (MapUI.shared.legendOpen || MapUI.shared.activeLayer != nil) {
-                LegendRow(active: MapUI.shared.activeLayer).padding(.horizontal, 10).padding(.bottom, 16)
-            }
-        }
-        .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
                 // Map view stays clean (owner): no safety buttons and no status line; the route card shows only once a route exists.
                 if let r = Router.shared.current { RouteCard(route: r, online: store.online, steps: { directions = true }) }
             }
             .padding(.horizontal, 10).padding(.bottom, 6)
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { mapSize = $0 }
         .onAppear { store.loadAllRegions() }
         .task { roads = await Router.shared.graphForMap() }
         .sheet(item: $gauge) { GaugeSheet(gauge: $0) }
@@ -546,7 +549,7 @@ struct LegendChip: View {
             }.buttonStyle(.plain)
         }
         .onAppear { ui.legendOpen = false }      // starts collapsed
-        .onChange(of: Router.shared.current?.id) { _, _ in ui.legendOpen = false }   // a new route never opens it
+        .onChange(of: Router.shared.current?.id) { _, _ in if ui.activeLayer == nil { ui.legendOpen = false } }   // a new route never opens it
     }
 }
 
@@ -562,10 +565,23 @@ struct LegendChip: View {
     var goTab: Int?
     var dismissKeyboard = 0
     var demoSearch: String?
+    /// Open accordion group ("FORECAST" | "FEMA" | "LIVE"), nil = all collapsed.
+    var legendGroup: String?
+    /// Legend pane width as a share of the map; a shown route is refitted to the right of it.
+    static let paneShare: CGFloat = 0.44
+    static func group(of id: String) -> String? { LegendSpec.sections.first { s in s.items.contains { $0.id == id } }?.cap }
 
     func setLegend(_ open: Bool, why: String) {
+        guard legendOpen != open else { return }
         legendOpen = open
         flog.notice("[Flood] legend \(open ? "opened" : "closed", privacy: .public) (\(why, privacy: .public))")
+        refitRoute()
+    }
+
+    /// With the pane open, a shown route is fitted to the right of it (pane width + 24 pt left padding).
+    func refitRoute(seconds: Double = 0.6) {
+        guard let r = Router.shared.current, let w = MapCamera.shared.view?.bounds.width else { return }
+        MapCamera.shared.tiltRoute(r, seconds: seconds, left: legendOpen ? w * Self.paneShare + 24 : 40)
     }
 }
 
@@ -676,54 +692,73 @@ enum LegendSpec {
     }
 }
 
-/// The legend: one slim row of icon-only chips along the bottom edge (about 40 pt, translucent, scrolls sideways).
-/// Tap a chip: toggles the layer (dimmed when off) and shows its name for 1.5 s; long-press: just the name.
-/// Demo shots highlight the active chip.
-struct LegendRow: View {
-    var active: String?
+/// The legend pane (top-left, under the search bar): an accordion of 3 group headers (FORECAST · FEMA ZONES ·
+/// LIVE), each with its swatches inline, a group eye and a chevron. Tapping a header opens only that group.
+/// Max 44% of the map's width and 40% of its height, scrolls inside, translucent.
+struct LegendAccordion: View {
+    let maxW: CGFloat
+    let maxH: CGFloat
     @State private var prefs = LayerPrefs.shared
-    @State private var tip: String?
-    @State private var tipTask: Task<Void, Never>?
-    static let items = LegendSpec.sections.flatMap(\.items)
+    static let headerH: CGFloat = 32, rowH: CGFloat = 27
+    static func title(_ cap: String) -> String { cap == "FEMA" ? "FEMA ZONES" : cap }
 
     var body: some View {
-        ScrollViewReader { sv in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Self.items) { it in chip(it).id(it.id) }
+        let ui = MapUI.shared
+        let open = LegendSpec.sections.first { $0.cap == ui.legendGroup }
+        let est = CGFloat(LegendSpec.sections.count) * (Self.headerH + 2) + CGFloat(open?.items.count ?? 0) * Self.rowH + 12
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(LegendSpec.sections) { sec in
+                    header(sec, expanded: ui.legendGroup == sec.cap)
+                    if ui.legendGroup == sec.cap {
+                        ForEach(sec.items) { it in row(it, hot: ui.activeLayer == it.id) }
+                    }
                 }
-                .padding(.horizontal, 8)
             }
-            .onChange(of: active) { _, a in if let a { withAnimation { sv.scrollTo(a, anchor: .center) } } }
+            .padding(6)
         }
-        .frame(height: 40)
-        .background(.ultraThinMaterial.opacity(0.85), in: .capsule)
-        .overlay(alignment: .top) {
-            if let t = tip ?? active.flatMap({ LegendSpec.item($0)?.chip }) {
-                Text(t).font(.caption2.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(.black.opacity(0.75), in: .capsule).foregroundStyle(.white)
-                    .offset(y: -24).allowsHitTesting(false)
-            }
-        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: maxW, height: min(maxH, est))
+        .background(.thinMaterial, in: .rect(cornerRadius: 12))
+        .animation(.easeInOut(duration: 0.2), value: ui.legendGroup)
     }
 
-    func chip(_ it: LegendItem) -> some View {
-        let on = prefs.isOn(it.id), hot = active == it.id
-        return LegendSpec.swatch(it.id, w: 24)
-            .frame(width: 32, height: 32)
-            .background(hot ? Color.white.opacity(0.28) : Color.clear, in: .rect(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(hot ? Color.white : .clear, lineWidth: 1.5))
-            .opacity(on ? 1 : 0.3)
+    func header(_ sec: LegendSection, expanded: Bool) -> some View {
+        let allOn = sec.items.allSatisfy { prefs.isOn($0.id) }
+        return HStack(spacing: 5) {
+            Text(Self.title(sec.cap)).font(.system(size: 10, weight: .heavy)).lineLimit(1).fixedSize()
+            HStack(spacing: 3) { ForEach(sec.items.filter { !$0.indent }) { LegendSpec.swatch($0.id, w: 13) } }
+                .opacity(allOn ? 1 : 0.45)
+            Spacer(minLength: 2)
+            Button { for it in sec.items { prefs.set(it.id, visible: !allOn) } } label: {
+                Image(systemName: allOn ? "eye" : "eye.slash").font(.caption2).frame(width: 22, height: Self.headerH)
+            }.buttonStyle(.plain).accessibilityLabel("\(Self.title(sec.cap)) \(allOn ? "shown" : "hidden")")
+            Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 6).frame(height: Self.headerH)
+        .background(expanded ? Color.white.opacity(0.08) : .clear, in: .rect(cornerRadius: 8))
+        .contentShape(Rectangle())
+        .onTapGesture { MapUI.shared.legendGroup = expanded ? nil : sec.cap }
+    }
+
+    func row(_ it: LegendItem, hot: Bool) -> some View {
+        let on = prefs.isOn(it.id)
+        return Button { prefs.toggle(it.id) } label: {
+            HStack(spacing: 6) {
+                LegendSpec.swatch(it.id)
+                Text(it.label).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 2)
+                Image(systemName: on ? "eye" : "eye.slash").font(.caption2).foregroundStyle(.secondary)
+            }
+            .padding(.leading, it.indent ? 18 : 8).padding(.trailing, 6)
+            .frame(height: Self.rowH)
+            .background(hot ? Color.white.opacity(0.25) : .clear, in: .rect(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(hot ? Color.white : .clear, lineWidth: 1.2))
+            .opacity(on ? 1 : 0.4)
             .contentShape(Rectangle())
-            .onTapGesture { prefs.toggle(it.id); show(it.label) }
-            .onLongPressGesture(minimumDuration: 0.35) { show(it.label) }
-            .accessibilityElement().accessibilityLabel("\(it.label), \(on ? "shown" : "hidden")").accessibilityAddTraits(.isButton)
-    }
-
-    func show(_ name: String) {
-        tip = name
-        tipTask?.cancel()
-        tipTask = Task { try? await Task.sleep(for: .seconds(1.5)); if !Task.isCancelled { tip = nil } }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(it.label), \(on ? "shown" : "hidden")")
     }
 }
 

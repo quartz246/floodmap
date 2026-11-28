@@ -107,6 +107,8 @@ struct MapSearchBar: View {
             }
         }
         .onChange(of: ui.dismissKeyboard) { _, _ in focused = false }
+        // suggestions open: the legend pane collapses so the two never stack into a tall wall
+        .onChange(of: focused && !text.isEmpty) { _, open in if open { ui.setLegend(false, why: "search") } }
         .task(id: ui.demoSearch) {
             guard let q = ui.demoSearch, !q.isEmpty else { return }
             text = ""
