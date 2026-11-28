@@ -22,7 +22,7 @@ import FirebaseFirestore
 //  - agents also pass along what their owners see, and each one tells its own owner what matters nearby;
 //  - any phone in the chain with a connection saves the request to Firestore.
 // Rules built in: opt-in only; personal details are removed on the phone before anything is sent; agents exchange
-// knowledge, never a person's location: nobody is sent to meet a stranger; no medical advice; this never replaces 911.
+// knowledge, never a person's location: nobody is sent to meet another person; no medical advice; this never replaces 911.
 
 struct MeshNeed: Codable, Hashable, Sendable {
     var category: String      // medical, water, food, power, transport, shelter, rescue, other
@@ -58,7 +58,7 @@ struct NeedDraft {
     var item: String
     @Guide(description: "How soon", .anyOf(["now", "today", "later"]))
     var urgency: String
-    @Guide(description: "One short sentence a stranger can act on. No names, no medical advice.")
+    @Guide(description: "One short sentence another agent can act on. No names, no medical advice.")
     var summary: String
 }
 
@@ -909,7 +909,7 @@ final class Mesh {
         // An SOS goes out in the owner's own words: a model does not get to reinterpret a call for rescue.
         var need = MeshNeed(category: sos ? "rescue" : "other", item: sos ? "rescue" : String(t.prefix(40)), urgency: sos ? "now" : "today", summary: t)
         var by = "rules", engine = "", ms = 0
-        let prompt = "Your owner, in a flood, told you: \"\(t)\". Decide whether it is a need or a report, and write it so a stranger's agent can act on it."
+        let prompt = "Your owner, in a flood, told you: \"\(t)\". Decide whether it is a need or a report, and write it so another agent can act on it."
         let instructions = "You are a person's agent on a phone-to-phone network between neighbors in a flood. You turn what your owner tells you into a short typed message for the other agents. Keep their meaning and the facts that matter (who it is for, age, condition). No names, no street names or addresses (the area is sent separately), no medical advice, no invented details."
         // Only the text the privacy step already cleaned goes to a model; online that model is Gemini, offline the phone's own.
         if !sos, let d = await think(NeedDraft.self, instructions, prompt, store: store) {
