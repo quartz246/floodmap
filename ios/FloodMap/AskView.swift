@@ -292,10 +292,12 @@ struct SourceBadge: View {
 /// Which brain will answer right now: Gemini through Firebase when online, Apple's model on this iPhone otherwise.
 struct ModelStrip: View {
     let online: Bool
+    @AppStorage("askMode") private var modeRaw = AskMode.auto.rawValue
     var body: some View {
+        let device = modeRaw == AskMode.device.rawValue
         HStack(spacing: 8) {
-            Image(systemName: online ? "cloud.fill" : "airplane").foregroundStyle(online ? .blue : .orange)
-            Text(online ? "Online · answers from Gemini via Firebase AI Logic" : "Offline · \(Assistant.modelStatus())")
+            Image(systemName: device ? "iphone" : online ? "cloud.fill" : "airplane").foregroundStyle(device ? .green : online ? .blue : .orange)
+            Text(device ? "On device · Firebase AI Logic · the offline path, chosen in settings" : online ? "Online · answers from Gemini via Firebase AI Logic" : "Offline · \(Assistant.modelStatus())")
                 .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
         }
     }
@@ -319,10 +321,11 @@ struct Thinking: View {
         .padding(14).background(Color.card, in: .rect(cornerRadius: 20))
     }
     var label: String {
+        let cloud = online && UserDefaults.standard.string(forKey: "askMode") != AskMode.device.rawValue
         switch what {
-        case "plan": online ? "Gemini is writing your plan…" : "Writing your plan on device…"
-        case "photo": "Gemini is reading the photo…"
-        default: online ? "Asking Gemini…" : "Thinking on device…"
+        case "plan": return cloud ? "Gemini is writing your plan…" : "Writing your plan on device…"
+        case "photo": return "Gemini is reading the photo…"
+        default: return cloud ? "Asking Gemini…" : "Thinking on device…"
         }
     }
 }

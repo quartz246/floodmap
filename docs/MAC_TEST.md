@@ -118,6 +118,7 @@ Tabs: Map (launch default) · Depth · Ask · Live; `FLOOD_DEMO_TAB=map|depth|as
   - A realtime listener applies a `model_cloud` change from the console in seconds.
   - Log: `[Flood] rc model_cloud= source=remote|default` and `remote config realtime update keys=`
 - **Tabs in a script:** `@map` shows the Map tab for 5 s (route refitted), `@ask` comes back.
+- **On-device on camera without Airplane Mode:** `FLOOD_DEMO_MODE=device` (the Ask menu's "On device" choice) makes the on-device model answer and plan even online. The strip says so.
 - **Example:** `FLOOD_DEMO_PLACE=hoboken FLOOD_DEMO_ASKS="How deep could it get here?|Where's the nearest shelter?|@plan|@photo"`
 
 **No spoken answers (owner, Nov 27): no talking agents.** Voice.swift and the read-aloud button are removed, and FLOOD_DEMO_SPEAK is ignored. Push-to-talk input (on-device speech recognition) stays.

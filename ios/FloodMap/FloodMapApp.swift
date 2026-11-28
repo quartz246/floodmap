@@ -163,7 +163,11 @@ enum Demo {
         }
         guard !asks.isEmpty else { return }
         try? await Task.sleep(for: .seconds(2))
-        for q in asks { await AskModel.shared.ask(q, store: store, mode: .auto, speak: speak) }
+        // FLOOD_DEMO_MODE=device: the on-device model answers even with a network (the same path the app takes offline)
+        let mode = env["FLOOD_DEMO_MODE"].flatMap { AskMode(rawValue: $0.lowercased()) } ?? .auto
+        UserDefaults.standard.set(mode.rawValue, forKey: "askMode")
+        flog.notice("[Flood] demo ask mode=\(mode.rawValue, privacy: .public)")
+        for q in asks { await AskModel.shared.ask(q, store: store, mode: mode, speak: speak) }
         flog.notice("[Flood] demo asks done n=\(asks.count)")
     }
 
