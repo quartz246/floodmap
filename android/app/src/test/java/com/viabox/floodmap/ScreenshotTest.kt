@@ -64,6 +64,11 @@ class ScreenshotTest {
         compose.waitForIdle()
     }
 
+    @Test fun settings_offline() {
+        screen { SettingsScreen {} }
+        compose.onRoot().captureRoboImage(File(out, "6_settings_location_account.png").path)
+    }
+
     @Test fun here_hoboken() {
         screen { HereScreen {} }
         compose.onRoot().captureRoboImage(File(out, "1_here_hoboken_offline.png").path)

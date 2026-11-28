@@ -121,7 +121,7 @@ fun SettingsScreen(requestLocation: () -> Unit) {
         Section("My location", "Flood depth, shelters and routes are worked out for this place.") {
             Text(Store.spotLabel, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { UI.picking = true }) { Text("Choose a place") }
+                Button(onClick = { UI.picking = true }) { Text("Choose a place", color = Color.White) }
                 OutlinedButton(onClick = { if (Store.hasLocationPermission) Store.chooseSpot(Spot.Gps) else requestLocation() }) { Text("Use where I am") }
             }
         }
@@ -139,7 +139,7 @@ fun SettingsScreen(requestLocation: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 val ok = !Account.busy && mail.isNotEmpty() && password.length >= 6
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { Account.signUp(mail, password) }, enabled = ok) { Text("Create account") }
+                    Button(onClick = { Account.signUp(mail, password) }, enabled = ok) { Text("Create account", color = if (ok) Color.White else Color.Gray) }
                     OutlinedButton(onClick = { Account.signIn(mail, password) }, enabled = ok) { Text("Sign in") }
                 }
             }
