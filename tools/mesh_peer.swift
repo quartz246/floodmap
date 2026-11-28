@@ -16,7 +16,7 @@ import FoundationModels
 /// One short question for the other agent, from this Mac's on-device model if it has one.
 func agentQuestion(item: String, summary: String, have: String) async -> (String, String) {
     #if canImport(FoundationModels)
-    if #available(macOS 26.0, *), SystemLanguageModel.default.isAvailable {
+    if #available(macOS 26.0, *), !CommandLine.arguments.contains("--fixed-question"), SystemLanguageModel.default.isAvailable {
         let s = LanguageModelSession(model: SystemLanguageModel.default, instructions: "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asked for something your owner has. Reply with one short question (under 15 words) to that agent about the person in need or the exact item: who it is for, their age, which kind, how urgent. Not about travel or location. Only the question.")
         if let r = try? await s.respond(to: "The other agent's need: \(item). \(summary)\nYour owner has: \(have)").content {
             let q = r.trimmingCharacters(in: .whitespacesAndNewlines)

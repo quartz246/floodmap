@@ -165,8 +165,10 @@ struct AgentQuestion {
 /// The requesting agent answers from what its owner said, and nothing else.
 @Generable
 struct AgentAnswer {
-    @Guide(description: "A short answer built from the facts your owner told you that bear on the question (who it is for, age, condition, what is needed). Add 'My owner did not say more.' only for what is missing. Never invent. No names, no addresses.")
-    var answer: String
+    @Guide(description: "One sentence with the facts your owner gave you about who needs it and why (for example age and condition). Only what your owner said. No names, no addresses.")
+    var facts: String
+    @Guide(description: "True only if those facts answer the other agent's question")
+    var answersQuestion: Bool
 }
 
 /// One line of the agents' conversation, as the owner sees it.
@@ -315,6 +317,8 @@ final class Mesh {
     /// What the owner told the agent, per need (already cleaned), so the agent can answer questions about it.
     @ObservationIgnored private var told: [String: String] = [:]
     @ObservationIgnored private var sosIds: Set<String> = []
+    /// My needs nobody has answered yet: sent again when a new agent comes into reach (receivers drop repeats by id).
+    @ObservationIgnored private var openNeeds: [MeshMsg] = []
     /// Needs this agent can meet, waiting for the other agent's answer before the owner is asked.
     @ObservationIgnored private var pending: [String: (need: MeshMsg, with: String)] = [:]
 
@@ -404,7 +408,10 @@ final class Mesh {
     }
 
     private func peersChanged(_ names: [String]) {
-        if names.count > peers.count { hello(store: Store.shared) }
+        if names.count > peers.count {
+            hello(store: Store.shared)
+            if meet == nil { for m in openNeeds.suffix(3) where Date().timeIntervalSince1970 - m.at < 900 { send(m); flog.notice("[Flood] mesh need re-sent to a new agent id=\(m.id.prefix(8), privacy: .public)") } }
+        }
         peers = names.sorted()
         flog.notice("[Flood] mesh peers=\(names.count) \(names.sorted().joined(separator: ","), privacy: .public)")
     }
@@ -458,6 +465,7 @@ final class Mesh {
         seen.insert(m.id)
         send(m)
         told[m.id] = t
+        openNeeds.append(m)
         if sos { sosIds.insert(m.id) }
         say(.mine, "To all agents: \(sos ? "SOS · " : "")need \(need.item) · \(need.urgency). \(need.summary)" + (m.text.map { " · " + $0 } ?? ""), engine, ms)
         if peers.isEmpty { say(.tool, "no agent in reach yet") }
@@ -523,8 +531,11 @@ final class Mesh {
             if m.tag == "ask", let mine = told[nid] {
                 say(.other(m.from), t)
                 var a = "My owner did not say more than the request.", engine = "", ms = 0
-                if let d = await think(AgentAnswer.self, "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asks you a question about your owner's request. Answer from what your owner told you only.",
-                                       "Your owner told you: \"\(mine)\"\nThe other agent asks: \(t)", store: store) { a = d.value.answer; engine = d.engine; ms = d.ms }
+                if let d = await think(AgentAnswer.self, "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asks you a question about your owner's request. Tell it the facts your owner gave you. Never invent anything.",
+                                       "Your owner told you: \"\(mine)\"\nThe other agent asks: \(t)", store: store) {
+                    a = d.value.facts.trimmingCharacters(in: .whitespaces) + (d.value.answersQuestion ? "" : " That is all my owner told me.")
+                    engine = d.engine; ms = d.ms
+                }
                 a = await PrivacyGuard.scrub(a).text
                 var r = MeshMsg(id: UUID().uuidString, kind: "agent", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970, replyTo: nid, to: m.from, text: String(a.prefix(200)))
                 r.tag = "answer"
