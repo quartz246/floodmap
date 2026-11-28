@@ -1,22 +1,21 @@
 # HighGround: Devpost submission text (#BuildHybridAI)
 
-**Tagline:** When the network goes down in a flood, the phones become the network. Every phone runs an agent that works for its owner, and the agents talk to each other, phone to phone. Each agent step is one typed call through Firebase AI Logic: Gemini when there is a connection, the on-device model when there is none.
+**Tagline:** When the network goes down in a flood, the phones become the network. Every phone runs an AI agent that works for its owner, and the agents tell each other what they know, phone to phone. Each agent step is one typed call through Firebase AI Logic: Gemini when there is a connection, the on-device model when there is none.
 
 ## Inspiration
-A flood alert says water is coming. It does not say how deep it gets at your door, which shelter is not itself in the flood zone, or who nearby has the thing you need. That is when people need answers, and it is also when the network fails.
+A flood alert says water is coming. It does not say which shelter has what you need, which street is under water right now, or what your neighbors already know. That is when people need answers, and it is also when the network fails.
 
 ## What it does
 HighGround is an iPhone app. Its headline feature is an **offline mesh of AI agents**:
-- **Phones find each other** over Bluetooth and peer-to-peer Wi-Fi (MultipeerConnectivity), with no internet and no cell signal.
-- **You tell your agent once** ("my son needs his asthma inhaler, he is 8 and wheezing").
-- **Privacy on the phone first.** Before anything is sent, the name, house number and phone number are removed on the device; the on-device model points at names, code removes them. Neighbors appear as an area about half a mile wide, never an address.
-- **Your agent sends a typed need** to every agent in reach. Every phone relays it onward, hop by hop.
-- **A neighbor's agent checks its owner's supplies and asks your agent a question back.** Yours answers from what you told it. Nobody types.
-- **The neighbor is asked once:** "A neighbor needs your inhaler. Go?" Nothing is offered or located without that tap.
-- **Your agent picks a meeting point** outside the flood zone and routes you around the water, computed on the phone.
-- **SOS** goes out in your own words with your exact spot; the neighbor is alerted at once while the agents exchange the details. It says plainly that it does not replace 911.
-- **Reports.** Agents pass along what their owners see (road, water, power), and your agent tells you what matters near you.
-- **Hybrid in every step.** The screen tags each agent line with the model that produced it: "Gemini · Firebase AI Logic · 1.0 s" online, "On device · Firebase AI Logic · 1.8 s" offline. The first phone in the chain with a connection saves the request to Firestore.
+- **Phones link directly** over peer-to-peer Wi-Fi and Bluetooth LE, with no internet and no cell signal. Measured in Airplane Mode: three agents in reach in about a second.
+- **You tell your agent once** ("my son needs his asthma inhaler, he is 8 and wheezing"). No name, no address: the app does not ask for one and does not send one. Other agents see you only as an area about half a mile wide.
+- **Your agent sends a typed need** to every agent in reach; every phone relays it onward.
+- **The other agents answer with what their own owners reported**: a shelter with a medic station, a flooded street, a closed pharmacy. One may ask a question back first; your agent answers from what you told it.
+- **Your agent puts it together for you**: where to go (a public shelter, never a person) and what to avoid, then draws the route on the flood map around the flood zones.
+- **Your agent serves the others too.** When another agent asks if a street is passable, yours answers from what you reported, without interrupting you.
+- **SOS** goes out in your own words with your exact spot. Every agent that hears it carries it and passes it on until a phone with a connection saves it. It says plainly that it does not replace 911.
+- **Hybrid in every step.** Each agent line is tagged with the model that produced it: "Gemini · Firebase AI Logic · 1.1 s" online, "On device · Firebase AI Logic · 1.8 s" offline. A phone with a connection saves the request to Firestore.
+- In the demo the three other agents run on a Mac over the same radio links, each answering from notes given to it.
 
 The same assistant also answers questions about your own spot:
 - **Ask (function calling).** Gemini picks from 6 tools that run on the phone over data already saved there: FEMA flood zones, USGS lidar ground height, NOAA coastal inundation, NWS alerts, gauges, shelters and roads.
