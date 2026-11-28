@@ -67,33 +67,43 @@ enum PrivacyGuard {
     static func scrub(_ text: String) async -> (text: String, removed: [String], by: String) {
         var out = text, removed: [String] = [], by = "patterns"
         func note(_ kind: String) { if !removed.contains(kind) { removed.append(kind) } }
+        // 1. Numbers first, by fixed patterns: phone numbers, emails, house numbers. (Measured on the phone: the
+        //    on-device model's safety filter refuses a message that still has a phone number in it.)
+        for (pattern, kind) in [(#"(\+?\d[\d\s().-]{7,}\d)"#, "a phone number"),
+                                (#"[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#, "an email"),
+                                (#"\b\d{1,5}(?=\s+[A-Z][a-z]+\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Pl|Place|Ct|Court)\b)"#, "a house number")] {
+            if out.range(of: pattern, options: .regularExpression) != nil {
+                out = out.replacingOccurrences(of: pattern, with: "", options: .regularExpression); note(kind)
+            }
+        }
+        // 2. Names: the phone's own model reads what is left and points at the people's names; code removes exactly those.
         if SystemLanguageModel.default.isAvailable {
             do {
-                let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: "You find personal details in a short message so they can be removed before strangers see it. Copy them exactly. Do not list street names, places or things.")
-                let d = try await session.respond(to: "Message: \(text)", generating: PersonalDetails.self).content
+                let session = LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations),
+                                                   instructions: "You are given a short neighborhood message. Reply with the names of people that appear in it, copied exactly, separated by commas. Street names, places and things are not people. If there is no person's name, reply NONE.")
+                let reply = try await session.respond(to: out).content
                 by = "on-device model"
-                for n in d.names where n.count >= 2 && out.localizedCaseInsensitiveContains(n) {
-                    out = out.replacingOccurrences(of: n, with: "", options: .caseInsensitive); note("a name")
+                var found = 0
+                for raw in reply.split(whereSeparator: { ",;\n".contains($0) }) {
+                    let n = raw.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ".\"'")))
+                    guard n.count >= 2, n.count <= 40, n.uppercased() != "NONE", n.first?.isUppercase == true, out.localizedCaseInsensitiveContains(n) else { continue }
+                    // never a street: "Jefferson" in "Jefferson St" stays
+                    if out.range(of: NSRegularExpression.escapedPattern(for: n) + #"\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Pl|Place|Ct|Court)\b"#, options: .regularExpression) != nil { continue }
+                    out = out.replacingOccurrences(of: n, with: "a neighbor", options: .caseInsensitive); note("a name"); found += 1
                 }
-                for n in d.numbers where n.count >= 1 && out.contains(n) && n.rangeOfCharacter(from: .decimalDigits) != nil || n.contains("@") && out.contains(n) {
-                    out = out.replacingOccurrences(of: n, with: ""); note(n.contains("@") ? "an email" : n.count >= 7 ? "a phone number" : "a house number")
-                }
+                flog.notice("[Flood] mesh privacy model names_found=\(found) reply_chars=\(reply.count)")
             } catch {
                 flog.error("[Flood] mesh privacy model failed: \(String(reflecting: error), privacy: .public)")
             }
         }
-        // Backstop that does not depend on any model.
-        for (pattern, kind, with) in [(#"(\+?\d[\d\s().-]{7,}\d)"#, "a phone number", ""),
-                                      (#"[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#, "an email", ""),
-                                      (#"\b\d{1,5}(?=\s+[A-Z][a-z]+\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Pl|Place|Ct|Court)\b)"#, "a house number", ""),
-                                      (#"(?<=\b(This is|this is|My name is|my name is|I am|I'm|It's|its|Its) )[A-Z][a-z]+( [A-Z][a-z]+)?"#, "a name", "a neighbor")] {
-            if out.range(of: pattern, options: .regularExpression) != nil {
-                out = out.replacingOccurrences(of: pattern, with: with, options: .regularExpression); note(kind)
-            }
+        // 3. Backstop for a name the model did not point at.
+        let namePattern = #"(?<=\b(This is|this is|My name is|my name is|I am|I'm) )(?!a neighbor)[A-Z][a-z]+( [A-Z][a-z]+)?"#
+        if out.range(of: namePattern, options: .regularExpression) != nil {
+            out = out.replacingOccurrences(of: namePattern, with: "a neighbor", options: .regularExpression); note("a name")
         }
         // tidy what the removals left behind ("This is  at  Jefferson St, call me on , we…")
         for (pattern, with) in [(#"\b(This is|this is|My name is|my name is|I am|I'm)\s+(at|on|in)\b"#, "At"), (#"\b(This is|this is|My name is|my name is)\s*[,.]\s*"#, ""),
-                                (#",?\s*(call|text|reach) me( on| at)?\s*(?=[,.]|$)"#, ""), (#"\s+([,.])"#, "$1"), (#",\s*,"#, ","), (#"\s{2,}"#, " ")] {
+                                (#",?\s*\b(call|text|reach)( me| us)?( on| at)?\s*(?=[,.]|$)"#, ""), (#"\s+([,.])"#, "$1"), (#",\s*,"#, ","), (#"\s{2,}"#, " ")] {
             out = out.replacingOccurrences(of: pattern, with: with, options: .regularExpression)
         }
         out = out.trimmingCharacters(in: CharacterSet(charactersIn: " ,"))

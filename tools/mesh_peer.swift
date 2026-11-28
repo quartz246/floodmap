@@ -32,6 +32,7 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
     lazy var advertiser = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: nil, serviceType: "floodmesh")
     lazy var browser = MCNearbyServiceBrowser(peer: me, serviceType: "floodmesh")
     var seen = Set<String>()
+    var posted = false
 
     func start() {
         session.delegate = self; advertiser.delegate = self; browser.delegate = self
@@ -50,7 +51,8 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
         var h = MeshMsg(id: UUID().uuidString, kind: "hello", from: myId, ttl: 3, hops: 0, at: Date().timeIntervalSince1970)
         h.lat = (lat * 100).rounded() / 100; h.lon = (lon * 100).rounded() / 100
         seen.insert(h.id); send(h)
-        if let text = arg("--post") {
+        if let text = arg("--post"), !posted {
+            posted = true   // once, also when the link drops and comes back
             DispatchQueue.main.asyncAfter(deadline: .now() + (Double(arg("--post-after") ?? "6") ?? 6)) {
                 var p = MeshMsg(id: UUID().uuidString, kind: "post", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970)
                 p.text = text; p.tag = arg("--tag") ?? "road"; p.lat = h.lat; p.lon = h.lon
