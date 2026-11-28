@@ -28,7 +28,7 @@ struct ContentView: View {
                 Tab("Depth", systemImage: "water.waves", value: 1) { HereView(store: store, picking: $picking, goMap: { tab = 0 }) }
                 Tab("Ask", systemImage: "bubble.left.and.text.bubble.right.fill", value: 2) { AskView(store: store) }
                 Tab("Live", systemImage: "dot.radiowaves.left.and.right", value: 3) { LiveView(store: store) }
-                Tab("Neighbors", systemImage: "point.3.connected.trianglepath.dotted", value: 4) { NeighborsView(store: store) }
+                Tab("Agents", systemImage: "point.3.connected.trianglepath.dotted", value: 4) { NeighborsView(store: store) }
             }
         }
         .background(Color.black)

@@ -1,13 +1,31 @@
-// A second device on the Flood Map neighbor mesh, for testing with one iPhone: a Mac speaking the same
+// A second agent on the Flood Map agent mesh, for testing with one iPhone: a Mac speaking the same
 // MultipeerConnectivity protocol (service "floodmesh", the same JSON messages as ios/FloodMap/Mesh.swift).
 // It is a real peer on the real radio link, not a simulation inside the app. The person at the Mac is this
-// peer's owner: when a need fits what they offer, it asks y/n before answering, like the phone does.
+// peer's owner. Like the phone's agent, this one first asks the other agent a question (written by the Mac's
+// on-device model when it has one, else a fixed question), reads the answer, and only then asks its owner y/n.
 //
 //   swift tools/mesh_peer.swift --offers "inhaler,drinking water" --lat 40.7505 --lon -74.0275 [--yes] [--id N-MAC1]
 //
 // --yes answers "I can help" without asking (unattended runs only). Ctrl-C to stop.
 import Foundation
 import MultipeerConnectivity
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+
+/// One short question for the other agent, from this Mac's on-device model if it has one.
+func agentQuestion(item: String, summary: String, have: String) async -> (String, String) {
+    #if canImport(FoundationModels)
+    if #available(macOS 26.0, *), SystemLanguageModel.default.isAvailable {
+        let s = LanguageModelSession(model: SystemLanguageModel.default, instructions: "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asked for something your owner has. Reply with one short question (under 15 words) to that agent, whose answer decides whether your owner's item really helps. Only the question.")
+        if let r = try? await s.respond(to: "The other agent's need: \(item). \(summary)\nYour owner has: \(have)").content {
+            let q = r.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !q.isEmpty { return (String(q.prefix(200)), "on-device model") }
+        }
+    }
+    #endif
+    return ("What exactly is needed, and for whom?", "fixed question")
+}
 setvbuf(stdout, nil, _IONBF, 0)   // print at once, also when the output is a pipe or a file
 
 struct MeshNeed: Codable { var category: String; var item: String; var urgency: String; var summary: String }
@@ -32,6 +50,7 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
     lazy var advertiser = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: nil, serviceType: "floodmesh")
     lazy var browser = MCNearbyServiceBrowser(peer: me, serviceType: "floodmesh")
     var seen = Set<String>()
+    var pending: [String: (MeshMsg, String)] = [:]     // need id -> (the need, what this owner has that fits)
     var posted = false
 
     func start() {
@@ -69,19 +88,23 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
             guard let n = m.need, m.from != myId else { return }
             print("[peer] NEED from \(m.from) hops=\(m.hops): \(n.item) · \(n.summary) [\(n.category), \(n.urgency)]\(m.text.map { " · " + $0 } ?? "")")
             let text = (n.item + " " + n.summary).lowercased()
-            guard let fit = offers.first(where: { text.contains($0) || $0.split(separator: " ").contains { text.contains($0) && $0.count > 3 } }) else {
+            guard let fit = offers.first(where: { text.contains($0) || $0.split(separator: " ").contains { text.contains($0) && $0.count > 3 } }) ?? (n.category == "rescue" ? "help" : nil) else {
                 print("[peer] nothing on the list fits; not answering"); return
             }
-            var yes = autoYes
-            if !autoYes {
-                print("[peer] You said you can help with '\(fit)'. Offer help and share this location? (y/n) ", terminator: "")
-                yes = (readLine() ?? "").lowercased().hasPrefix("y")
+            if n.category == "rescue" { decide(m, fit, answer: ""); return }
+            pending[m.id] = (m, fit)
+            Task {
+                let (q, by) = await agentQuestion(item: n.item, summary: n.summary, have: fit)
+                var r = MeshMsg(id: UUID().uuidString, kind: "agent", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970)
+                r.replyTo = m.id; r.to = m.from; r.text = q; r.tag = "ask"
+                let msg = r
+                DispatchQueue.main.async { self.seen.insert(msg.id); self.send(msg); print("[peer] AGENT -> \(m.from) (\(by)): my owner has \(fit). \(q)") }
             }
-            guard yes else { print("[peer] passed"); return }
-            var o = MeshMsg(id: UUID().uuidString, kind: "offer", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970)
-            o.replyTo = m.id; o.to = m.from; o.text = "has: \(fit)"; o.lat = lat; o.lon = lon
-            seen.insert(o.id); send(o)
-            print("[peer] offer sent to \(m.from): has \(fit)")
+        case "agent":
+            guard m.to == myId, m.tag == "answer", let nid = m.replyTo, let p = pending[nid] else { return }
+            print("[peer] AGENT <- \(m.from): \(m.text ?? "")")
+            pending[nid] = nil
+            decide(p.0, p.1, answer: m.text ?? "")
         case "post":
             if m.from != myId { print("[peer] CHAT from \(m.from) [\(m.tag ?? "info")] hops=\(m.hops): \(m.text ?? "")") }
         case "hello":
@@ -91,6 +114,19 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
             print("[peer] MEETUP with \(m.from): \(m.place ?? "meeting point") at \(m.lat ?? 0),\(m.lon ?? 0)")
         default: break
         }
+    }
+    /// The one time the owner is asked: everything is known, the answer is yes or no.
+    func decide(_ m: MeshMsg, _ fit: String, answer: String) {
+        var yes = autoYes
+        if !autoYes {
+            print("[peer] A neighbor needs your '\(fit)'\(answer.isEmpty ? "" : " (\(answer))"). Go, and share this location? (y/n) ", terminator: "")
+            yes = (readLine() ?? "").lowercased().hasPrefix("y")
+        }
+        guard yes else { print("[peer] owner passed"); return }
+        var o = MeshMsg(id: UUID().uuidString, kind: "offer", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970)
+        o.replyTo = m.id; o.to = m.from; o.text = fit == "help" ? "can come and help" : "has \(fit)"; o.lat = lat; o.lon = lon
+        seen.insert(o.id); send(o)
+        print("[peer] owner said yes; offer sent to \(m.from): \(o.text ?? "")")
     }
     func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
     func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {}
