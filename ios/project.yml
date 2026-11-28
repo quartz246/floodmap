@@ -35,7 +35,7 @@ targets:
       properties:
         UIBackgroundModes: [fetch]
         # Neighbor mesh (MultipeerConnectivity): Bluetooth + peer-to-peer Wi-Fi, no internet.
-        NSBonjourServices: ["_floodmesh._tcp", "_floodmesh._udp"]
+        NSBonjourServices: ["_floodmesh._tcp", "_floodmesh._udp", "_hgmesh._tcp"]
         NSLocalNetworkUsageDescription: "HighGround finds nearby phones running HighGround, so neighbors can ask each other for help when there is no internet."
         NSBluetoothAlwaysUsageDescription: "HighGround uses Bluetooth to reach nearby phones when there is no internet."
         BGTaskSchedulerPermittedIdentifiers: [com.viabox.floodmap.ig67b1.refresh]

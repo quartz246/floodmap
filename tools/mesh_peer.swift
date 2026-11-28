@@ -9,6 +9,7 @@
 // --yes answers "I can help" without asking (unattended runs only). Ctrl-C to stop.
 import Foundation
 import MultipeerConnectivity
+import Network
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -43,6 +44,156 @@ let offers = (arg("--offers") ?? "inhaler").split(separator: ",").map { $0.trimm
 let lat = Double(arg("--lat") ?? "40.7505") ?? 40.7505, lon = Double(arg("--lon") ?? "-74.0275") ?? -74.0275
 let autoYes = CommandLine.arguments.contains("--yes")
 let myId = arg("--id") ?? "N-MAC1"
+
+
+// MARK: - Second radio link: Network.framework, Bonjour + TCP over peer-to-peer Wi-Fi (AWDL)
+//
+// Measured in Airplane Mode: MultipeerConnectivity finds the other device at once, but its session handshake sat in
+// .connecting for 10 s and failed, 4 of 4 times from the phone. This link does the same job with plain parts: each
+// device advertises `_hgmesh._tcp`, browses for it, and opens a TCP connection with peer-to-peer enabled. Wired and
+// cellular interfaces are prohibited, so a link can only be a radio link between the two devices.
+// Frames: 4-byte length + payload. The first frame on a connection is 0x01 + the sender's mesh id.
+final class NetLink: @unchecked Sendable {
+    static let type = "_hgmesh._tcp"
+    let name: String
+    var onPeers: (@Sendable ([String]) -> Void)?
+    var onData: (@Sendable (Data, String) -> Void)?
+    var log: @Sendable (String) -> Void = { _ in }
+    private let q = DispatchQueue(label: "mesh.net")
+    private var listener: NWListener?
+    private var browser: NWBrowser?
+    private final class Conn { let c: NWConnection; var name: String?; var ready = false; init(_ c: NWConnection) { self.c = c } }
+    private var conns: [ObjectIdentifier: Conn] = [:]
+    private var dialing: [String: Date] = [:]
+    private var seenServices: [String: NWEndpoint] = [:]
+    private var timer: DispatchSourceTimer?
+    private let t0 = Date()
+    private func ms() -> Int { Int(Date().timeIntervalSince(t0) * 1000) }
+
+    init(name: String) { self.name = name }
+
+    private var params: NWParameters {
+        let p = NWParameters.tcp
+        p.includePeerToPeer = true
+        p.prohibitedInterfaceTypes = [.wiredEthernet, .cellular, .loopback]
+        return p
+    }
+
+    func start() {
+        q.async {
+            do {
+                let l = try NWListener(using: self.params)
+                l.service = NWListener.Service(name: self.name, type: Self.type)
+                l.stateUpdateHandler = { [weak self] s in self?.log("net listener \(s)") }
+                l.newConnectionHandler = { [weak self] c in self?.adopt(c, name: nil) }
+                l.start(queue: self.q); self.listener = l
+            } catch { self.log("net listener FAILED: \(error.localizedDescription)") }
+            let b = NWBrowser(for: .bonjour(type: Self.type, domain: nil), using: self.params)
+            b.stateUpdateHandler = { [weak self] s in self?.log("net browser \(s)") }
+            b.browseResultsChangedHandler = { [weak self] results, _ in
+                guard let self else { return }
+                var now: [String: NWEndpoint] = [:]
+                for r in results { if case let .service(n, _, _, _) = r.endpoint, n != self.name { now[n] = r.endpoint } }
+                for n in now.keys where self.seenServices[n] == nil { self.log("net found service=\(n) t=\(self.ms()) ms") }
+                for n in self.seenServices.keys where now[n] == nil { self.log("net lost service=\(n) t=\(self.ms()) ms") }
+                self.seenServices = now
+                self.dialAll()
+            }
+            b.start(queue: self.q); self.browser = b
+            let t = DispatchSource.makeTimerSource(queue: self.q)
+            t.schedule(deadline: .now() + 1.5, repeating: 1.5)
+            t.setEventHandler { [weak self] in self?.dialAll() }
+            t.resume(); self.timer = t
+            self.log("net link advertising + browsing \(Self.type) as \(self.name)")
+        }
+    }
+
+    func stop() {
+        q.async {
+            self.timer?.cancel(); self.timer = nil
+            self.listener?.cancel(); self.listener = nil; self.browser?.cancel(); self.browser = nil
+            for k in self.conns.values { k.c.cancel() }
+            self.conns = [:]; self.dialing = [:]; self.seenServices = [:]
+        }
+    }
+
+    private var readyNames: [String] { Array(Set(conns.values.filter { $0.ready }.compactMap(\.name))).sorted() }
+
+    /// Dial every advertised device we have no ready connection to. Both sides dial; a spare connection is harmless.
+    private func dialAll() {
+        let have = Set(readyNames), now = Date()
+        for (n, ep) in seenServices where !have.contains(n) {
+            if let d = dialing[n], now.timeIntervalSince(d) < 4 { continue }
+            dialing[n] = now
+            log("net dial to=\(n) t=\(ms()) ms")
+            adopt(NWConnection(to: ep, using: params), name: n)
+        }
+    }
+
+    private func adopt(_ c: NWConnection, name: String?) {
+        let k = Conn(c); k.name = name
+        let id = ObjectIdentifier(c)
+        conns[id] = k
+        if name == nil { log("net incoming connection t=\(ms()) ms") }
+        c.stateUpdateHandler = { [weak self] s in
+            guard let self else { return }
+            switch s {
+            case .ready:
+                k.ready = true
+                let via = c.currentPath?.availableInterfaces.first.map { "\($0.name) (\($0.type))" } ?? "?"
+                self.log("net connection ready peer=\(k.name ?? "unnamed yet") via=\(via) t=\(self.ms()) ms")
+                self.frame(c, Data([1]) + Data(self.name.utf8))
+                if k.name != nil { self.onPeers?(self.readyNames) }
+                self.receive(k)
+            case .failed(let e): self.log("net connection failed peer=\(k.name ?? "?") \(e.localizedDescription) t=\(self.ms()) ms"); self.drop(k)
+            case .cancelled: self.drop(k)
+            case .waiting(let e): self.log("net connection waiting peer=\(k.name ?? "?") \(e.localizedDescription)")
+            default: break
+            }
+        }
+        c.start(queue: q)
+        // a dial that is not ready in 6 s is abandoned; the 1.5 s timer dials again
+        q.asyncAfter(deadline: .now() + 6) { [weak self] in if !k.ready, self?.conns[id] != nil { c.cancel() } }
+    }
+
+    private func drop(_ k: Conn) {
+        guard conns.removeValue(forKey: ObjectIdentifier(k.c)) != nil else { return }
+        if k.ready { log("net connection closed peer=\(k.name ?? "?") t=\(ms()) ms"); onPeers?(readyNames) }
+    }
+
+    private func frame(_ c: NWConnection, _ payload: Data) {
+        var n = UInt32(payload.count).bigEndian
+        c.send(content: Data(bytes: &n, count: 4) + payload, completion: .contentProcessed { _ in })
+    }
+
+    private func receive(_ k: Conn) {
+        k.c.receive(minimumIncompleteLength: 4, maximumLength: 4) { [weak self] head, _, _, err in
+            guard let self, let head, head.count == 4, err == nil else { k.c.cancel(); return }
+            let n = Int(head.reduce(UInt32(0)) { $0 << 8 | UInt32($1) })
+            guard n > 0, n < 1_000_000 else { k.c.cancel(); return }
+            k.c.receive(minimumIncompleteLength: n, maximumLength: n) { [weak self] body, _, _, err in
+                guard let self, let body, body.count == n, err == nil else { k.c.cancel(); return }
+                if body.first == 1 {
+                    k.name = String(decoding: body.dropFirst(), as: UTF8.self)
+                    self.log("net peer named \(k.name ?? "?") t=\(self.ms()) ms")
+                    self.onPeers?(self.readyNames)
+                } else if let from = k.name { self.onData?(body, from) }
+                self.receive(k)
+            }
+        }
+    }
+
+    /// Send to every connected device except `except` (one connection per device).
+    func send(_ data: Data, except: String? = nil) {
+        q.async {
+            var done = Set<String>()
+            for k in self.conns.values where k.ready {
+                guard let n = k.name, n != except, !done.contains(n) else { continue }
+                done.insert(n); self.frame(k.c, data)
+            }
+        }
+    }
+}
 
 final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserDelegate {
     // the same MCPeerID across runs (kept in ~/.floodmesh-<id>), so the phone does not collect stale peers
@@ -94,12 +245,48 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
         session.delegate = self; advertiser.delegate = self; browser.delegate = self
         advertiser.startAdvertisingPeer(); browser.startBrowsingForPeers()
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in self.tick() }
+        net.log = { line in print("[peer] " + line) }
+        net.onPeers = { names in DispatchQueue.main.async {
+            self.netPeers = names
+            print("[peer] net peers=\(names.count) \(names.joined(separator: ","))")
+            self.prune(); for n in names { self.greet(n) }
+        } }
+        net.onData = { data, from in DispatchQueue.main.async { self.handle(data, from: from, via: nil) } }
+        net.start()
         print("[peer] \(myId) on the mesh · offers: \(offers.joined(separator: ", ")) · at \(lat),\(lon)")
     }
-    func send(_ m: MeshMsg, except: MCPeerID? = nil) {
-        let to = session.connectedPeers.filter { $0 != except }
-        guard !to.isEmpty, let d = try? JSONEncoder().encode(m) else { return }
-        try? session.send(d, toPeers: to, with: .reliable)
+    let net = NetLink(name: myId)
+    var netPeers: [String] = []
+    var helloSent = Set<String>()
+    func send(_ m: MeshMsg, except: MCPeerID? = nil) { send(m, exceptName: except?.displayName) }
+    /// Out on both links; the receiver drops the second copy by its id.
+    func send(_ m: MeshMsg, exceptName: String?) {
+        guard let d = try? JSONEncoder().encode(m) else { return }
+        let to = session.connectedPeers.filter { $0.displayName != exceptName }
+        if !to.isEmpty { try? session.send(d, toPeers: to, with: .reliable) }
+        net.send(d, except: exceptName)
+    }
+    /// A device became reachable on either link: presence with the area only, then the optional post.
+    func greet(_ who: String) {
+        guard !helloSent.contains(who) else { return }
+        helloSent.insert(who)
+        var h = MeshMsg(id: UUID().uuidString, kind: "hello", from: myId, ttl: 3, hops: 0, at: Date().timeIntervalSince1970)
+        h.lat = (lat * 100).rounded() / 100; h.lon = (lon * 100).rounded() / 100
+        seen.insert(h.id); send(h)
+        if let text = arg("--post"), !posted {
+            posted = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(arg("--post-after") ?? "6") ?? 6)) {
+                var p = MeshMsg(id: UUID().uuidString, kind: "post", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970)
+                p.text = text; p.tag = arg("--tag") ?? "road"; p.lat = h.lat; p.lon = h.lon
+                self.seen.insert(p.id); self.send(p); print("[peer] posted: \(text)")
+            }
+        }
+    }
+    func handle(_ data: Data, from name: String, via: MCPeerID?) {
+        guard let m = try? JSONDecoder().decode(MeshMsg.self, from: data), !seen.contains(m.id) else { return }
+        seen.insert(m.id)
+        if m.ttl > 0, m.from != myId { var r = m; r.ttl -= 1; r.hops += 1; send(r, exceptName: name) }
+        act(m)
     }
     func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
         let name = state == .connected ? "connected" : state == .connecting ? "connecting" : "notConnected"
@@ -113,24 +300,19 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
             }
         }
         print("[peer] peers=\(session.connectedPeers.count) \(session.connectedPeers.map(\.displayName).joined(separator: ","))")
-        guard state == .connected else { return }
-        // presence with the area only (0.01 degree, about half a mile), then an optional chat post (--post "text")
-        var h = MeshMsg(id: UUID().uuidString, kind: "hello", from: myId, ttl: 3, hops: 0, at: Date().timeIntervalSince1970)
-        h.lat = (lat * 100).rounded() / 100; h.lon = (lon * 100).rounded() / 100
-        seen.insert(h.id); send(h)
-        if let text = arg("--post"), !posted {
-            posted = true   // once, also when the link drops and comes back
-            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(arg("--post-after") ?? "6") ?? 6)) {
-                var p = MeshMsg(id: UUID().uuidString, kind: "post", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970)
-                p.text = text; p.tag = arg("--tag") ?? "road"; p.lat = h.lat; p.lon = h.lon
-                self.seen.insert(p.id); self.send(p); print("[peer] posted: \(text)")
-            }
-        }
+        let who = peerID.displayName
+        DispatchQueue.main.async { if state == .connected { self.greet(who) } else { self.prune() } }
+    }
+    /// Forget the greeting for a device that is no longer reachable on either link, so it is greeted again when it returns.
+    func prune() {
+        let here = Set(session.connectedPeers.map(\.displayName) + netPeers)
+        helloSent = helloSent.filter { here.contains($0) }
     }
     func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
-        guard let m = try? JSONDecoder().decode(MeshMsg.self, from: data), !seen.contains(m.id) else { return }
-        seen.insert(m.id)
-        if m.ttl > 0, m.from != myId { var r = m; r.ttl -= 1; r.hops += 1; send(r, except: peerID) }
+        let who = peerID.displayName
+        DispatchQueue.main.async { self.handle(data, from: who, via: peerID) }
+    }
+    func act(_ m: MeshMsg) {
         switch m.kind {
         case "need":
             guard let n = m.need, m.from != myId else { return }
