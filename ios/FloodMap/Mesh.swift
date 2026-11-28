@@ -3,6 +3,7 @@ import SwiftUI
 import CoreLocation
 import MultipeerConnectivity
 import Network
+import CoreBluetooth
 import MapLibre
 import FoundationModels
 import FirebaseAILogic
@@ -373,8 +374,11 @@ final class NetLink: @unchecked Sendable {
             b.browseResultsChangedHandler = { [weak self] results, _ in
                 guard let self else { return }
                 var now: [String: NWEndpoint] = [:]
-                for r in results { if case let .service(n, _, _, _) = r.endpoint, n != self.name { now[n] = r.endpoint } }
-                for n in now.keys where self.seenServices[n] == nil { self.log("net found service=\(n) t=\(self.ms()) ms") }
+                for r in results {
+                    guard case let .service(n, t, d, _) = r.endpoint, n != self.name else { continue }
+                    now[n] = .service(name: n, type: t, domain: d, interface: nil)
+                    if self.seenServices[n] == nil { self.log("net found service=\(n) on=[\(r.interfaces.map { "\($0.name) \($0.type)" }.joined(separator: ", "))] t=\(self.ms()) ms") }
+                }
                 for n in self.seenServices.keys where now[n] == nil { self.log("net lost service=\(n) t=\(self.ms()) ms") }
                 self.seenServices = now
                 self.dialAll()
@@ -433,7 +437,12 @@ final class NetLink: @unchecked Sendable {
         }
         c.start(queue: q)
         // a dial that is not ready in 6 s is abandoned; the 1.5 s timer dials again
-        q.asyncAfter(deadline: .now() + 6) { [weak self] in if !k.ready, self?.conns[id] != nil { c.cancel() } }
+        q.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self, !k.ready, self.conns[id] != nil else { return }
+            let path = c.currentPath
+            self.log("net dial gave up peer=\(k.name ?? "?") state=\(c.state) path=\(path.map { "\($0.status)" } ?? "none") interfaces=[\(path?.availableInterfaces.map { "\($0.name) \($0.type)" }.joined(separator: ", ") ?? "")] t=\(self.ms()) ms")
+            c.cancel()
+        }
     }
 
     private func drop(_ k: Conn) {
@@ -470,6 +479,195 @@ final class NetLink: @unchecked Sendable {
             for k in self.conns.values where k.ready {
                 guard let n = k.name, n != except, !done.contains(n) else { continue }
                 done.insert(n); self.frame(k.c, data)
+            }
+        }
+    }
+}
+
+
+// MARK: - Third radio link: Bluetooth LE (CoreBluetooth), no Wi-Fi needed at all
+//
+// Measured in Airplane Mode: the two Wi-Fi based links found the other device but could not carry data. Bluetooth is
+// the one radio that is on in every offline state, so the mesh messages (a few hundred bytes of JSON) also travel
+// over a GATT service. Every device is both roles: it advertises the service and scans for it.
+//   RX characteristic: a central writes frames to the peripheral.   TX characteristic: the peripheral notifies frames.
+// Frames: 4-byte length + payload, cut into pieces that fit the link. The first frame is 0x01 + the sender's mesh id.
+final class BLELink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, CBPeripheralManagerDelegate, @unchecked Sendable {
+    static let service = CBUUID(string: "8C5D0001-6F2A-4B1E-9D3C-48474D455348")
+    static let rxID = CBUUID(string: "8C5D0002-6F2A-4B1E-9D3C-48474D455348")
+    static let txID = CBUUID(string: "8C5D0003-6F2A-4B1E-9D3C-48474D455348")
+    let name: String
+    var onPeers: (@Sendable ([String]) -> Void)?
+    var onData: (@Sendable (Data, String) -> Void)?
+    var log: @Sendable (String) -> Void = { _ in }
+    private let q = DispatchQueue(label: "mesh.ble")
+    private var central: CBCentralManager?
+    private var periph: CBPeripheralManager?
+    private var tx: CBMutableCharacteristic?
+    /// A device we connected to (we are the central).
+    private final class Out: @unchecked Sendable { let p: CBPeripheral; var rx: CBCharacteristic?; var name: String?; var inbuf = Data(); var queue: [Data] = []; var writing = false; init(_ p: CBPeripheral) { self.p = p } }
+    /// A device that connected to us (we are the peripheral).
+    private final class In: @unchecked Sendable { let c: CBCentral; var name: String?; var inbuf = Data(); init(_ c: CBCentral) { self.c = c } }
+    private var outs: [UUID: Out] = [:]
+    private var ins: [UUID: In] = [:]
+    private var notifyQueue: [(Data, CBCentral)] = []
+    private let t0 = Date()
+    private func ms() -> Int { Int(Date().timeIntervalSince(t0) * 1000) }
+
+    init(name: String) { self.name = name; super.init() }
+
+    func start() {
+        q.async {
+            self.central = CBCentralManager(delegate: self, queue: self.q)
+            self.periph = CBPeripheralManager(delegate: self, queue: self.q)
+            self.log("ble link starting as \(self.name)")
+        }
+    }
+    func stop() {
+        q.async {
+            self.central?.stopScan(); for o in self.outs.values { self.central?.cancelPeripheralConnection(o.p) }
+            self.periph?.stopAdvertising(); self.periph?.removeAllServices()
+            self.outs = [:]; self.ins = [:]; self.notifyQueue = []; self.central = nil; self.periph = nil
+        }
+    }
+
+    private var names: [String] { Array(Set(outs.values.filter { $0.rx != nil }.compactMap(\.name) + ins.values.compactMap(\.name))).sorted() }
+    private static func framed(_ payload: Data) -> Data { var n = UInt32(payload.count).bigEndian; return Data(bytes: &n, count: 4) + payload }
+    /// Whole frames out of a receive buffer.
+    private static func frames(_ buf: inout Data) -> [Data] {
+        var out: [Data] = []
+        while buf.count >= 4 {
+            let n = Int(buf.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) })
+            guard n > 0, n < 200_000 else { buf = Data(); break }
+            guard buf.count >= 4 + n else { break }
+            out.append(Data(buf.dropFirst(4).prefix(n)))
+            buf = Data(buf.dropFirst(4 + n))
+        }
+        return out
+    }
+    /// One frame: a greeting returns the sender's id (the caller stores it); anything else is a mesh message.
+    private func got(_ payload: Data, from name: String?, how: String) -> String? {
+        if payload.first == 1 {
+            let n = String(decoding: payload.dropFirst(), as: UTF8.self)
+            log("ble peer named \(n) (\(how)) t=\(ms()) ms")
+            return n
+        }
+        if let name { onData?(payload, name) }
+        return nil
+    }
+
+    // ---- we are the central ----
+    func centralManagerDidUpdateState(_ c: CBCentralManager) {
+        log("ble central state=\(c.state.rawValue) (5 = on, 4 = off, 3 = not allowed)")
+        if c.state == .poweredOn { c.scanForPeripherals(withServices: [Self.service], options: nil) }
+    }
+    func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber) {
+        guard outs[p.identifier] == nil else { return }
+        log("ble found device name=\(advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? "?") rssi=\(rssi) t=\(ms()) ms")
+        outs[p.identifier] = Out(p); p.delegate = self
+        c.connect(p, options: nil)
+    }
+    func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) { log("ble connected (as central) t=\(ms()) ms"); p.discoverServices([Self.service]) }
+    func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+        log("ble connect failed: \(error?.localizedDescription ?? "?")"); c.connect(p, options: nil)
+    }
+    func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
+        log("ble disconnected (as central) \(error?.localizedDescription ?? "") t=\(ms()) ms")
+        if let o = outs[p.identifier] { o.rx = nil; o.name = nil; o.inbuf = Data(); o.queue = []; o.writing = false }
+        onPeers?(names)
+        c.connect(p, options: nil)      // waits until the device is back in reach
+    }
+    func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
+        for s in p.services ?? [] where s.uuid == Self.service { p.discoverCharacteristics([Self.rxID, Self.txID], for: s) }
+    }
+    func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
+        guard let o = outs[p.identifier] else { return }
+        for ch in s.characteristics ?? [] {
+            if ch.uuid == Self.txID { p.setNotifyValue(true, for: ch) }
+            if ch.uuid == Self.rxID { o.rx = ch }
+        }
+        guard o.rx != nil else { return }
+        log("ble link ready (as central) write_max=\(p.maximumWriteValueLength(for: .withResponse)) t=\(ms()) ms")
+        write(o, Data([1]) + Data(name.utf8))
+    }
+    func peripheral(_ p: CBPeripheral, didUpdateValueFor ch: CBCharacteristic, error: Error?) {
+        guard ch.uuid == Self.txID, let o = outs[p.identifier], let v = ch.value else { return }
+        o.inbuf.append(v)
+        var buf = o.inbuf; let fs = Self.frames(&buf); o.inbuf = buf
+        for f in fs { if let n = got(f, from: o.name, how: "we are central") { o.name = n; onPeers?(names) } }
+    }
+    func peripheral(_ p: CBPeripheral, didWriteValueFor ch: CBCharacteristic, error: Error?) {
+        guard let o = outs[p.identifier] else { return }
+        if let error { log("ble write failed: \(error.localizedDescription)") }
+        o.writing = false; pump(o)
+    }
+    private func write(_ o: Out, _ payload: Data) {
+        let all = Self.framed(payload), step = max(20, o.p.maximumWriteValueLength(for: .withResponse))
+        var i = 0
+        while i < all.count { o.queue.append(all.subdata(in: i ..< min(all.count, i + step))); i += step }
+        pump(o)
+    }
+    private func pump(_ o: Out) {
+        guard !o.writing, let rx = o.rx, !o.queue.isEmpty else { return }
+        o.writing = true
+        o.p.writeValue(o.queue.removeFirst(), for: rx, type: .withResponse)
+    }
+
+    // ---- we are the peripheral ----
+    func peripheralManagerDidUpdateState(_ m: CBPeripheralManager) {
+        log("ble peripheral state=\(m.state.rawValue)")
+        guard m.state == .poweredOn else { return }
+        let t = CBMutableCharacteristic(type: Self.txID, properties: [.notify], value: nil, permissions: [.readable])
+        let r = CBMutableCharacteristic(type: Self.rxID, properties: [.write], value: nil, permissions: [.writeable])
+        let s = CBMutableService(type: Self.service, primary: true)
+        s.characteristics = [t, r]; tx = t
+        m.removeAllServices(); m.add(s)
+        m.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [Self.service], CBAdvertisementDataLocalNameKey: name])
+    }
+    func peripheralManagerDidStartAdvertising(_ m: CBPeripheralManager, error: Error?) { log("ble advertising \(error.map { "FAILED: " + $0.localizedDescription } ?? "on")") }
+    func peripheralManager(_ m: CBPeripheralManager, central c: CBCentral, didSubscribeTo ch: CBCharacteristic) {
+        log("ble device subscribed (we are peripheral) notify_max=\(c.maximumUpdateValueLength) t=\(ms()) ms")
+        if ins[c.identifier] == nil { ins[c.identifier] = In(c) }
+        notify(c, Data([1]) + Data(name.utf8))
+    }
+    func peripheralManager(_ m: CBPeripheralManager, central c: CBCentral, didUnsubscribeFrom ch: CBCharacteristic) {
+        log("ble device unsubscribed t=\(ms()) ms"); ins[c.identifier] = nil; onPeers?(names)
+    }
+    func peripheralManager(_ m: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
+        for r in requests where r.characteristic.uuid == Self.rxID {
+            let i = ins[r.central.identifier] ?? In(r.central); ins[r.central.identifier] = i
+            if let v = r.value { i.inbuf.append(v) }
+            var buf = i.inbuf; let fs = Self.frames(&buf); i.inbuf = buf
+            for f in fs { if let n = got(f, from: i.name, how: "we are peripheral") { i.name = n; onPeers?(names) } }
+        }
+        if let first = requests.first { m.respond(to: first, withResult: .success) }
+    }
+    private func notify(_ c: CBCentral, _ payload: Data) {
+        let all = Self.framed(payload), step = max(20, c.maximumUpdateValueLength)
+        var i = 0
+        while i < all.count { notifyQueue.append((all.subdata(in: i ..< min(all.count, i + step)), c)); i += step }
+        drain()
+    }
+    private func drain() {
+        guard let m = periph, let tx else { return }
+        while let (d, c) = notifyQueue.first {
+            guard m.updateValue(d, for: tx, onSubscribedCentrals: [c]) else { return }     // full: continues in isReady
+            notifyQueue.removeFirst()
+        }
+    }
+    func peripheralManagerIsReady(toUpdateSubscribers m: CBPeripheralManager) { drain() }
+
+    /// Send to every connected device except `except`, once per device (our own connection to it first).
+    func send(_ data: Data, except: String? = nil) {
+        q.async {
+            var done = Set<String>()
+            for o in self.outs.values where o.rx != nil {
+                guard let n = o.name, n != except, !done.contains(n) else { continue }
+                done.insert(n); self.write(o, data)
+            }
+            for i in self.ins.values {
+                guard let n = i.name, n != except, !done.contains(n) else { continue }
+                done.insert(n); self.notify(i.c, data)
             }
         }
     }
@@ -585,6 +783,9 @@ final class Mesh {
     @ObservationIgnored private var net: NetLink?
     @ObservationIgnored private var mpcPeers: [String] = []
     @ObservationIgnored private var netPeers: [String] = []
+    /// The third link (Bluetooth LE): the one radio that is on in every offline state.
+    @ObservationIgnored private var ble: BLELink?
+    @ObservationIgnored private var blePeers: [String] = []
     @ObservationIgnored private var seen: Set<String> = []
     @ObservationIgnored private var lastAsk = Date.distantPast
     @ObservationIgnored private var uplinked: Set<String> = []
@@ -600,9 +801,14 @@ final class Mesh {
         n.onPeers = { names in Task { @MainActor in Mesh.shared.netPeers = names; Mesh.shared.peersChanged() } }
         n.onData = { data, from in Task { @MainActor in await Mesh.shared.received(data, from: from) } }
         n.start(); net = n
+        let b = BLELink(name: myId)
+        b.log = { line in flog.notice("[Flood] mesh \(line, privacy: .public)") }
+        b.onPeers = { names in Task { @MainActor in Mesh.shared.blePeers = names; Mesh.shared.peersChanged() } }
+        b.onData = { data, from in Task { @MainActor in await Mesh.shared.received(data, from: from) } }
+        b.start(); ble = b
         flog.notice("[Flood] mesh started id=\(self.myId, privacy: .public)")
     }
-    func stop() { link?.stop(); link = nil; net?.stop(); net = nil; mpcPeers = []; netPeers = []; peers = []; flog.notice("[Flood] mesh stopped") }
+    func stop() { link?.stop(); link = nil; net?.stop(); net = nil; ble?.stop(); ble = nil; mpcPeers = []; netPeers = []; blePeers = []; peers = []; flog.notice("[Flood] mesh stopped") }
 
     /// Area only: rounded to 0.01 degree, about half a mile.
     static func coarse(_ v: Double) -> Double { (v * 100).rounded() / 100 }
@@ -640,13 +846,13 @@ final class Mesh {
     }
 
     private func peersChanged() {
-        let names = Array(Set(mpcPeers + netPeers))
+        let names = Array(Set(mpcPeers + netPeers + blePeers))
         if names.count > peers.count {
             hello(store: Store.shared)
             if meet == nil { for m in openNeeds.suffix(3) where Date().timeIntervalSince1970 - m.at < 900 { send(m); flog.notice("[Flood] mesh need re-sent to a new agent id=\(m.id.prefix(8), privacy: .public)") } }
         }
         peers = names.sorted()
-        flog.notice("[Flood] mesh peers=\(names.count) \(names.sorted().joined(separator: ","), privacy: .public) (multipeer=\(self.mpcPeers.count) net=\(self.netPeers.count))")
+        flog.notice("[Flood] mesh peers=\(names.count) \(names.sorted().joined(separator: ","), privacy: .public) (multipeer=\(self.mpcPeers.count) net=\(self.netPeers.count) ble=\(self.blePeers.count))")
     }
 
     private func put(_ c: MeshCard) { if let i = cards.firstIndex(where: { $0.id == c.id }) { cards[i] = c } else { cards.insert(c, at: 0) } }
@@ -654,6 +860,7 @@ final class Mesh {
         guard let d = try? JSONEncoder().encode(m) else { return }
         link?.send(d, except: except)
         net?.send(d, except: except)
+        ble?.send(d, except: except)
     }
 
     // MARK: Requester
