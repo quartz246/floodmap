@@ -493,9 +493,9 @@ final class NetLink: @unchecked Sendable {
 //   RX characteristic: a central writes frames to the peripheral.   TX characteristic: the peripheral notifies frames.
 // Frames: 4-byte length + payload, cut into pieces that fit the link. The first frame is 0x01 + the sender's mesh id.
 final class BLELink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, CBPeripheralManagerDelegate, @unchecked Sendable {
-    static let service = CBUUID(string: "8C5D0001-6F2A-4B1E-9D3C-48474D455348")
-    static let rxID = CBUUID(string: "8C5D0002-6F2A-4B1E-9D3C-48474D455348")
-    static let txID = CBUUID(string: "8C5D0003-6F2A-4B1E-9D3C-48474D455348")
+    nonisolated(unsafe) static let service = CBUUID(string: "8C5D0001-6F2A-4B1E-9D3C-48474D455348")
+    nonisolated(unsafe) static let rxID = CBUUID(string: "8C5D0002-6F2A-4B1E-9D3C-48474D455348")
+    nonisolated(unsafe) static let txID = CBUUID(string: "8C5D0003-6F2A-4B1E-9D3C-48474D455348")
     let name: String
     var onPeers: (@Sendable ([String]) -> Void)?
     var onData: (@Sendable (Data, String) -> Void)?
