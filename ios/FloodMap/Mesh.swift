@@ -655,6 +655,12 @@ final class Mesh {
         flog.notice("[Flood] mesh meetup at=\(name, privacy: .public) with=\(other, privacy: .public) route_mi=\(mi, format: .fixed(precision: 2))")
     }
 
+    /// The connection is back: requests made while offline are saved to Firestore now.
+    func cameOnline(store: Store) {
+        guard on else { return }
+        for m in openNeeds.suffix(5) { uplink(m, store: store) }
+    }
+
     /// Any phone that is online saves the need to Firestore, so it leaves the dead zone (private to this user's account).
     private func uplink(_ m: MeshMsg, store: Store) {
         guard store.online, !uplinked.contains(m.id), let uid = CloudStore.shared.uid, let need = m.need else { return }
