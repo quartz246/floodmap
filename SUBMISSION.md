@@ -1,6 +1,8 @@
 # HighGround: Devpost submission text (#BuildHybridAI)
 
-**Tagline:** When the network goes down in a flood, the phones become the network. Every phone runs an AI agent that works for its owner, and the agents tell each other what they know, phone to phone. Each agent step is one typed call through Firebase AI Logic: Gemini when there is a connection, the on-device model when there is none.
+**Tagline:** HighGround: when the network goes down, the phones become the network. Powered by Firebase hybrid AI.
+
+When the network goes down in a flood, the phones become the network. Every phone runs an AI agent that works for its owner, and the agents tell each other what they know, phone to phone. Each agent step is one typed call through Firebase AI Logic: Gemini when there is a connection, the on-device model when there is none. The phones link to each other over peer-to-peer Wi-Fi and Bluetooth; Firebase runs the agents, not the radio link.
 
 ## Inspiration
 A flood alert says water is coming. It does not say which shelter has what you need, which street is under water right now, or what your neighbors already know. That is when people need answers, and it is also when the network fails.
