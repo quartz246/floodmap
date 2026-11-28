@@ -796,6 +796,8 @@ final class Mesh {
     /// Demo: answer "Can help" and accept the first offer without a tap (only with FLOOD_DEMO_MESH_AUTO=1).
     var auto = false
     var pace: Double = 0
+    /// Settings: may this phone's agent answer other agents from its owner's reports? On unless the owner switched it off.
+    var shareReports: Bool = UserDefaults.standard.object(forKey: "mesh.shareReports") as? Bool ?? true { didSet { UserDefaults.standard.set(shareReports, forKey: "mesh.shareReports") } }
     var showRoute = false
 
     let myId: String = {
@@ -984,6 +986,7 @@ final class Mesh {
                 return
             }
             // Answer from what my own owner reported, if any of it helps. The owner is not interrupted.
+            guard shareReports else { say(.tool, "my owner switched answering off · passed along"); return }
             let notes = posts.filter(\.mine).prefix(8).map { "- [\($0.tag)] \($0.text)" }
             guard !notes.isEmpty else { say(.tool, "check_my_owner's_reports → nothing to add · passed along"); return }
             guard let d = await think(KnowReply.self, "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asks for help. Answer only from your own owner's notes. If none helps, say so.",
@@ -1109,6 +1112,7 @@ struct NeighborsView: View {
     let store: Store
     @State private var mesh = Mesh.shared
     @State private var text = ""
+    @State private var showSettings = false
 
     /// "Gemini · Firebase AI Logic · 1.2 s" under a line a model produced.
     func engineTag(_ l: AgentLine) -> some View {
@@ -1217,6 +1221,8 @@ struct NeighborsView: View {
             }
             .navigationTitle("Agents")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showSettings = true } label: { Image(systemName: "gearshape.fill") }.accessibilityLabel("Settings") } }
+            .sheet(isPresented: $showSettings) { SettingsView(store: store) }
         }
     }
 
