@@ -10,9 +10,9 @@ A flood alert says water is coming. It does not say which shelter has what you n
 ## What it does
 HighGround is an iPhone app. Its headline feature is an **offline mesh of AI agents**:
 - **Phones link directly** over peer-to-peer Wi-Fi and Bluetooth LE, with no internet and no cell signal. Measured in Airplane Mode: three agents in reach in about a second.
-- **You tell your agent once** ("my son needs his asthma inhaler, he is 8 and wheezing"). No name, no address: the app does not ask for one and does not send one. Other agents see you only as an area about half a mile wide.
+- **You tell your agent once** ("I need to charge my phone, the power is out here"). No name, no address: the app does not ask for one and does not send one. Other agents see you only as an area about half a mile wide.
 - **Your agent sends a typed need** to every agent in reach; every phone relays it onward.
-- **The other agents answer with what their own owners reported**: a shelter with a medic station, a flooded street, a closed pharmacy. One may ask a question back first; your agent answers from what you told it.
+- **The other agents answer with what their own owners reported**: a shelter with a charging station on a generator, a flooded street, a closed library. For a medical need one may ask a question back first; your agent answers from what you told it.
 - **Your agent puts it together for you**: where to go (a public shelter, never a person) and what to avoid, then draws the route on the flood map around the flood zones.
 - **Your agent serves the others too.** When another agent asks if a street is passable, yours answers from what you reported, without interrupting you.
 - **SOS** goes out in your own words with your exact spot. Every agent that hears it carries it and passes it on until a phone with a connection saves it. It says plainly that it does not replace 911.
