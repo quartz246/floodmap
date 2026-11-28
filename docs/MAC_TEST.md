@@ -117,4 +117,5 @@ Tabs: Map (launch default) · Depth · Ask · Live; `FLOOD_DEMO_TAB=map|depth|as
 - **Remote Config:** the cloud badge shows the model name (e.g. "Gemini 3.5 Flash-Lite · Firebase AI Logic").
   - A realtime listener applies a `model_cloud` change from the console in seconds.
   - Log: `[Flood] rc model_cloud= source=remote|default` and `remote config realtime update keys=`
+- **Tabs in a script:** `@map` shows the Map tab for 5 s (route refitted), `@ask` comes back.
 - **Example:** `FLOOD_DEMO_PLACE=hoboken FLOOD_DEMO_ASKS="How deep could it get here?|Where's the nearest shelter?|@plan|@photo"`

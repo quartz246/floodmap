@@ -40,6 +40,13 @@ final class AskModel {
     /// Ask one question and wait for the answer. "@plan" and "@photo" (demo flags) run the plan and the demo photo.
     func ask(_ q: String, store: Store, mode: AskMode, speak: Bool) async {
         let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        // "@map" / "@ask" (demo): switch tab, e.g. to show the route the answer just drew, then come back
+        if text == "@map" || text == "@ask" {
+            MapUI.shared.goTab = text == "@map" ? 0 : 2
+            if text == "@map" { MapUI.shared.refitRoute(seconds: 1.0) }
+            flog.notice("[Flood] demo tab \(text, privacy: .public)")
+            try? await Task.sleep(for: .seconds(text == "@map" ? 5 : 1)); return
+        }
         if text == "@plan" { await plan(store: store, mode: mode, speak: speak); return }
         if text == "@photo" { if let img = PhotoChecker.demoImage { await photo(img, store: store, speak: speak) } else { flog.error("[Flood] demo photo missing from bundle") }; return }
         guard !text.isEmpty, !busy else { return }
