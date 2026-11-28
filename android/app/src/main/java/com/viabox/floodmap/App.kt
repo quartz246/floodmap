@@ -75,7 +75,7 @@ object Demo {
         val keys = ex.keySet().filter { it.startsWith("FLOOD_DEMO_") }.sorted()
         if (keys.isEmpty()) return
         fun s(k: String): String? = ex.get(k)?.toString()?.takeIf { it.isNotEmpty() }
-        flog.notice("[Flood] demo flags ${keys.joinToString(" ") { "$it=${s(it) ?: ""}" }}")
+        flog.notice("[Flood] demo flags ${keys.joinToString(" ") { if ("PASSWORD" in it || "EMAIL" in it) "$it=(set)" else "$it=${s(it) ?: ""}" }}")
         ran = true
         App.scope.launch {
             withContext(Dispatchers.Main) {

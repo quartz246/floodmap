@@ -110,7 +110,7 @@ enum Demo {
     @MainActor static func run(store: Store, tab setTab: @escaping (Int) -> Void) async {
         let keys = env.keys.filter { $0.hasPrefix("FLOOD_DEMO_") }.sorted()
         guard !keys.isEmpty else { return }
-        flog.notice("[Flood] demo flags \(keys.map { "\($0)=\(env[$0] ?? "")" }.joined(separator: " "), privacy: .public)")
+        flog.notice("[Flood] demo flags \(keys.map { $0.contains("PASSWORD") || $0.contains("EMAIL") ? "\($0)=(set)" : "\($0)=\(env[$0] ?? "")" }.joined(separator: " "), privacy: .public)")
         await SettingsDemo.run(store: store, tab: setTab)      // Settings checks first (inert without their flags)
         if env["FLOOD_DEMO_SCRIPT"] == "1" {
             // run outside the view's task so nothing (tab switches, Airplane Mode, scene phase) can cancel it
