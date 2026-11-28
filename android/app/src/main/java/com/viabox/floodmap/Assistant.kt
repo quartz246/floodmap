@@ -51,7 +51,7 @@ object Assistant {
     const val cloudTimeoutMs = 12_000L
 
     fun instructions(c: AskContext): String = """
-        You are Flood Map, a flood safety assistant on an Android phone, used during floods, often with no internet.
+        You are HighGround, a flood safety assistant on an Android phone, used during floods, often with no internet.
         The user is at: ${c.place}.
         Call the tool that answers the question. Each tool returns ready sentences.
         Answer with the relevant tool sentence or sentences copied word for word, joined if needed.

@@ -142,7 +142,7 @@ fun LocationCard(requestLocation: () -> Unit) {
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.LocationOff, null, tint = Color.White); Spacer(Modifier.width(8.dp))
-            Text("Flood Map can use your location", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("HighGround can use your location", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
         Text("Your location stays on this phone. Demo places below keep working either way.", color = Secondary)
         BigButton("Use my location", Icons.Filled.MyLocation) { requestLocation(); Store.chooseSpot(Spot.Gps) }

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
@@ -92,7 +93,7 @@ fun Root(requestLocation: () -> Unit) {
         // Keep live data fresh while the app is open and online: every 10 minutes.
         while (true) { delay(600_000); if (Store.online) Live.refreshAll(Store, "timer") }
     }
-    LaunchedEffect(UI.tab) { flog.notice("[Flood] tab ${listOf("here", "map", "ask", "live")[UI.tab]}") }
+    LaunchedEffect(UI.tab) { flog.notice("[Flood] tab ${listOf("here", "map", "ask", "live", "settings")[UI.tab]}") }
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         StatusBanner()
         Box(Modifier.weight(1f)) {
@@ -100,12 +101,13 @@ fun Root(requestLocation: () -> Unit) {
                 0 -> HereScreen(requestLocation)
                 1 -> MapScreen()
                 2 -> AskScreen()
-                else -> LiveScreen()
+                3 -> LiveScreen()
+                else -> SettingsScreen(requestLocation)
             }
         }
         NavigationBar(containerColor = Color(0xFF111111)) {
             val items = listOf(Triple("Here", Icons.Filled.Accessibility, 0), Triple("Map", Icons.Filled.Map, 1),
-                Triple("Ask", Icons.Filled.Forum, 2), Triple("Live", Icons.Filled.SettingsInputAntenna, 3))
+                Triple("Ask", Icons.Filled.Forum, 2), Triple("Live", Icons.Filled.SettingsInputAntenna, 3), Triple("Settings", Icons.Filled.Settings, 4))
             for ((label, icon, i) in items) {
                 NavigationBarItem(selected = UI.tab == i, onClick = { UI.tab = i }, icon = { Icon(icon, label) }, label = { Text(label) },
                     colors = NavigationBarItemDefaults.colors(selectedIconColor = Color.White, indicatorColor = Accent))
