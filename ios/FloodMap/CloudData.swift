@@ -82,11 +82,22 @@ enum RemoteSettings {
                 apply(rc, from: "remote")
             } catch { flog.error("[Flood] remote config failed: \((error as NSError).localizedDescription, privacy: .public)") }
         }
+        // Realtime: a model_cloud change in the console reaches the open app in seconds, no restart, no app update.
+        _ = rc.addOnConfigUpdateListener { update, error in
+            if let error { flog.error("[Flood] remote config realtime error: \((error as NSError).localizedDescription, privacy: .public)"); return }
+            let keys = update?.updatedKeys.sorted().joined(separator: ",") ?? ""
+            rc.activate { _, _ in Task { @MainActor in
+                flog.notice("[Flood] remote config realtime update keys=\(keys, privacy: .public)")
+                apply(rc, from: "realtime")
+            } }
+        }
     }
 
     @MainActor private static func apply(_ rc: RemoteConfig, from: String) {
-        let m = rc["model_cloud"].stringValue
+        let mv = rc["model_cloud"], m = mv.stringValue
         if !m.isEmpty { Cloud.modelName = m }
+        let src = mv.source == .remote ? "remote" : mv.source == .default ? "default" : "static"
+        flog.notice("[Flood] rc model_cloud=\(m, privacy: .public) source=\(src, privacy: .public)")
         if let d = rc["depth_bands"].stringValue.data(using: .utf8), let a = try? JSONSerialization.jsonObject(with: d) as? [[Any]] {
             let marks = a.compactMap { x -> (name: String, ft: Double)? in
                 guard x.count == 2, let n = x[0] as? String, let f = (x[1] as? NSNumber)?.doubleValue else { return nil }

@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import Speech
 import FoundationModels
+import PhotosUI
 
 struct ChatLine: Identifiable, Hashable {
     let id = UUID()
@@ -9,6 +10,13 @@ struct ChatLine: Identifiable, Hashable {
     let text: String
     var source: AskSource? = nil
     var ms: Int? = nil
+    var tools: [String] = []
+    var model: String? = nil          // cloud model name at answer time (Remote Config model_cloud)
+    var plan: PlanResult? = nil
+    var photo: PhotoCheck? = nil
+    var image: UIImage? = nil
+    static func == (a: ChatLine, b: ChatLine) -> Bool { a.id == b.id }
+    func hash(into h: inout Hasher) { h.combine(id) }
 }
 
 /// The conversation, shared so launch flags (FLOOD_DEMO_ASK / ASKS) can drive it.
@@ -18,22 +26,71 @@ final class AskModel {
     static let shared = AskModel()
     private(set) var lines: [ChatLine] = []
     private(set) var busy = false
+    /// Tools called so far for the question being answered (shown live under "Asking Gemini…").
+    private(set) var liveTools: [String] = []
+    private(set) var busyWhat = ""
 
-    /// Ask one question and wait for the answer.
+    private func watchTools() -> Task<Void, Never> {
+        liveTools = []
+        return Task { @MainActor in
+            while !Task.isCancelled { let t = ToolLog.shared.all; if t != liveTools { liveTools = t }; try? await Task.sleep(for: .milliseconds(120)) }
+        }
+    }
+
+    /// Ask one question and wait for the answer. "@plan" and "@photo" (demo flags) run the plan and the demo photo.
     func ask(_ q: String, store: Store, mode: AskMode, speak: Bool) async {
         let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text == "@plan" { await plan(store: store, mode: mode, speak: speak); return }
+        if text == "@photo" { if let img = PhotoChecker.demoImage { await photo(img, store: store, speak: speak) } else { flog.error("[Flood] demo photo missing from bundle") }; return }
         guard !text.isEmpty, !busy else { return }
         lines.append(ChatLine(mine: true, text: text))
-        busy = true
+        busy = true; busyWhat = "ask"
         Speaker.shared.stop()
+        ToolLog.shared.reset()
+        let watch = watchTools()
         let (answer, src, ms) = await Assistant.ask(text, store: store, mode: mode)
+        watch.cancel()
         let tools = ToolLog.shared.all
-        lines.append(ChatLine(mine: false, text: answer, source: src, ms: ms))
+        lines.append(ChatLine(mine: false, text: answer, source: src, ms: ms, tools: tools, model: src == .cloud ? Cloud.modelName : nil))
         busy = false
         let source = src == .cloud ? "cloud" : src == .onDevice ? "on-device" : "data-only"
         let flat = answer.replacingOccurrences(of: "\n", with: " ")
         flog.notice("[Flood] ask q=\(text, privacy: .public) source=\(source, privacy: .public) tools=[\(tools.joined(separator: ","), privacy: .public)] ms=\(ms) answer=\(flat, privacy: .public)")
         if speak { Speaker.shared.say(answer) }
+    }
+
+    /// "Make my plan": structured output (FloodPlan) from Gemini online, the on-device model offline.
+    func plan(store: Store, mode: AskMode, speak: Bool) async {
+        guard !busy else { return }
+        lines.append(ChatLine(mine: true, text: "Make my plan"))
+        busy = true; busyWhat = "plan"
+        Speaker.shared.stop()
+        defer { busy = false }
+        guard let made = await PlanMaker.make(store: store, mode: mode) else {
+            lines.append(ChatLine(mine: false, text: "Could not make a plan on this phone right now. Ask a question instead.", source: .rules)); return
+        }
+        let (res, src, ms) = made
+        let p = res.plan
+        let said = "\(p.decision). \(p.why) Go to: \(p.goTo). " + p.steps.joined(separator: ". ")
+        lines.append(ChatLine(mine: false, text: said, source: src, ms: ms, model: src == .cloud ? Cloud.modelName : nil, plan: res))
+        if speak { Speaker.shared.say("\(p.decision). \(p.why) Go to \(p.goTo).") }
+    }
+
+    /// "Check a photo": Gemini reads the waterline in the photo (multimodal, JSON schema).
+    func photo(_ img: UIImage, store: Store, speak: Bool) async {
+        guard !busy else { return }
+        lines.append(ChatLine(mine: true, text: "Check this photo", image: img))
+        busy = true; busyWhat = "photo"
+        Speaker.shared.stop()
+        defer { busy = false }
+        switch await PhotoChecker.check(img, store: store) {
+        case .success(let (pc, ms)):
+            let said = pc.water_visible ? "About \(pc.depth_low_in) to \(pc.depth_high_in) inches. \(pc.summary) Walking: \(pc.walk == "ok" ? "OK" : pc.walk). Driving: \(pc.drive == "ok" ? "OK" : pc.drive)." : pc.summary
+            lines.append(ChatLine(mine: false, text: said, source: .cloud, ms: ms, model: Cloud.modelName, photo: pc))
+            if speak { Speaker.shared.say(said) }
+        case .failure(let e):
+            lines.append(ChatLine(mine: false, text: e.localizedDescription, source: .rules))
+        }
     }
 }
 
@@ -48,6 +105,7 @@ struct AskView: View {
     @AppStorage("askMode") private var modeRaw = AskMode.auto.rawValue
     @AppStorage("speakAnswers") private var speak = true
     @FocusState private var typing: Bool
+    @State private var pick: PhotosPickerItem?
 
     static let examples = ["Am I in a flood zone?", "How deep could it get here?", "Where's the nearest shelter?", "How do I get there safely?"]
 
@@ -68,7 +126,7 @@ struct AskView: View {
                                 .padding(.vertical, 12)
                             }
                             ForEach(lines) { l in Bubble(line: l).id(l.id) }
-                            if busy { Thinking(online: store.online).id("thinking") }
+                            if busy { Thinking(online: store.online, what: model.busyWhat, tools: model.liveTools).id("thinking") }
                         }
                         .padding(16)
                     }
@@ -103,6 +161,17 @@ struct AskView: View {
                 .padding(.horizontal, 16).padding(.vertical, 6)
                 }
                 HStack(spacing: 10) {
+                    Button { makePlan() } label: {
+                        Label("Make my plan", systemImage: "checklist").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Color.cyan.opacity(0.18), in: .capsule).overlay(Capsule().stroke(Color.cyan.opacity(0.6), lineWidth: 1))
+                    }.buttonStyle(.plain).disabled(busy)
+                    PhotosPicker(selection: $pick, matching: .images) {
+                        Label("Check a photo", systemImage: "camera.viewfinder").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Color.cyan.opacity(0.18), in: .capsule).overlay(Capsule().stroke(Color.cyan.opacity(0.6), lineWidth: 1))
+                    }.buttonStyle(.plain).disabled(busy)
+                }
+                .padding(.horizontal, 16).padding(.bottom, 6)
+                HStack(spacing: 10) {
                     TextField("Type a question", text: $input, axis: .vertical)
                         .font(.title3).lineLimit(1...3).focused($typing)
                         .padding(12).background(Color.card, in: .rect(cornerRadius: 14))
@@ -128,7 +197,21 @@ struct AskView: View {
                 }
             }
             .onAppear { listener.onFinal = { send($0) } }
+            .onChange(of: pick) { _, item in
+                guard let item else { return }
+                pick = nil
+                let sp = speak
+                Task {
+                    guard let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) else { flog.error("[Flood] photo pick: no image"); return }
+                    await model.photo(img, store: store, speak: sp)
+                }
+            }
         }
+    }
+
+    func makePlan() {
+        let mode = AskMode(rawValue: modeRaw) ?? .auto, sp = speak
+        Task { await model.plan(store: store, mode: mode, speak: sp) }
     }
 
     func send(_ q: String) {
@@ -146,7 +229,10 @@ struct Bubble: View {
         if line.mine {
             HStack {
                 Spacer(minLength: 48)
-                Text(line.text).font(.title3).foregroundStyle(.white).textSelection(.enabled)
+                VStack(alignment: .trailing, spacing: 6) {
+                    if let img = line.image { Image(uiImage: img).resizable().scaledToFit().frame(maxHeight: 160).clipShape(.rect(cornerRadius: 12)) }
+                    Text(line.text).font(.title3).foregroundStyle(.white).textSelection(.enabled)
+                }
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .background(Color.blue, in: .rect(cornerRadius: 20))
             }
@@ -155,17 +241,24 @@ struct Bubble: View {
                 HStack(spacing: 8) {
                     Image(systemName: "water.waves").font(.headline).foregroundStyle(.black)
                         .frame(width: 30, height: 30).background(Color.cyan, in: .circle)
-                    if let s = line.source { SourceBadge(source: s, ms: line.ms) }
+                    if let s = line.source { SourceBadge(source: s, ms: line.ms, model: line.model) }
                     Spacer()
                     Button { Speaker.shared.say(line.text) } label: {
                         Image(systemName: "speaker.wave.2.fill").font(.title3).frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("Read aloud")
                 }
-                if let key = keyNumber(line.text) {
-                    Text(key).font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(.cyan)
+                if let p = line.plan {
+                    PlanCard(result: p)
+                } else if let pc = line.photo {
+                    PhotoCard(image: nil, check: pc)
+                } else {
+                    if let key = keyNumber(line.text) {
+                        Text(key).font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(.cyan)
+                    }
+                    Text(line.text).font(.title3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
-                Text(line.text).font(.title3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                if !line.tools.isEmpty { ToolTrace(tools: line.tools, source: line.source) }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -185,9 +278,10 @@ struct Bubble: View {
 struct SourceBadge: View {
     let source: AskSource
     let ms: Int?
+    var model: String? = nil
     var body: some View {
         let (icon, label, color): (String, String, Color) = switch source {
-        case .cloud: ("cloud.fill", "Gemini · Firebase AI Logic", .blue)
+        case .cloud: ("cloud.fill", "\(model.map(Cloud.pretty) ?? "Gemini") · Firebase AI Logic", .blue)
         case .onDevice: ("iphone", "On device · Firebase AI Logic", .green)
         case .rules: ("internaldrive", "Saved data only", .gray)
         }
@@ -216,12 +310,26 @@ struct ModelStrip: View {
 /// Typing indicator that says who is thinking.
 struct Thinking: View {
     let online: Bool
+    var what = "ask"
+    var tools: [String] = []
     var body: some View {
-        HStack(spacing: 10) {
-            ProgressView().tint(.cyan)
-            Text(online ? "Asking Gemini…" : "Thinking on device…").font(.headline).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                ProgressView().tint(.cyan)
+                Text(label).font(.headline).foregroundStyle(.secondary)
+            }
+            ForEach(Array(tools.enumerated()), id: \.offset) { _, t in
+                Label("calling \(t)…", systemImage: "function").font(.subheadline.monospaced()).foregroundStyle(.cyan)
+            }
         }
         .padding(14).background(Color.card, in: .rect(cornerRadius: 20))
+    }
+    var label: String {
+        switch what {
+        case "plan": online ? "Gemini is writing your plan…" : "Writing your plan on device…"
+        case "photo": "Gemini is reading the photo…"
+        default: online ? "Asking Gemini…" : "Thinking on device…"
+        }
     }
 }
 

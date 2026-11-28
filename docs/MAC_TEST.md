@@ -102,3 +102,19 @@ Tabs: Map (launch default) · Depth · Ask · Live; `FLOOD_DEMO_TAB=map|depth|as
 | Bayside Dr & Elco Ct, Bayonne → Belleview Elementary #7 | 14.47 mi, 23.1 min, 57 zone, 1 floodway, 10 underwater | 15.32 mi, 25.5 min, 3 zone, 0 floodway, 1 underwater | 3 waypoints, 1 left, 543 m gap |
 | **schuylkill** Lincoln Dr & Kelly Dr, East Falls → Cheltenham Elementary (zone X) | 8.63 mi, 11.8 min, 31 zone, 3 floodway | 8.28 mi, 13.2 min, 0 zone, 0 floodway | 2 waypoints, 0 left |
 | Bayard Rd & Canal Walk Blvd (Manville area) → Franklin Twp Senior Center | 6.54 mi, 7 zone, 2 floodway | 6.84 mi, 0 zone, 0 floodway | 2 waypoints, 0 left |
+
+## Firebase AI features (Nov 27 restart: Firebase AI is the showcase)
+
+- **Tool trace:** each Ask answer shows "Gemini called · ran on this iPhone" with the tool chips. While it thinks, it shows "calling water_height_at_me(all)…" live.
+- **Plan:** "Make my plan" (or `FLOOD_DEMO_ASKS="...|@plan"`) returns structured output, `@Generable FloodPlan`.
+  - Online it comes from Gemini through Firebase AI Logic; offline the same type comes from the on-device model.
+  - A fixed safety rule can only raise the decision, never lower it. The card says so when it does.
+  - Log: `[Flood] plan source= model= ms= decision= raised_from=`
+- **Photo check:** "Check a photo", or `@photo` for the bundled public-domain FEMA photo 37218 (Brownsville TX, 2008, via Wikimedia Commons).
+  - Gemini (multimodal, JSON schema) gives the depth range and the reference it used.
+  - The walk/drive verdict comes from fixed NWS thresholds applied to that depth.
+  - Log: `[Flood] photo check model= ms= depth_in= walk= drive= ref=`
+- **Remote Config:** the cloud badge shows the model name (e.g. "Gemini 3.5 Flash-Lite · Firebase AI Logic").
+  - A realtime listener applies a `model_cloud` change from the console in seconds.
+  - Log: `[Flood] rc model_cloud= source=remote|default` and `remote config realtime update keys=`
+- **Example:** `FLOOD_DEMO_PLACE=hoboken FLOOD_DEMO_ASKS="How deep could it get here?|Where's the nearest shelter?|@plan|@photo"`
