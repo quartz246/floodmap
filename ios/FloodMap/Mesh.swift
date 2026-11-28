@@ -318,7 +318,7 @@ final class Mesh {
         guard on, !raw.isEmpty else { return }
         let clean = await PrivacyGuard.scrub(raw)
         let t = clean.text
-        if !clean.removed.isEmpty { lastScrub = "Your phone removed \(clean.removed.joined(separator: ", ")) before sending." } else { lastScrub = nil }
+        if !clean.removed.isEmpty { lastScrub = "Removed on this phone: \(clean.removed.joined(separator: ", "))" } else { lastScrub = nil }
         flog.notice("[Flood] mesh privacy by=\(clean.by, privacy: .public) removed=\(clean.removed.joined(separator: ","), privacy: .public)")
         var tag = "info"
         if SystemLanguageModel.default.isAvailable,
@@ -354,7 +354,7 @@ final class Mesh {
         // Privacy first: personal details come out on the phone, before the request is parsed, sent or saved anywhere.
         let clean = await PrivacyGuard.scrub(raw)
         let t = clean.text
-        if !clean.removed.isEmpty { lastScrub = "Your phone removed \(clean.removed.joined(separator: ", ")) before sending." } else { lastScrub = nil }
+        if !clean.removed.isEmpty { lastScrub = "Removed on this phone: \(clean.removed.joined(separator: ", "))" } else { lastScrub = nil }
         flog.notice("[Flood] mesh privacy by=\(clean.by, privacy: .public) removed=\(clean.removed.joined(separator: ","), privacy: .public)")
         guard Date().timeIntervalSince(lastAsk) > 15 else { put(MeshCard(id: "rate", kind: .info, title: "One request at a time", detail: "Wait a few seconds before sending another.")); return }
         lastAsk = Date(); busy = true
@@ -484,7 +484,7 @@ final class Mesh {
             mi = r.meters / 1609.344
             detail += " · " + Say.mi(r.meters) + " on foot, by the flood-avoiding route"
         }
-        put(MeshCard(id: id, kind: .meetup, title: "Meet at \(name)", detail: detail, status: "Outside the FEMA flood zone when a dry public building is close; route drawn on the Map"))
+        put(MeshCard(id: id, kind: .meetup, title: "Meet at \(name)", detail: detail, status: name == "Halfway point" ? "" : "Outside the flood zone"))
         flog.notice("[Flood] mesh meetup at=\(name, privacy: .public) with=\(other, privacy: .public) route_mi=\(mi, format: .fixed(precision: 2))")
     }
 
@@ -537,23 +537,25 @@ struct NeighborsView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Toggle(isOn: Bindable(mesh).on) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Join the neighbor mesh").font(.headline)
-                            Text("A local, AI-powered network: phone to phone over Bluetooth and Wi-Fi, no internet needed. You are \(mesh.myId), never your name.")
-                                .font(.caption).foregroundStyle(.secondary)
+                            Text("Neighbor mesh").font(.headline)
+                            Text(!mesh.on ? "Phone to phone. No internet needed." : mesh.peers.isEmpty ? "Looking for phones nearby…" : "\(mesh.peers.count) phone\(mesh.peers.count == 1 ? "" : "s") in reach · you are \(mesh.myId)")
+                                .font(.caption.weight(.semibold)).foregroundStyle(mesh.on && !mesh.peers.isEmpty ? Color.green : Color.secondary)
                         }
                     }
                     .padding(14).background(Color.card, in: .rect(cornerRadius: 16))
 
                     if mesh.on {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Label("Private by design", systemImage: "lock.shield.fill").font(.subheadline.weight(.bold)).foregroundStyle(.green)
-                            Text("Your phone's own AI handles it: it removes names, phone numbers and house numbers before anything is sent, shows others only your area (about half a mile), and asks you before it offers help or shares your spot. No account, no server in between.")
-                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.green.opacity(0.10), in: .rect(cornerRadius: 14))
-                        Label(mesh.peers.isEmpty ? "Looking for phones nearby…" : "\(mesh.peers.count) phone\(mesh.peers.count == 1 ? "" : "s") in reach: \(mesh.peers.joined(separator: ", "))",
-                              systemImage: "point.3.connected.trianglepath.dotted").font(.subheadline.weight(.semibold)).foregroundStyle(mesh.peers.isEmpty ? Color.secondary : Color.green)
-
+                        NeighborMap(me: store.point, neighbors: mesh.neighbors.values.sorted { $0.id < $1.id }, posts: Array(mesh.posts.prefix(8)), meet: mesh.meet)
+                            .frame(height: 340).clipShape(.rect(cornerRadius: 16))
+                            .overlay(alignment: .bottomLeading) {
+                                HStack(spacing: 6) {
+                                    Label("Area only, never your address", systemImage: "lock.shield.fill")
+                                    Label("Offline map", systemImage: "wifi.slash")
+                                }
+                                .font(.caption2.weight(.bold)).labelStyle(.titleAndIcon)
+                                .padding(.horizontal, 8).padding(.vertical, 5).background(.black.opacity(0.65), in: .capsule).padding(8)
+                            }
+                        ForEach(mesh.cards) { c in card(c) }
                         if let b = mesh.brief {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(spacing: 6) {
@@ -565,21 +567,12 @@ struct NeighborsView: View {
                                 ForEach(Array(b.points.enumerated()), id: \.offset) { _, pt in
                                     Label(pt, systemImage: "circle.fill").labelStyle(.titleAndIcon).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                                 }
-                                Text(mesh.briefSource.hasPrefix("On device") ? "Your phone's own AI read your neighbors' posts for you. Nothing left the mesh." : "This phone has no on-device model, so Gemini read the posts.").font(.caption2).foregroundStyle(.secondary)
                             }
                             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                             .background(Color.card, in: .rect(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.cyan.opacity(0.5), lineWidth: 1))
                         }
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Neighborhood map").font(.headline)
-                            NeighborMap(me: store.point, neighbors: mesh.neighbors.values.sorted { $0.id < $1.id }, posts: Array(mesh.posts.prefix(8)), meet: mesh.meet)
-                                .frame(height: 300).clipShape(.rect(cornerRadius: 12))
-                            Text("Each neighbor is drawn as an area about half a mile wide, never an address. The map is saved on the phone and works with no connection.").font(.caption).foregroundStyle(.secondary)
-                        }
-                        .padding(14).background(Color.card, in: .rect(cornerRadius: 16))
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Neighborhood chat").font(.headline)
+                            Text("Chat").font(.headline)
                             HStack(spacing: 8) {
                                 TextField("Tell your neighbors…", text: $chat, axis: .vertical).lineLimit(1...3)
                                     .padding(12).background(Color.black.opacity(0.3), in: .rect(cornerRadius: 12))
@@ -587,13 +580,12 @@ struct NeighborsView: View {
                                     .disabled(chat.trimmingCharacters(in: .whitespaces).isEmpty)
                             }
                             if let n = mesh.lastScrub { Label(n, systemImage: "lock.shield.fill").font(.caption.weight(.semibold)).foregroundStyle(.green) }
-                            if mesh.posts.isEmpty { Text("Nothing posted yet. Posts reach every phone on the mesh and show your area, not your address.").font(.caption).foregroundStyle(.secondary) }
                             ForEach(mesh.posts.prefix(8)) { p in postRow(p) }
                         }
                         .padding(14).background(Color.card, in: .rect(cornerRadius: 16))
 
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Ask neighbors for help").font(.headline)
+                            Text("Ask for help").font(.headline)
                             TextField("What do you need?", text: $text, axis: .vertical).lineLimit(1...3)
                                 .padding(12).background(Color.black.opacity(0.3), in: .rect(cornerRadius: 12))
                             HStack(spacing: 10) {
@@ -604,13 +596,12 @@ struct NeighborsView: View {
                                     Label("SOS", systemImage: "sos").font(.headline).frame(minWidth: 80, minHeight: 44)
                                 }.buttonStyle(.borderedProminent).tint(.red).disabled(mesh.busy)
                             }
-                            Text("SOS sends your exact spot to phones in reach. It does not replace 911: call if you can.").font(.caption).foregroundStyle(.secondary)
+                            Text("SOS shares your exact spot. It does not replace 911.").font(.caption2).foregroundStyle(.secondary)
                         }
                         .padding(14).background(Color.card, in: .rect(cornerRadius: 16))
 
                         VStack(alignment: .leading, spacing: 8) {
                             Text("I can help with").font(.headline)
-                            Text("Your phone only tells you when a request fits. Nothing is offered until you tap.").font(.caption).foregroundStyle(.secondary)
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 6)], alignment: .leading, spacing: 6) {
                                 ForEach(Mesh.offerChoices, id: \.self) { o in
                                     let sel = mesh.offers.contains(o)
@@ -623,8 +614,6 @@ struct NeighborsView: View {
                             }
                         }
                         .padding(14).background(Color.card, in: .rect(cornerRadius: 16))
-
-                        ForEach(mesh.cards) { c in card(c) }
                     }
                 }
                 .padding(16)
@@ -642,7 +631,7 @@ struct NeighborsView: View {
             Text(c.detail).font(.body).fixedSize(horizontal: false, vertical: true)
             if !c.status.isEmpty { Text(c.status).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             if c.kind == .incoming, !c.answered {
-                Text("Saying yes shares this phone's location with them, to find a meeting point.").font(.caption).foregroundStyle(.secondary)
+                Text("Yes shares your location with them.").font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     Button("I can help") { Task { await mesh.canHelp(c, with: mesh.offers.first { c.status.contains($0) } ?? "", store: store) } }.buttonStyle(.borderedProminent)
                     Button("Not me") { mesh.decline(c) }.buttonStyle(.bordered)
@@ -662,8 +651,6 @@ struct NeighborsView: View {
 }
 
 
-/// Who is around, drawn without map tiles so it works with no network: you in the middle, each neighbor as a soft
-/// disc about half a mile wide in their direction. Areas, never exact spots.
 /// The neighborhood on the real map (the offline OpenStreetMap basemap already on the phone): you, each neighbor as an
 /// approximate area (never a point address), where posts came from, and the agreed meeting point.
 struct NeighborMap: UIViewRepresentable {
