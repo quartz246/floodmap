@@ -88,7 +88,7 @@ enum RemoteSettings {
             let keys = update?.updatedKeys.sorted().joined(separator: ",") ?? ""
             rc.activate { _, _ in Task { @MainActor in
                 flog.notice("[Flood] remote config realtime update keys=\(keys, privacy: .public)")
-                apply(rc, from: "realtime")
+                apply(RemoteConfig.remoteConfig(), from: "realtime")
             } }
         }
     }

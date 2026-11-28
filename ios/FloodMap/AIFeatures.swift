@@ -45,13 +45,13 @@ enum PlanMaker {
         return ("Stay and watch", "no warning and no forecast water here")
     }
 
-    static func prompt(_ c: AskContext, floor: (String, String)) -> String {
+    static func prompt(_ c: AskContext, floor: (String, String), shelter: String) -> String {
         """
         Make a flood plan for this person. Facts from the data on their phone:
         Place: \(c.place)
         Zone: \(c.zone)
         Water: \(c.water)
-        Nearest shelter: \(c.shelters)
+        Shelter to go to (nearest by a flood-avoiding road route; closer sites in flood zones already skipped): \(shelter)
         River and tide gauges: \(c.gauges)
         What to do now: \(c.todo["general"] ?? "")
         If leaving: \(c.todo["evacuating"] ?? "")
@@ -67,7 +67,9 @@ enum PlanMaker {
         let t0 = Date()
         let c = Assistant.context(store, question: "plan")
         let fl = floor(store)
-        let p = prompt(c, floor: fl)
+        // same shelter as the route and the nearest_shelter tool, so the plan and the map agree
+        let shelter = await Assistant.shelterSay() ?? c.shelters
+        let p = prompt(c, floor: fl, shelter: shelter)
         func finish(_ plan: FloodPlan, _ src: AskSource) -> (PlanResult, AskSource, Int) {
             var out = plan, raised: String?
             let have = order.firstIndex(of: plan.decision) ?? 0, need = order.firstIndex(of: fl.0) ?? 0
@@ -77,7 +79,7 @@ enum PlanMaker {
         }
         if mode != .device && Cloud.enabled && store.online {
             do {
-                let plan = try await withTimeout(Assistant.cloudTimeout) {
+                let plan = try await Assistant.withTimeout(Assistant.cloudTimeout) {
                     let session = LanguageModelSession(model: Cloud.gemini, instructions: instructions)
                     return try await session.respond(to: p, generating: FloodPlan.self).content
                 }
@@ -131,12 +133,14 @@ enum PhotoChecker {
         ], propertyOrdering: ["water_visible", "reference", "depth_low_in", "depth_high_in", "moving", "summary"])
     }
 
-    /// Downscaled JPEG (long side 1024 px) so the upload stays small on a weak connection.
+    /// Downscaled JPEG (long side 768 px, scale 1 so it is really 768 px, q 0.7): ~60-120 KB on a weak connection.
     static func jpeg(_ img: UIImage) -> Data? {
-        let s = min(1, 1024 / max(img.size.width, img.size.height))
-        let size = CGSize(width: img.size.width * s, height: img.size.height * s)
-        let small = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
-        return small.jpegData(compressionQuality: 0.8)
+        let px = CGSize(width: img.size.width * img.scale, height: img.size.height * img.scale)
+        let s = min(1, 768 / max(px.width, px.height))
+        let size = CGSize(width: (px.width * s).rounded(), height: (px.height * s).rounded())
+        let f = UIGraphicsImageRendererFormat(); f.scale = 1
+        let small = UIGraphicsImageRenderer(size: size, format: f).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+        return small.jpegData(compressionQuality: 0.7)
     }
 
     @MainActor static func check(_ img: UIImage, store: Store) async -> Result<(PhotoCheck, Int), Error> {
@@ -148,7 +152,7 @@ enum PhotoChecker {
                 modelName: Cloud.modelName,
                 generationConfig: GenerationConfig(temperature: 0, responseMIMEType: "application/json", responseSchema: schema)
             )
-            let resp = try await withTimeout(20) { try await model.generateContent(InlineDataPart(data: data, mimeType: "image/jpeg"), prompt) }
+            let resp = try await Assistant.withTimeout(20) { try await model.generateContent(InlineDataPart(data: data, mimeType: "image/jpeg"), prompt) }
             guard let text = resp.text, let d = text.data(using: .utf8) else { throw PhotoError.empty }
             let pc = try JSONDecoder().decode(PhotoCheck.self, from: d)
             let ms = When.ms(since: t0)
