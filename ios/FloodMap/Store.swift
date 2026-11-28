@@ -87,7 +87,6 @@ final class Store {
             let how = path.availableInterfaces.map { "\($0.type)" }.joined(separator: ",")
             Task { @MainActor in
                 let was = Store.shared.online
-                let was = Store.shared.online
                 Store.shared.online = up
                 if up && !was { Mesh.shared.cameOnline(store: Store.shared) }
                 Store.shared.networkKnown = true
