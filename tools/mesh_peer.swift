@@ -12,7 +12,7 @@ import MultipeerConnectivity
 struct MeshNeed: Codable { var category: String; var item: String; var urgency: String; var summary: String }
 struct MeshMsg: Codable {
     var id: String; var kind: String; var from: String; var ttl: Int; var hops: Int; var at: Double
-    var need: MeshNeed?; var replyTo: String?; var to: String?; var text: String?; var lat: Double?; var lon: Double?; var place: String?
+    var need: MeshNeed?; var replyTo: String?; var to: String?; var text: String?; var lat: Double?; var lon: Double?; var place: String?; var tag: String?
 }
 
 func arg(_ name: String) -> String? {
@@ -44,6 +44,18 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
     }
     func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
         print("[peer] peers=\(session.connectedPeers.count) \(session.connectedPeers.map(\.displayName).joined(separator: ","))")
+        guard state == .connected else { return }
+        // presence with the area only (0.01 degree, about half a mile), then an optional chat post (--post "text")
+        var h = MeshMsg(id: UUID().uuidString, kind: "hello", from: myId, ttl: 3, hops: 0, at: Date().timeIntervalSince1970)
+        h.lat = (lat * 100).rounded() / 100; h.lon = (lon * 100).rounded() / 100
+        seen.insert(h.id); send(h)
+        if let text = arg("--post") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(arg("--post-after") ?? "6") ?? 6)) {
+                var p = MeshMsg(id: UUID().uuidString, kind: "post", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970)
+                p.text = text; p.tag = arg("--tag") ?? "road"; p.lat = h.lat; p.lon = h.lon
+                self.seen.insert(p.id); self.send(p); print("[peer] posted: \(text)")
+            }
+        }
     }
     func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
         guard let m = try? JSONDecoder().decode(MeshMsg.self, from: data), !seen.contains(m.id) else { return }
@@ -67,6 +79,10 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
             o.replyTo = m.id; o.to = m.from; o.text = "has: \(fit)"; o.lat = lat; o.lon = lon
             seen.insert(o.id); send(o)
             print("[peer] offer sent to \(m.from): has \(fit)")
+        case "post":
+            if m.from != myId { print("[peer] CHAT from \(m.from) [\(m.tag ?? "info")] hops=\(m.hops): \(m.text ?? "")") }
+        case "hello":
+            if m.from != myId { print("[peer] hello from \(m.from), area \(m.lat ?? 0),\(m.lon ?? 0)") }
         case "meetup":
             guard m.to == myId else { return }
             print("[peer] MEETUP with \(m.from): \(m.place ?? "meeting point") at \(m.lat ?? 0),\(m.lon ?? 0)")

@@ -141,6 +141,14 @@ enum Demo {
             mesh.auto = env["FLOOD_DEMO_MESH_AUTO"] == "1"
             mesh.on = true
             setTab(4)
+            // MESH_POST="Water over the curb on 5th St": a neighborhood chat post once a peer is in reach
+            if let post = env["FLOOD_DEMO_MESH_POST"], !post.isEmpty {
+                let t0 = Date()
+                while mesh.peers.isEmpty && Date().timeIntervalSince(t0) < 20 { try? await Task.sleep(for: .milliseconds(300)) }
+                try? await Task.sleep(for: .seconds(2))
+                await mesh.post(post, store: store)
+                try? await Task.sleep(for: .seconds(4))
+            }
             let ask = env["FLOOD_DEMO_MESH_ASK"] ?? "", sos = env["FLOOD_DEMO_MESH_SOS"] == "1"
             if !ask.isEmpty || sos {
                 let t0 = Date()

@@ -24,7 +24,8 @@ struct MeshNeed: Codable, Hashable, Sendable {
 
 struct MeshMsg: Codable, Hashable, Sendable, Identifiable {
     var id: String
-    var kind: String          // need | offer | meetup
+    var kind: String          // need | offer | meetup | post (neighborhood chat) | hello (presence, area only)
+    var tag: String? = nil    // post: danger | road | need | offer | info
     var from: String          // anonymous id like "N-4F2A", never a name
     var ttl: Int
     var hops: Int
@@ -48,6 +49,33 @@ struct NeedDraft {
     var urgency: String
     @Guide(description: "One short sentence a stranger can act on. No names, no medical advice.")
     var summary: String
+}
+
+@Generable
+struct PostTag {
+    @Guide(description: "What kind of neighborhood post this is", .anyOf(["danger", "road", "need", "offer", "info"]))
+    var tag: String
+}
+
+/// A neighbor as others see them: an anonymous id and an area about half a mile wide, never an exact spot.
+struct MeshNeighbor: Identifiable, Hashable {
+    let id: String
+    var lat: Double
+    var lon: Double
+    var seen = Date()
+    var hops = 0
+}
+
+struct MeshPost: Identifiable, Hashable {
+    let id: String
+    let from: String
+    let text: String
+    let tag: String
+    let at: Date
+    let lat: Double?
+    let lon: Double?
+    let hops: Int
+    var mine = false
 }
 
 @Generable
@@ -137,6 +165,9 @@ final class Mesh {
     var offers: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "mesh.offers") ?? []) { didSet { UserDefaults.standard.set(Array(offers), forKey: "mesh.offers") } }
     private(set) var peers: [String] = []
     private(set) var cards: [MeshCard] = []
+    /// Neighborhood chat, newest first, and who is around (approximate areas only).
+    private(set) var posts: [MeshPost] = []
+    private(set) var neighbors: [String: MeshNeighbor] = [:]
     private(set) var busy = false
     /// Demo: answer "Can help" and accept the first offer without a tap (only with FLOOD_DEMO_MESH_AUTO=1).
     var auto = false
@@ -162,7 +193,35 @@ final class Mesh {
     }
     func stop() { link?.stop(); link = nil; peers = []; flog.notice("[Flood] mesh stopped") }
 
+    /// Area only: rounded to 0.01 degree, about half a mile.
+    static func coarse(_ v: Double) -> Double { (v * 100).rounded() / 100 }
+
+    /// Tell phones in reach that this phone is here, with its area only (sent when a phone connects).
+    func hello(store: Store) {
+        guard on, let p = store.point else { return }
+        var m = MeshMsg(id: UUID().uuidString, kind: "hello", from: myId, ttl: 3, hops: 0, at: Date().timeIntervalSince1970)
+        m.lat = Self.coarse(p.y); m.lon = Self.coarse(p.x)
+        seen.insert(m.id); send(m)
+    }
+
+    /// Neighborhood chat: a post every phone in reach sees and relays, with the sender's area. The on-device model tags it.
+    func post(_ text: String, store: Store) async {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard on, !t.isEmpty else { return }
+        var tag = "info"
+        if SystemLanguageModel.default.isAvailable,
+           let d = try? await LanguageModelSession(model: SystemLanguageModel.default, instructions: "You label short neighborhood messages sent during a flood.")
+            .respond(to: "Message: \"\(t)\"", generating: PostTag.self).content { tag = d.tag }
+        var m = MeshMsg(id: UUID().uuidString, kind: "post", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970, text: String(t.prefix(280)))
+        m.tag = tag
+        if let p = store.point { m.lat = Self.coarse(p.y); m.lon = Self.coarse(p.x) }
+        seen.insert(m.id); send(m)
+        posts.insert(MeshPost(id: m.id, from: myId, text: m.text ?? t, tag: tag, at: Date(), lat: m.lat, lon: m.lon, hops: 0, mine: true), at: 0)
+        flog.notice("[Flood] mesh post id=\(m.id.prefix(8), privacy: .public) tag=\(tag, privacy: .public) chars=\(t.count) peers=\(self.peers.count)")
+    }
+
     private func peersChanged(_ names: [String]) {
+        if names.count > peers.count { hello(store: Store.shared) }
         peers = names.sorted()
         flog.notice("[Flood] mesh peers=\(names.count) \(names.sorted().joined(separator: ","), privacy: .public)")
     }
@@ -218,7 +277,18 @@ final class Mesh {
             var r = m; r.ttl -= 1; r.hops += 1
             send(r, except: peer)
         }
+        if m.from != myId, let la = m.lat, let lo = m.lon, m.kind != "meetup" {
+            // remember roughly where this neighbor is (area only; an offer or an SOS carries more, by the sender's choice)
+            neighbors[m.from] = MeshNeighbor(id: m.from, lat: Self.coarse(la), lon: Self.coarse(lo), hops: m.hops)
+        }
         switch m.kind {
+        case "hello":
+            if m.from != myId { flog.notice("[Flood] mesh hello from=\(m.from, privacy: .public) hops=\(m.hops)") }
+        case "post":
+            guard m.from != myId, let t = m.text else { return }
+            posts.insert(MeshPost(id: m.id, from: m.from, text: t, tag: m.tag ?? "info", at: Date(timeIntervalSince1970: m.at), lat: m.lat, lon: m.lon, hops: m.hops), at: 0)
+            if posts.count > 200 { posts.removeLast(posts.count - 200) }
+            flog.notice("[Flood] mesh post received from=\(m.from, privacy: .public) tag=\(m.tag ?? "info", privacy: .public) hops=\(m.hops)")
         case "need":
             guard m.from != myId, let need = m.need else { return }
             flog.notice("[Flood] mesh need received id=\(m.id.prefix(8), privacy: .public) cat=\(need.category, privacy: .public) hops=\(m.hops) from=\(m.from, privacy: .public)")
@@ -316,6 +386,28 @@ struct NeighborsView: View {
     let store: Store
     @State private var mesh = Mesh.shared
     @State private var text = ""
+    @State private var chat = ""
+
+    func where_(_ lat: Double?, _ lon: Double?) -> String {
+        guard let me = store.point, let la = lat, let lo = lon else { return "" }
+        let d = Geo.dist(me, Pt(x: lo, y: la))
+        return d < 400 ? "nearby" : "≈ " + Say.mi(d) + " " + Geo.bearing(from: me, to: Pt(x: lo, y: la))
+    }
+
+    func postRow(_ p: MeshPost) -> some View {
+        let color: Color = p.tag == "danger" ? .red : p.tag == "road" ? .orange : p.tag == "need" ? .yellow : p.tag == "offer" ? .green : .gray
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text(p.mine ? "You" : p.from).font(.caption.weight(.bold))
+                Text(p.tag.uppercased()).font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2).background(color.opacity(0.3), in: .capsule)
+                Text([p.mine ? "" : where_(p.lat, p.lon), When.age(p.at), p.hops > 0 ? "\(p.hops) hop\(p.hops == 1 ? "" : "s")" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text(p.text).font(.body).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(p.mine ? 0.10 : 0.05), in: .rect(cornerRadius: 12))
+    }
 
     var body: some View {
         NavigationStack {
@@ -333,6 +425,22 @@ struct NeighborsView: View {
                     if mesh.on {
                         Label(mesh.peers.isEmpty ? "Looking for phones nearby…" : "\(mesh.peers.count) phone\(mesh.peers.count == 1 ? "" : "s") in reach: \(mesh.peers.joined(separator: ", "))",
                               systemImage: "point.3.connected.trianglepath.dotted").font(.subheadline.weight(.semibold)).foregroundStyle(mesh.peers.isEmpty ? Color.secondary : Color.green)
+
+                        NeighborRadar(me: store.point, neighbors: Array(mesh.neighbors.values))
+                            .frame(height: 220).padding(10).background(Color.card, in: .rect(cornerRadius: 16))
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Neighborhood chat").font(.headline)
+                            HStack(spacing: 8) {
+                                TextField("Tell your neighbors…", text: $chat, axis: .vertical).lineLimit(1...3)
+                                    .padding(12).background(Color.black.opacity(0.3), in: .rect(cornerRadius: 12))
+                                Button { let t = chat; chat = ""; Task { await mesh.post(t, store: store) } } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 36)) }
+                                    .disabled(chat.trimmingCharacters(in: .whitespaces).isEmpty)
+                            }
+                            if mesh.posts.isEmpty { Text("Nothing posted yet. Posts reach every phone on the mesh and show your area, not your address.").font(.caption).foregroundStyle(.secondary) }
+                            ForEach(mesh.posts.prefix(8)) { p in postRow(p) }
+                        }
+                        .padding(14).background(Color.card, in: .rect(cornerRadius: 16))
 
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Ask neighbors for help").font(.headline)
@@ -400,5 +508,36 @@ struct NeighborsView: View {
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.card, in: .rect(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(color.opacity(0.5), lineWidth: 1))
+    }
+}
+
+
+/// Who is around, drawn without map tiles so it works with no network: you in the middle, each neighbor as a soft
+/// disc about half a mile wide in their direction. Areas, never exact spots.
+struct NeighborRadar: View {
+    let me: Pt?
+    let neighbors: [MeshNeighbor]
+    var body: some View {
+        GeometryReader { geo in
+            let c = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2), R = min(geo.size.width, geo.size.height) / 2 - 8
+            let far = max(800, (neighbors.compactMap { n in me.map { Geo.dist($0, Pt(x: n.lon, y: n.lat)) } }.max() ?? 800) * 1.25)
+            ZStack {
+                ForEach([1.0, 0.66, 0.33], id: \.self) { f in Circle().stroke(Color.white.opacity(0.12), lineWidth: 1).frame(width: R * 2 * f, height: R * 2 * f).position(c) }
+                Text(Say.mi(far)).font(.caption2).foregroundStyle(.secondary).position(x: c.x, y: c.y - R + 8)
+                Text("N").font(.caption2.weight(.bold)).foregroundStyle(.secondary).position(x: c.x + R - 6, y: c.y - R + 8)
+                ForEach(neighbors) { n in
+                    if let me {
+                        let dx = (n.lon - me.x) * 111_320 * cos(me.y * .pi / 180), dy = (n.lat - me.y) * 110_540
+                        let k = R / far
+                        ZStack {
+                            Circle().fill(Color.cyan.opacity(0.22)).frame(width: max(26, 800 * k), height: max(26, 800 * k))
+                            Text(n.id).font(.caption2.weight(.bold))
+                        }.position(x: c.x + dx * k, y: c.y - dy * k)
+                    }
+                }
+                ZStack { Circle().fill(Color.green).frame(width: 14, height: 14); Text("You").font(.caption2.weight(.bold)).offset(y: 14) }.position(c)
+                if neighbors.isEmpty { Text("No neighbors in reach yet").font(.caption).foregroundStyle(.secondary).position(x: c.x, y: c.y + R - 10) }
+            }
+        }
     }
 }
