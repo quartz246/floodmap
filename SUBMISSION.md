@@ -8,6 +8,8 @@ A flood alert says water is coming. It does not say how deep it gets at your doo
 ## What it does
 FloodMap is an iPhone app. Its headline feature is an **offline, AI-enabled neighbor mesh**:
 - **Phones find each other** over Bluetooth and peer-to-peer Wi-Fi (MultipeerConnectivity), with no internet and no cell signal.
+- **Neighborhood chat and radar.** Neighbors post what they see (road, water, power). Each neighbor shows as an approximate area, never an address.
+- **The phone's own AI reads the feed** and tells its owner what matters nearby (measured 1.3 s on device).
 - **You say what you need** ("my son needs an asthma inhaler"). Your phone's on-device model turns it into a typed request and sends it out.
 - **Every phone relays it** onward, hop by hop.
 - **A helper's phone checks the request** against what its owner said they can offer, and asks the owner before answering. Nothing is offered or located without a tap.
