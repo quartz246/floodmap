@@ -1061,9 +1061,6 @@ final class Mesh {
         flog.notice("[Flood] mesh concluded need=\(nid.prefix(8), privacy: .public) agents=\(got.count) place=\(plan.place, privacy: .public) engine=\(engine, privacy: .public) ms=\(ms) total_ms=\(When.ms(since: t0))")
     }
 
-        default: break
-        }
-    }
 
     /// The connection is back: requests made while offline are saved to Firestore now.
     func cameOnline(store: Store) {
