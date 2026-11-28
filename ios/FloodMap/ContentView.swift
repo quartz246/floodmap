@@ -28,6 +28,7 @@ struct ContentView: View {
                 Tab("Depth", systemImage: "water.waves", value: 1) { HereView(store: store, picking: $picking, goMap: { tab = 0 }) }
                 Tab("Ask", systemImage: "bubble.left.and.text.bubble.right.fill", value: 2) { AskView(store: store) }
                 Tab("Live", systemImage: "dot.radiowaves.left.and.right", value: 3) { LiveView(store: store) }
+                Tab("Neighbors", systemImage: "point.3.connected.trianglepath.dotted", value: 4) { NeighborsView(store: store) }
             }
         }
         .background(Color.black)
@@ -40,7 +41,7 @@ struct ContentView: View {
             await Demo.run(store: store, tab: { tab = $0 })
         }
         .onChange(of: MapUI.shared.goTab) { _, t in if let t { tab = t; MapUI.shared.goTab = nil } }
-        .onChange(of: tab) { _, t in flog.notice("[Flood] tab \(["map", "depth", "ask", "live"][t], privacy: .public)") }
+        .onChange(of: tab) { _, t in flog.notice("[Flood] tab \(["map", "depth", "ask", "live", "neighbors"][min(t, 4)], privacy: .public)") }
         .onChange(of: phase) { _, p in
             if p == .active, store.online { Live.refreshAll(store, reason: "foreground") }
             if p == .active { Task { await Watcher.shared.check(reason: "foreground") } }

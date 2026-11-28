@@ -131,6 +131,25 @@ enum Demo {
             flog.notice("[Flood] demo legend=\(l, privacy: .public) group=\(MapUI.shared.legendGroup ?? "none", privacy: .public)")
             if (env["FLOOD_DEMO_SEARCH"] ?? "").isEmpty { return }
         }
+        // Neighbor mesh demo: FLOOD_DEMO_MESH=1 joins; MESH_OFFERS="inhaler,drinking water" sets what this phone can help with;
+        // MESH_ASK="My son needs an asthma inhaler" sends a request after peers connect (max 20 s); MESH_SOS=1 sends an SOS;
+        // MESH_AUTO=1 answers "I can help" / accepts the first offer without a tap (one-person demo only).
+        if env["FLOOD_DEMO_MESH"] == "1" {
+            if let pr = store.presets.first(where: { $0.id == (place ?? "hoboken") }) { store.spot = .preset(pr) }
+            let mesh = Mesh.shared
+            if let o = env["FLOOD_DEMO_MESH_OFFERS"] { mesh.offers = Set(o.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }) }
+            mesh.auto = env["FLOOD_DEMO_MESH_AUTO"] == "1"
+            mesh.on = true
+            setTab(4)
+            let ask = env["FLOOD_DEMO_MESH_ASK"] ?? "", sos = env["FLOOD_DEMO_MESH_SOS"] == "1"
+            if !ask.isEmpty || sos {
+                let t0 = Date()
+                while mesh.peers.isEmpty && Date().timeIntervalSince(t0) < 20 { try? await Task.sleep(for: .milliseconds(300)) }
+                try? await Task.sleep(for: .seconds(2))
+                await mesh.ask(ask.isEmpty ? "I am stuck in my car and the water is rising." : ask, sos: sos, store: store)
+            }
+            return
+        }
         if let q = env["FLOOD_DEMO_DEPTH_SEARCH"], !q.isEmpty {
             // Depth tab -> Change -> the address typed letter by letter -> top result (text given at launch only)
             setTab(1)

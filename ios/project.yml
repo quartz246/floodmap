@@ -34,6 +34,10 @@ targets:
       path: FloodMap/Info.plist
       properties:
         UIBackgroundModes: [fetch]
+        # Neighbor mesh (MultipeerConnectivity): Bluetooth + peer-to-peer Wi-Fi, no internet.
+        NSBonjourServices: ["_floodmesh._tcp", "_floodmesh._udp"]
+        NSLocalNetworkUsageDescription: "Flood Map finds nearby phones running Flood Map, so neighbors can ask each other for help when there is no internet."
+        NSBluetoothAlwaysUsageDescription: "Flood Map uses Bluetooth to reach nearby phones when there is no internet."
         BGTaskSchedulerPermittedIdentifiers: [com.viabox.floodmap.ig67b1.refresh]
     postBuildScripts:
       # GoogleService-Info.plist is gitignored. If it is present on the Mac it is copied into the app;

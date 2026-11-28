@@ -1,0 +1,89 @@
+// A second device on the Flood Map neighbor mesh, for testing with one iPhone: a Mac speaking the same
+// MultipeerConnectivity protocol (service "floodmesh", the same JSON messages as ios/FloodMap/Mesh.swift).
+// It is a real peer on the real radio link, not a simulation inside the app. The person at the Mac is this
+// peer's owner: when a need fits what they offer, it asks y/n before answering, like the phone does.
+//
+//   swift tools/mesh_peer.swift --offers "inhaler,drinking water" --lat 40.7505 --lon -74.0275 [--yes] [--id N-MAC1]
+//
+// --yes answers "I can help" without asking (unattended runs only). Ctrl-C to stop.
+import Foundation
+import MultipeerConnectivity
+
+struct MeshNeed: Codable { var category: String; var item: String; var urgency: String; var summary: String }
+struct MeshMsg: Codable {
+    var id: String; var kind: String; var from: String; var ttl: Int; var hops: Int; var at: Double
+    var need: MeshNeed?; var replyTo: String?; var to: String?; var text: String?; var lat: Double?; var lon: Double?; var place: String?
+}
+
+func arg(_ name: String) -> String? {
+    let a = CommandLine.arguments
+    guard let i = a.firstIndex(of: name), i + 1 < a.count else { return nil }
+    return a[i + 1]
+}
+let offers = (arg("--offers") ?? "inhaler").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+let lat = Double(arg("--lat") ?? "40.7505") ?? 40.7505, lon = Double(arg("--lon") ?? "-74.0275") ?? -74.0275
+let autoYes = CommandLine.arguments.contains("--yes")
+let myId = arg("--id") ?? "N-MAC1"
+
+final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserDelegate {
+    let me = MCPeerID(displayName: myId)
+    lazy var session = MCSession(peer: me, securityIdentity: nil, encryptionPreference: .required)
+    lazy var advertiser = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: nil, serviceType: "floodmesh")
+    lazy var browser = MCNearbyServiceBrowser(peer: me, serviceType: "floodmesh")
+    var seen = Set<String>()
+
+    func start() {
+        session.delegate = self; advertiser.delegate = self; browser.delegate = self
+        advertiser.startAdvertisingPeer(); browser.startBrowsingForPeers()
+        print("[peer] \(myId) on the mesh · offers: \(offers.joined(separator: ", ")) · at \(lat),\(lon)")
+    }
+    func send(_ m: MeshMsg, except: MCPeerID? = nil) {
+        let to = session.connectedPeers.filter { $0 != except }
+        guard !to.isEmpty, let d = try? JSONEncoder().encode(m) else { return }
+        try? session.send(d, toPeers: to, with: .reliable)
+    }
+    func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
+        print("[peer] peers=\(session.connectedPeers.count) \(session.connectedPeers.map(\.displayName).joined(separator: ","))")
+    }
+    func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
+        guard let m = try? JSONDecoder().decode(MeshMsg.self, from: data), !seen.contains(m.id) else { return }
+        seen.insert(m.id)
+        if m.ttl > 0, m.from != myId { var r = m; r.ttl -= 1; r.hops += 1; send(r, except: peerID) }
+        switch m.kind {
+        case "need":
+            guard let n = m.need, m.from != myId else { return }
+            print("[peer] NEED from \(m.from) hops=\(m.hops): \(n.item) · \(n.summary) [\(n.category), \(n.urgency)]\(m.text.map { " · " + $0 } ?? "")")
+            let text = (n.item + " " + n.summary).lowercased()
+            guard let fit = offers.first(where: { text.contains($0) || $0.split(separator: " ").contains { text.contains($0) && $0.count > 3 } }) else {
+                print("[peer] nothing on the list fits; not answering"); return
+            }
+            var yes = autoYes
+            if !autoYes {
+                print("[peer] You said you can help with '\(fit)'. Offer help and share this location? (y/n) ", terminator: "")
+                yes = (readLine() ?? "").lowercased().hasPrefix("y")
+            }
+            guard yes else { print("[peer] passed"); return }
+            var o = MeshMsg(id: UUID().uuidString, kind: "offer", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970)
+            o.replyTo = m.id; o.to = m.from; o.text = "has: \(fit)"; o.lat = lat; o.lon = lon
+            seen.insert(o.id); send(o)
+            print("[peer] offer sent to \(m.from): has \(fit)")
+        case "meetup":
+            guard m.to == myId else { return }
+            print("[peer] MEETUP with \(m.from): \(m.place ?? "meeting point") at \(m.lat ?? 0),\(m.lon ?? 0)")
+        default: break
+        }
+    }
+    func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
+    func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {}
+    func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {}
+    func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?,
+                    invitationHandler: @escaping (Bool, MCSession?) -> Void) { invitationHandler(true, session) }
+    func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
+        if me.displayName < peerID.displayName { browser.invitePeer(peerID, to: session, withContext: nil, timeout: 20) }
+    }
+    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {}
+}
+
+let peer = Peer()
+peer.start()
+RunLoop.main.run()

@@ -132,3 +132,33 @@ Tabs: Map (launch default) · Depth · Ask · Live; `FLOOD_DEMO_TAB=map|depth|as
   - Log: `[Flood] advice source= alerts= gauge= decision= feed_age_s= online= ms=`
 - **`FLOOD_DEMO_ASK_GAP=5`:** seconds to hold each answer before the next question.
 - **`FLOOD_DEMO_OFFLINE_TAKE=1`:** Map online → yellow strip until Airplane Mode is on → Map 5 s → Depth 6 s → Ask "How deep could it get here?" → plan → advice, all on device.
+
+## Neighbor mesh (Nov 28)
+The Neighbors tab: phones running Flood Map find each other with MultipeerConnectivity (Bluetooth + peer-to-peer Wi-Fi, no internet).
+
+How it works:
+- A request ("my son needs an asthma inhaler") becomes a typed need. Gemini parses it online; the on-device model parses it offline.
+- Every phone relays it onward (hop count, de-duplicated by id).
+- A helper's phone matches it against the owner's "I can help with" list and asks the owner before answering.
+- After an accept, the requester's phone picks a meeting point outside the flood zone and both get a flood-avoiding route.
+- Any online phone saves the need to Firestore (`users/{uid}/mesh/{id}`).
+
+Second device for testing with one iPhone:
+`swift tools/mesh_peer.swift --offers "inhaler,drinking water" --lat 40.7505 --lon -74.0275`
+
+It's a Mac on the same radio protocol, and it asks y/n at the Mac.
+
+Flags:
+- `FLOOD_DEMO_MESH=1`
+- `FLOOD_DEMO_MESH_OFFERS="…"`
+- `FLOOD_DEMO_MESH_ASK="…"`
+- `FLOOD_DEMO_MESH_SOS=1`
+- `FLOOD_DEMO_MESH_AUTO=1` (answers without a tap)
+
+Logs:
+- `[Flood] mesh peers=`
+- `mesh need id= cat= parsed_by=`
+- `mesh need received … hops=`
+- `mesh offer from=`
+- `mesh meetup at= route_mi=`
+- `mesh uplink firestore ok`
