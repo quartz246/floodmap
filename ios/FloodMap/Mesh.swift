@@ -465,7 +465,8 @@ final class Mesh {
         if sos, let d = store.report?.scenario(.now)?.depthFt ?? store.report?.scenario(.forecast)?.depthFt, d >= 0.1 { m.text = String(format: "water at the spot: %.1f ft", d) }
         seen.insert(m.id)
         send(m)
-        told[m.id] = t
+        // what the agent may repeat to other agents: never the street
+        told[m.id] = t.replacingOccurrences(of: #"\s*\b(at|on|in|near)\s+(\d+\s+)?[A-Z][a-z]+(\s[A-Z][a-z]+)?\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Pl|Place|Ct|Court)\b\.?,?"#, with: "", options: .regularExpression)
         openNeeds.append(m)
         if sos { sosIds.insert(m.id) }
         say(.mine, "To all agents: \(sos ? "SOS · " : "")need \(need.item) · \(need.urgency). \(need.summary)" + (m.text.map { " · " + $0 } ?? ""), engine, ms)
