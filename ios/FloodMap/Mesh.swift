@@ -796,6 +796,7 @@ final class Mesh {
     /// Demo: answer "Can help" and accept the first offer without a tap (only with FLOOD_DEMO_MESH_AUTO=1).
     var auto = false
     var pace: Double = 0
+    var showRoute = false
 
     let myId: String = {
         if let s = UserDefaults.standard.string(forKey: "mesh.id") { return s }
@@ -1059,6 +1060,10 @@ final class Mesh {
             meet = MeshMeet(name: sh.title, lat: sh.lat, lon: sh.lon)
         }
         put(MeshCard(id: nid, kind: .meetup, title: title, detail: detail, status: status))
+        // FLOOD_DEMO_MESH_ROUTE=1: after the card has been read, open the Map on the route (same as tapping the button)
+        if showRoute, status.contains("on foot") {
+            Task { try? await Task.sleep(for: .seconds(6)); MapUI.shared.goTab = 0; MapUI.shared.refitRoute(seconds: 1.0) }
+        }
         flog.notice("[Flood] mesh concluded need=\(nid.prefix(8), privacy: .public) agents=\(got.count) place=\(plan.place, privacy: .public) engine=\(engine, privacy: .public) ms=\(ms) total_ms=\(When.ms(since: t0))")
     }
 
