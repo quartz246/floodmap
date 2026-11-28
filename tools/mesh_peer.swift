@@ -45,7 +45,14 @@ let autoYes = CommandLine.arguments.contains("--yes")
 let myId = arg("--id") ?? "N-MAC1"
 
 final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserDelegate {
-    let me = MCPeerID(displayName: myId)
+    // the same MCPeerID across runs (kept in ~/.floodmesh-<id>), so the phone does not collect stale peers
+    let me: MCPeerID = {
+        let f = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".floodmesh-\(myId)")
+        if let d = try? Data(contentsOf: f), let p = try? NSKeyedUnarchiver.unarchivedObject(ofClass: MCPeerID.self, from: d), p.displayName == myId { return p }
+        let p = MCPeerID(displayName: myId)
+        if let d = try? NSKeyedArchiver.archivedData(withRootObject: p, requiringSecureCoding: true) { try? d.write(to: f) }
+        return p
+    }()
     lazy var session = MCSession(peer: me, securityIdentity: nil, encryptionPreference: .required)
     lazy var advertiser = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: nil, serviceType: "floodmesh")
     lazy var browser = MCNearbyServiceBrowser(peer: me, serviceType: "floodmesh")
@@ -56,6 +63,11 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
     func start() {
         session.delegate = self; advertiser.delegate = self; browser.delegate = self
         advertiser.startAdvertisingPeer(); browser.startBrowsingForPeers()
+        Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in
+            guard self.session.connectedPeers.isEmpty else { return }
+            self.advertiser.stopAdvertisingPeer(); self.browser.stopBrowsingForPeers(); self.advertiser.startAdvertisingPeer(); self.browser.startBrowsingForPeers()
+            print("[peer] no phone in reach, discovery restarted")
+        }
         print("[peer] \(myId) on the mesh · offers: \(offers.joined(separator: ", ")) · at \(lat),\(lon)")
     }
     func send(_ m: MeshMsg, except: MCPeerID? = nil) {

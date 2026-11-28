@@ -202,7 +202,7 @@ final class MeshLink: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDele
     var onData: (@Sendable (Data, String) -> Void)?
 
     init(name: String) {
-        me = MCPeerID(displayName: name)
+        me = Self.peerID(name)
         session = MCSession(peer: me, securityIdentity: nil, encryptionPreference: .required)
         advertiser = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: nil, serviceType: Self.service)
         browser = MCNearbyServiceBrowser(peer: me, serviceType: Self.service)
@@ -210,6 +210,15 @@ final class MeshLink: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDele
         session.delegate = self; advertiser.delegate = self; browser.delegate = self
     }
 
+    /// The same MCPeerID across launches: a new id under an old name leaves stale entries on the other phones and
+    /// makes discovery slower every launch (measured: 0.7 s, 17 s, 33 s, 66 s).
+    static func peerID(_ name: String) -> MCPeerID {
+        if let d = UserDefaults.standard.data(forKey: "mesh.peer"),
+           let p = try? NSKeyedUnarchiver.unarchivedObject(ofClass: MCPeerID.self, from: d), p.displayName == name { return p }
+        let p = MCPeerID(displayName: name)
+        if let d = try? NSKeyedArchiver.archivedData(withRootObject: p, requiringSecureCoding: true) { UserDefaults.standard.set(d, forKey: "mesh.peer") }
+        return p
+    }
     func start() { advertiser.startAdvertisingPeer(); browser.startBrowsingForPeers() }
     /// Discovery sometimes stalls right after launch (measured: 3 of 7 launches never connected): start it again.
     func retry() { advertiser.stopAdvertisingPeer(); browser.stopBrowsingForPeers(); advertiser.startAdvertisingPeer(); browser.startBrowsingForPeers() }
@@ -365,7 +374,7 @@ final class Mesh {
         l.start(); link = l
         Task { [weak self] in
             while let self, self.link != nil {
-                try? await Task.sleep(for: .seconds(8))
+                try? await Task.sleep(for: .seconds(12))
                 if self.link != nil, self.peers.isEmpty { self.link?.retry(); flog.notice("[Flood] mesh no phone in reach, discovery restarted") }
             }
         }
@@ -466,7 +475,7 @@ final class Mesh {
         seen.insert(m.id)
         send(m)
         // what the agent may repeat to other agents: never the street
-        told[m.id] = t.replacingOccurrences(of: #"\s*\b(at|on|in|near)\s+(\d+\s+)?[A-Z][a-z]+(\s[A-Z][a-z]+)?\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Pl|Place|Ct|Court)\b\.?,?"#, with: "", options: .regularExpression)
+        told[m.id] = t.replacingOccurrences(of: #"^(This is|I am|I'm) a neighbor[,.]?\s*"#, with: "", options: .regularExpression).replacingOccurrences(of: #"\s*\b(at|on|in|near)\s+(\d+\s+)?[A-Z][a-z]+(\s[A-Z][a-z]+)?\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Pl|Place|Ct|Court)\b\.?,?"#, with: "", options: .regularExpression)
         openNeeds.append(m)
         if sos { sosIds.insert(m.id) }
         say(.mine, "To all agents: \(sos ? "SOS · " : "")need \(need.item) · \(need.urgency). \(need.summary)" + (m.text.map { " · " + $0 } ?? ""), engine, ms)
