@@ -8,6 +8,7 @@
 // --yes answers "I can help" without asking (unattended runs only). Ctrl-C to stop.
 import Foundation
 import MultipeerConnectivity
+setvbuf(stdout, nil, _IONBF, 0)   // print at once, also when the output is a pipe or a file
 
 struct MeshNeed: Codable { var category: String; var item: String; var urgency: String; var summary: String }
 struct MeshMsg: Codable {

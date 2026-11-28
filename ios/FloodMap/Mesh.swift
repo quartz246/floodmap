@@ -51,35 +51,52 @@ struct NeedDraft {
     var summary: String
 }
 
-/// Privacy guard: before a message leaves this phone, the phone's own AI takes personal details out of it.
+/// Privacy guard: before a message leaves this phone, the phone's own AI finds the personal details in it, and the
+/// app takes exactly those words out. The model only points; code does the removing, so nothing else changes.
 @Generable
-struct Scrubbed {
-    @Guide(description: "The same message with personal details removed: people's names, phone numbers, emails, house or apartment numbers. Keep the street name, the need, and every fact a helper needs. Do not add anything.")
-    var text: String
-    @Guide(description: "What was removed, as kinds only, like 'a name' or 'a phone number'. Empty if nothing was removed.")
-    var removed: [String]
+struct PersonalDetails {
+    @Guide(description: "Every person's name in the message, copied exactly as written. Empty if none.")
+    var names: [String]
+    @Guide(description: "Phone numbers, emails, and house or apartment numbers, copied exactly as written. Not street names. Empty if none.")
+    var numbers: [String]
 }
 
 enum PrivacyGuard {
-    /// On the phone only: the model rewrites, then fixed patterns catch what it missed. Never sent to the cloud for this.
+    /// On the phone only, never the cloud: the model lists the personal details, fixed patterns catch what it missed.
     static func scrub(_ text: String) async -> (text: String, removed: [String], by: String) {
         var out = text, removed: [String] = [], by = "patterns"
-        if SystemLanguageModel.default.isAvailable,
-           let d = try? await LanguageModelSession(model: SystemLanguageModel.default, instructions: "You remove personal details from a short message before it is shown to strangers nearby. Change nothing else.")
-            .respond(to: "Message: \"\(text)\"", generating: Scrubbed.self).content,
-           !d.text.isEmpty, d.text.count <= text.count + 20 {
-            out = d.text; removed = d.removed.filter { !$0.isEmpty }; by = "on-device model"
-        }
-        // Backstop that does not depend on any model.
-        for (pattern, kind, with) in [(#"(\+?\d[\d\s().-]{7,}\d)"#, "a phone number", "[number removed]"),
-                                      (#"[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#, "an email", "[email removed]"),
-                                      (#"\b\d{1,5}(?=\s+[A-Z][a-z]+\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Pl|Place|Ct|Court)\b)"#, "a house number", "")] {
-            if out.range(of: pattern, options: .regularExpression) != nil {
-                out = out.replacingOccurrences(of: pattern, with: with, options: .regularExpression)
-                if !removed.contains(kind) { removed.append(kind) }
+        func note(_ kind: String) { if !removed.contains(kind) { removed.append(kind) } }
+        if SystemLanguageModel.default.isAvailable {
+            do {
+                let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: "You find personal details in a short message so they can be removed before strangers see it. Copy them exactly. Do not list street names, places or things.")
+                let d = try await session.respond(to: "Message: \(text)", generating: PersonalDetails.self).content
+                by = "on-device model"
+                for n in d.names where n.count >= 2 && out.localizedCaseInsensitiveContains(n) {
+                    out = out.replacingOccurrences(of: n, with: "", options: .caseInsensitive); note("a name")
+                }
+                for n in d.numbers where n.count >= 1 && out.contains(n) && n.rangeOfCharacter(from: .decimalDigits) != nil || n.contains("@") && out.contains(n) {
+                    out = out.replacingOccurrences(of: n, with: ""); note(n.contains("@") ? "an email" : n.count >= 7 ? "a phone number" : "a house number")
+                }
+            } catch {
+                flog.error("[Flood] mesh privacy model failed: \(String(reflecting: error), privacy: .public)")
             }
         }
-        out = out.replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        // Backstop that does not depend on any model.
+        for (pattern, kind, with) in [(#"(\+?\d[\d\s().-]{7,}\d)"#, "a phone number", ""),
+                                      (#"[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#, "an email", ""),
+                                      (#"\b\d{1,5}(?=\s+[A-Z][a-z]+\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Pl|Place|Ct|Court)\b)"#, "a house number", ""),
+                                      (#"(?<=\b(This is|this is|My name is|my name is|I am|I'm|It's|its|Its) )[A-Z][a-z]+( [A-Z][a-z]+)?"#, "a name", "a neighbor")] {
+            if out.range(of: pattern, options: .regularExpression) != nil {
+                out = out.replacingOccurrences(of: pattern, with: with, options: .regularExpression); note(kind)
+            }
+        }
+        // tidy what the removals left behind ("This is  at  Jefferson St, call me on , we…")
+        for (pattern, with) in [(#"\b(This is|this is|My name is|my name is|I am|I'm)\s+(at|on|in)\b"#, "At"), (#"\b(This is|this is|My name is|my name is)\s*[,.]\s*"#, ""),
+                                (#",?\s*(call|text|reach) me( on| at)?\s*(?=[,.]|$)"#, ""), (#"\s+([,.])"#, "$1"), (#",\s*,"#, ","), (#"\s{2,}"#, " ")] {
+            out = out.replacingOccurrences(of: pattern, with: with, options: .regularExpression)
+        }
+        out = out.trimmingCharacters(in: CharacterSet(charactersIn: " ,"))
+        if let f = out.first, f.isLowercase { out = f.uppercased() + out.dropFirst() }
         return (out, removed, by)
     }
 }
