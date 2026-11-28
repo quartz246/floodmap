@@ -62,7 +62,7 @@ final class NetLink: @unchecked Sendable {
     private let q = DispatchQueue(label: "mesh.net")
     private var listener: NWListener?
     private var browser: NWBrowser?
-    private final class Conn { let c: NWConnection; var name: String?; var ready = false; init(_ c: NWConnection) { self.c = c } }
+    private final class Conn: @unchecked Sendable { let c: NWConnection; var name: String?; var ready = false; init(_ c: NWConnection) { self.c = c } }
     private var conns: [ObjectIdentifier: Conn] = [:]
     private var dialing: [String: Date] = [:]
     private var seenServices: [String: NWEndpoint] = [:]
