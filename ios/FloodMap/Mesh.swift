@@ -219,10 +219,55 @@ final class MeshLink: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDele
         if let d = try? NSKeyedArchiver.archivedData(withRootObject: p, requiringSecureCoding: true) { UserDefaults.standard.set(d, forKey: "mesh.peer") }
         return p
     }
-    func start() { advertiser.startAdvertisingPeer(); browser.startBrowsingForPeers() }
-    /// Discovery sometimes stalls right after launch (measured: 3 of 7 launches never connected): start it again.
-    func retry() { advertiser.stopAdvertisingPeer(); browser.stopBrowsingForPeers(); advertiser.startAdvertisingPeer(); browser.startBrowsingForPeers() }
-    func stop() { advertiser.stopAdvertisingPeer(); browser.stopBrowsingForPeers(); session.disconnect() }
+    // Link state, touched only on `q`. A handshake over Bluetooth can take longer than a few seconds: discovery is
+    // never torn down while a peer has been found or a session is connecting (measured: restarting every 8 s gave
+    // 0 connections in 8 offline launches).
+    private let q = DispatchQueue(label: "mesh.link")
+    private var found: [String: (peer: MCPeerID, at: Date, invited: Date?)] = [:]
+    private var connecting: Date?
+    private var lastActivity = Date()
+    private var watchdog: DispatchSourceTimer?
+    private var t0 = Date()
+    private func ms() -> Int { Int(Date().timeIntervalSince(t0) * 1000) }
+
+    func start() {
+        t0 = Date()
+        advertiser.startAdvertisingPeer(); browser.startBrowsingForPeers()
+        flog.notice("[Flood] mesh link advertising + browsing as \(self.me.displayName, privacy: .public)")
+        let t = DispatchSource.makeTimerSource(queue: q)
+        t.schedule(deadline: .now() + 2, repeating: 2)
+        t.setEventHandler { [weak self] in self?.tick() }
+        t.resume(); watchdog = t
+    }
+    func stop() { watchdog?.cancel(); watchdog = nil; advertiser.stopAdvertisingPeer(); browser.stopBrowsingForPeers(); session.disconnect() }
+
+    private func invite(_ peer: MCPeerID, why: String) {
+        found[peer.displayName]?.invited = Date()
+        browser.invitePeer(peer, to: session, withContext: nil, timeout: 30)
+        flog.notice("[Flood] mesh link invite sent to=\(peer.displayName, privacy: .public) why=\(why, privacy: .public) t=\(self.ms()) ms")
+    }
+
+    /// Every 2 s while alone: invite a found peer again, or, only if nothing at all was found for 20 s, restart discovery.
+    private func tick() {
+        guard session.connectedPeers.isEmpty else { return }
+        let now = Date()
+        if let c = connecting, now.timeIntervalSince(c) < 30 { return }      // a handshake is in flight: leave it alone
+        connecting = nil
+        if !found.isEmpty {
+            for (_, f) in found {
+                let mine = me.displayName < f.peer.displayName
+                let sinceInvite = f.invited.map { now.timeIntervalSince($0) } ?? .infinity
+                // the smaller name invites at once; the other side also invites if nothing came in 6 s; either retries every 10 s
+                if sinceInvite > 10, mine || now.timeIntervalSince(f.at) > 6 { invite(f.peer, why: f.invited == nil ? (mine ? "found" : "no invitation in 6 s") : "retry") }
+            }
+            return
+        }
+        if now.timeIntervalSince(lastActivity) > 20 {
+            lastActivity = now
+            advertiser.stopAdvertisingPeer(); browser.stopBrowsingForPeers(); advertiser.startAdvertisingPeer(); browser.startBrowsingForPeers()
+            flog.notice("[Flood] mesh link nothing found for 20 s, discovery restarted t=\(self.ms()) ms")
+        }
+    }
 
     /// Send to every connected phone except `except` (the one it came from).
     func send(_ data: Data, except: String? = nil) {
@@ -232,6 +277,19 @@ final class MeshLink: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDele
     }
 
     func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
+        let name = state == .connected ? "connected" : state == .connecting ? "connecting" : "notConnected"
+        flog.notice("[Flood] mesh link session \(name, privacy: .public) peer=\(peerID.displayName, privacy: .public) t=\(self.ms()) ms")
+        q.async {
+            self.lastActivity = Date()
+            switch state {
+            case .connecting: self.connecting = Date()
+            case .connected: self.connecting = nil
+            default:
+                self.connecting = nil
+                // a failed handshake: try this peer again in a moment instead of restarting discovery
+                if self.found[peerID.displayName] != nil { self.found[peerID.displayName]?.invited = Date().addingTimeInterval(-8) }
+            }
+        }
         onPeers?(session.connectedPeers.map(\.displayName))
     }
     func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) { onData?(data, peerID.displayName) }
@@ -241,16 +299,26 @@ final class MeshLink: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDele
 
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?,
                     invitationHandler: @escaping (Bool, MCSession?) -> Void) {
+        flog.notice("[Flood] mesh link invitation received from=\(peerID.displayName, privacy: .public), accepted t=\(self.ms()) ms")
+        q.async { self.connecting = Date(); self.lastActivity = Date() }
         invitationHandler(true, session)
     }
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
         flog.error("[Flood] mesh advertise failed: \((error as NSError).localizedDescription, privacy: .public)")
     }
     func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
-        // Both sides browse and advertise: only the smaller name invites, so two phones never invite each other at once.
-        if me.displayName < peerID.displayName { browser.invitePeer(peerID, to: session, withContext: nil, timeout: 20) }
+        flog.notice("[Flood] mesh link found peer=\(peerID.displayName, privacy: .public) t=\(self.ms()) ms")
+        q.async {
+            self.lastActivity = Date()
+            self.found[peerID.displayName] = (peerID, Date(), nil)
+            // Both sides browse and advertise: the smaller name invites first, so two phones do not invite each other at once.
+            if self.me.displayName < peerID.displayName, !self.session.connectedPeers.contains(peerID) { self.invite(peerID, why: "found") }
+        }
     }
-    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {}
+    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
+        flog.notice("[Flood] mesh link lost peer=\(peerID.displayName, privacy: .public) t=\(self.ms()) ms")
+        q.async { self.found[peerID.displayName] = nil }
+    }
     func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
         flog.error("[Flood] mesh browse failed: \((error as NSError).localizedDescription, privacy: .public)")
     }
@@ -372,12 +440,6 @@ final class Mesh {
         l.onPeers = { names in Task { @MainActor in Mesh.shared.peersChanged(names) } }
         l.onData = { data, from in Task { @MainActor in await Mesh.shared.received(data, from: from) } }
         l.start(); link = l
-        Task { [weak self] in
-            while let self, self.link != nil {
-                try? await Task.sleep(for: .seconds(12))
-                if self.link != nil, self.peers.isEmpty { self.link?.retry(); flog.notice("[Flood] mesh no phone in reach, discovery restarted") }
-            }
-        }
         flog.notice("[Flood] mesh started id=\(self.myId, privacy: .public)")
     }
     func stop() { link?.stop(); link = nil; peers = []; flog.notice("[Flood] mesh stopped") }

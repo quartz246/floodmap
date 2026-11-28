@@ -58,16 +58,42 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
     lazy var browser = MCNearbyServiceBrowser(peer: me, serviceType: "floodmesh")
     var seen = Set<String>()
     var pending: [String: (MeshMsg, String)] = [:]     // need id -> (the need, what this owner has that fits)
+    // link state (main queue): never restart discovery while a peer is found or a handshake is in flight
+    var found: [String: (peer: MCPeerID, at: Date, invited: Date?)] = [:]
+    var connecting: Date?
+    var lastActivity = Date()
+    let t0 = Date()
+    func ms() -> Int { Int(Date().timeIntervalSince(t0) * 1000) }
+    func invite(_ p: MCPeerID, why: String) {
+        found[p.displayName]?.invited = Date()
+        browser.invitePeer(p, to: session, withContext: nil, timeout: 30)
+        print("[peer] link invite sent to=\(p.displayName) why=\(why) t=\(ms()) ms")
+    }
+    func tick() {
+        guard session.connectedPeers.isEmpty else { return }
+        let now = Date()
+        if let c = connecting, now.timeIntervalSince(c) < 30 { return }
+        connecting = nil
+        if !found.isEmpty {
+            for (_, f) in found {
+                let mine = me.displayName < f.peer.displayName
+                let since = f.invited.map { now.timeIntervalSince($0) } ?? .infinity
+                if since > 10, mine || now.timeIntervalSince(f.at) > 6 { invite(f.peer, why: f.invited == nil ? (mine ? "found" : "no invitation in 6 s") : "retry") }
+            }
+            return
+        }
+        if now.timeIntervalSince(lastActivity) > 20 {
+            lastActivity = now
+            advertiser.stopAdvertisingPeer(); browser.stopBrowsingForPeers(); advertiser.startAdvertisingPeer(); browser.startBrowsingForPeers()
+            print("[peer] link nothing found for 20 s, discovery restarted t=\(ms()) ms")
+        }
+    }
     var posted = false
 
     func start() {
         session.delegate = self; advertiser.delegate = self; browser.delegate = self
         advertiser.startAdvertisingPeer(); browser.startBrowsingForPeers()
-        Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in
-            guard self.session.connectedPeers.isEmpty else { return }
-            self.advertiser.stopAdvertisingPeer(); self.browser.stopBrowsingForPeers(); self.advertiser.startAdvertisingPeer(); self.browser.startBrowsingForPeers()
-            print("[peer] no phone in reach, discovery restarted")
-        }
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in self.tick() }
         print("[peer] \(myId) on the mesh · offers: \(offers.joined(separator: ", ")) · at \(lat),\(lon)")
     }
     func send(_ m: MeshMsg, except: MCPeerID? = nil) {
@@ -76,6 +102,16 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
         try? session.send(d, toPeers: to, with: .reliable)
     }
     func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
+        let name = state == .connected ? "connected" : state == .connecting ? "connecting" : "notConnected"
+        print("[peer] link session \(name) peer=\(peerID.displayName) t=\(ms()) ms")
+        DispatchQueue.main.async {
+            self.lastActivity = Date()
+            switch state {
+            case .connecting: self.connecting = Date()
+            case .connected: self.connecting = nil
+            default: self.connecting = nil; if self.found[peerID.displayName] != nil { self.found[peerID.displayName]?.invited = Date().addingTimeInterval(-8) }
+            }
+        }
         print("[peer] peers=\(session.connectedPeers.count) \(session.connectedPeers.map(\.displayName).joined(separator: ","))")
         guard state == .connected else { return }
         // presence with the area only (0.01 degree, about half a mile), then an optional chat post (--post "text")
@@ -146,11 +182,25 @@ final class Peer: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate
     func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {}
     func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {}
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?,
-                    invitationHandler: @escaping (Bool, MCSession?) -> Void) { invitationHandler(true, session) }
-    func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
-        if me.displayName < peerID.displayName { browser.invitePeer(peerID, to: session, withContext: nil, timeout: 20) }
+                    invitationHandler: @escaping (Bool, MCSession?) -> Void) {
+        print("[peer] link invitation received from=\(peerID.displayName), accepted t=\(ms()) ms")
+        DispatchQueue.main.async { self.connecting = Date(); self.lastActivity = Date() }
+        invitationHandler(true, session)
     }
-    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {}
+    func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) { print("[peer] link advertise FAILED: \(error.localizedDescription)") }
+    func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) { print("[peer] link browse FAILED: \(error.localizedDescription)") }
+    func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
+        print("[peer] link found peer=\(peerID.displayName) t=\(ms()) ms")
+        DispatchQueue.main.async {
+            self.lastActivity = Date()
+            self.found[peerID.displayName] = (peerID, Date(), nil)
+            if self.me.displayName < peerID.displayName, !self.session.connectedPeers.contains(peerID) { self.invite(peerID, why: "found") }
+        }
+    }
+    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
+        print("[peer] link lost peer=\(peerID.displayName) t=\(ms()) ms")
+        DispatchQueue.main.async { self.found[peerID.displayName] = nil }
+    }
 }
 
 let peer = Peer()
