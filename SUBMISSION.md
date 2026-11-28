@@ -1,12 +1,21 @@
 # FloodMap: Devpost submission text (#BuildHybridAI)
 
-**Tagline:** A flood warning goes up. Gemini, through Firebase AI Logic, tells you how deep it gets on your street, where to go, and what to do. Online or not.
+**Tagline:** When the network goes down in a flood, the phones become the network. Each phone's on-device AI works for its owner, phone to phone, to find the neighbor who can help. Gemini takes over through Firebase AI Logic when a connection exists.
 
 ## Inspiration
 A flood alert says water is coming. It does not say how deep it gets at your door, which shelter is not itself in the flood zone, or which road still gets you out. That is when people need answers, and it is also when the network fails.
 
 ## What it does
-FloodMap is an iPhone app. Ask in plain words, and Firebase AI Logic does the rest:
+FloodMap is an iPhone app. Its headline feature is an **offline, AI-enabled neighbor mesh**:
+- **Phones find each other** over Bluetooth and peer-to-peer Wi-Fi (MultipeerConnectivity), with no internet and no cell signal.
+- **You say what you need** ("my son needs an asthma inhaler"). Your phone's on-device model turns it into a typed request and sends it out.
+- **Every phone relays it** onward, hop by hop.
+- **A helper's phone checks the request** against what its owner said they can offer, and asks the owner before answering. Nothing is offered or located without a tap.
+- **The two phones settle a meeting point** outside the flood zone, each with a flood-avoiding route computed on the phone.
+- **SOS** carries the exact spot and the water depth there. It says plainly that it does not replace 911.
+- **Hybrid:** the first phone in the chain with a connection saves the request to Firestore, and online the same typed request is parsed by Gemini through Firebase AI Logic.
+
+The same assistant also answers questions about your own spot:
 - **Ask (function calling).** Gemini picks from 6 tools that run on the phone over data already saved there: FEMA flood zones, USGS lidar ground height, NOAA coastal inundation, NWS alerts, gauges, shelters and roads.
   - The screen shows each tool call live, e.g. `water_height_at_me(all)` → 4.5 ft, `nearest_shelter` → St. Peter & Paul, 0.46 mi, `route` → 0.88 mi by road around the flood zone.
 - **Make my plan (structured output).** A `@Generable FloodPlan` (decision, why, where to go, steps, what to bring), rendered as a checklist.
