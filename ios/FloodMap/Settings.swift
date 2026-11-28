@@ -1,86 +1,12 @@
 import SwiftUI
-import FirebaseAuth
 
-// Settings: the account (optional), my location, what my agent may do.
-//
-// HighGround never needs an account: in a flood nobody should meet a sign-in wall, and with no connection there is
-// nothing to sign in to. Every phone starts as an anonymous Firebase user. Creating an account links that same user
-// to an email and password, so the saved places stay; signing out goes back to an anonymous user.
-
-@MainActor
-@Observable
-final class Account {
-    static let shared = Account()
-    /// nil = no account (anonymous device user)
-    var email: String?
-    var busy = false
-    var note: String?
-    var error: String?
-    @ObservationIgnored private var handle: AuthStateDidChangeListenerHandle?
-
-    func listen() {
-        guard Cloud.enabled, handle == nil else { return }
-        handle = Auth.auth().addStateDidChangeListener { _, user in
-            let mail = user?.isAnonymous == false ? user?.email : nil
-            Task { @MainActor in Account.shared.email = mail }
-        }
-    }
-
-    private func explain(_ e: Error) -> String {
-        switch AuthErrorCode(rawValue: (e as NSError).code) {
-        case .operationNotAllowed: return "Email sign-in is not switched on for this Firebase project yet."
-        case .emailAlreadyInUse, .credentialAlreadyInUse: return "That email already has an account. Use Sign in."
-        case .wrongPassword, .invalidCredential, .userNotFound: return "Email or password is not right."
-        case .weakPassword: return "Use a password of at least 6 characters."
-        case .invalidEmail: return "That does not look like an email address."
-        case .networkError: return "No connection. An account needs one; everything else here does not."
-        default: return e.localizedDescription
-        }
-    }
-
-    func signUp(email: String, password: String) async {
-        guard Cloud.enabled else { error = "Firebase is not configured in this build."; return }
-        busy = true; error = nil; note = nil
-        defer { busy = false }
-        do {
-            let cred = EmailAuthProvider.credential(withEmail: email, password: password)
-            if let u = Auth.auth().currentUser, u.isAnonymous { _ = try await u.link(with: cred) }
-            else { _ = try await Auth.auth().createUser(withEmail: email, password: password) }
-            self.email = email; note = "Account created. Your saved places stay with it."
-            flog.notice("[Flood] account sign-up ok linked_anonymous=true")
-        } catch { self.error = explain(error); flog.error("[Flood] account sign-up failed: \((error as NSError).code)") }
-    }
-
-    func signIn(email: String, password: String) async {
-        guard Cloud.enabled else { error = "Firebase is not configured in this build."; return }
-        busy = true; error = nil; note = nil
-        defer { busy = false }
-        do {
-            _ = try await Auth.auth().signIn(withEmail: email, password: password)
-            self.email = email; note = "Signed in."
-            flog.notice("[Flood] account sign-in ok")
-        } catch { self.error = explain(error); flog.error("[Flood] account sign-in failed: \((error as NSError).code)") }
-    }
-
-    func signOut() async {
-        busy = true; error = nil
-        defer { busy = false }
-        do {
-            try Auth.auth().signOut()
-            _ = try await Auth.auth().signInAnonymously()
-            email = nil; note = "Signed out. The app keeps working without an account."
-            flog.notice("[Flood] account sign-out ok, anonymous again")
-        } catch { self.error = explain(error) }
-    }
-}
+// Settings: my location, and what my agent may do. There is no account and no sign-in: in a flood nobody should
+// meet a sign-in wall. Every phone is an anonymous Firebase user.
 
 struct SettingsView: View {
     let store: Store
     @Environment(\.dismiss) private var dismiss
-    @State private var account = Account.shared
     @State private var mesh = Mesh.shared
-    @State private var email = ""
-    @State private var password = ""
     @State private var picking = false
 
     var body: some View {
@@ -102,33 +28,12 @@ struct SettingsView: View {
                     Text("Phone to phone over Wi-Fi and Bluetooth, no internet needed. Your agent passes on what you report, never your name or address.")
                 }
 
-                Section {
-                    if let mail = account.email {
-                        LabeledContent("Signed in", value: mail)
-                        Button("Sign out", role: .destructive) { Task { await account.signOut() } }.disabled(account.busy)
-                    } else {
-                        TextField("Email", text: $email).textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        SecureField("Password (6 characters or more)", text: $password).textContentType(.password)
-                        HStack {
-                            Button("Create account") { Task { await account.signUp(email: email.trimmingCharacters(in: .whitespaces), password: password) } }
-                                .buttonStyle(.borderedProminent)
-                            Button("Sign in") { Task { await account.signIn(email: email.trimmingCharacters(in: .whitespaces), password: password) } }
-                                .buttonStyle(.bordered)
-                        }
-                        .disabled(account.busy || email.isEmpty || password.count < 6)
-                    }
-                    if let e = account.error { Text(e).font(.footnote).foregroundStyle(.orange) }
-                    if let n = account.note { Text(n).font(.footnote).foregroundStyle(.green) }
-                } header: { Text("Account (optional)") } footer: {
-                    Text("You never need an account to use HighGround, and nothing here waits for one. An account keeps your saved places if you change phones.")
-                }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
             .sheet(isPresented: $picking) { PlacePicker(store: store) }
         }
-        .task { account.listen() }
     }
 }
 
@@ -139,20 +44,16 @@ struct SettingsView: View {
 // FLOOD_DEMO_SETTINGS=1               open the Agents tab and the Settings sheet
 // FLOOD_DEMO_SET_ADDRESS="500 …"      Settings > Enter an address > first result, then show the Depth tab
 // FLOOD_DEMO_USE_GPS=1                "Use where I am"
-// FLOOD_DEMO_ACCOUNT_EMAIL / _PASSWORD   create the account (or sign in if it exists); the password is never logged
-// FLOOD_DEMO_ACCOUNT_CYCLE=1          then sign out and sign in again; every step logs the uid (first 8 characters)
 enum SettingsDemo {
     @MainActor static func run(store: Store, tab setTab: (Int) -> Void) async {
         let env = ProcessInfo.processInfo.environment
         func pause(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
-        func uid() -> String { String((Auth.auth().currentUser?.uid ?? "none").prefix(8)) + (Auth.auth().currentUser?.isAnonymous == true ? "(anonymous)" : "(account)") }
         if let v = env["FLOOD_DEMO_AGENT_ANSWERS"] {
             Mesh.shared.shareReports = v != "0"
             flog.notice("[Flood] settings demo: my agent may answer others = \(Mesh.shared.shareReports)")
         }
-        let mail = env["FLOOD_DEMO_ACCOUNT_EMAIL"] ?? "", pw = env["FLOOD_DEMO_ACCOUNT_PASSWORD"] ?? ""
         let address = env["FLOOD_DEMO_SET_ADDRESS"] ?? ""
-        guard env["FLOOD_DEMO_SETTINGS"] == "1" || !mail.isEmpty || !address.isEmpty || env["FLOOD_DEMO_USE_GPS"] == "1" else { return }
+        guard env["FLOOD_DEMO_SETTINGS"] == "1" || !address.isEmpty || env["FLOOD_DEMO_USE_GPS"] == "1" else { return }
         await pause(2)
         setTab(4); await pause(1.2)
         Mesh.shared.demoShowSettings = true
@@ -179,27 +80,6 @@ enum SettingsDemo {
             store.spot = .gps
             await pause(3)
             flog.notice("[Flood] settings demo: use where I am -> \(store.spotLabel, privacy: .public)")
-        }
-        if !mail.isEmpty, pw.count >= 6 {
-            for _ in 0..<40 where Auth.auth().currentUser == nil { await pause(0.25) }
-            let acc = Account.shared
-            flog.notice("[Flood] settings demo: account start uid=\(uid(), privacy: .public) saved_places=\(CloudStore.shared.places.count) online=\(store.online)")
-            await acc.signUp(email: mail, password: pw)
-            if acc.email == nil, acc.error?.contains("already has an account") == true {
-                flog.notice("[Flood] settings demo: the account exists, signing in")
-                await acc.signIn(email: mail, password: pw)
-            }
-            await pause(2)
-            flog.notice("[Flood] settings demo: account after sign-up uid=\(uid(), privacy: .public) signed_in=\(acc.email != nil) saved_places=\(CloudStore.shared.places.count) message=\(acc.note ?? acc.error ?? "-", privacy: .public)")
-            if env["FLOOD_DEMO_ACCOUNT_CYCLE"] == "1", acc.email != nil {
-                await pause(3)
-                await acc.signOut(); await pause(2)
-                flog.notice("[Flood] settings demo: after sign-out uid=\(uid(), privacy: .public) message=\(acc.note ?? acc.error ?? "-", privacy: .public)")
-                await pause(3)
-                await acc.signIn(email: mail, password: pw); await pause(2)
-                flog.notice("[Flood] settings demo: after sign-in uid=\(uid(), privacy: .public) signed_in=\(acc.email != nil) saved_places=\(CloudStore.shared.places.count) message=\(acc.note ?? acc.error ?? "-", privacy: .public)")
-            }
-            await pause(4)
         }
         flog.notice("[Flood] settings demo done")
     }

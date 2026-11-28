@@ -66,7 +66,7 @@ class ScreenshotTest {
 
     @Test fun settings_offline() {
         screen { SettingsScreen {} }
-        compose.onRoot().captureRoboImage(File(out, "6_settings_location_account.png").path)
+        compose.onRoot().captureRoboImage(File(out, "6_settings.png").path)
     }
 
     /** A real exchange over a socket with a second agent (no model, no network), then the screen as the owner sees it. */
