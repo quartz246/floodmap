@@ -680,7 +680,8 @@ enum LegendSpec {
         case "alerts", "alerts.warning": RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "W")), lineWidth: 2).frame(width: w, height: h)
         case "alerts.advisory": RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "Y")), lineWidth: 2).frame(width: w, height: h)
         case "alerts.watch": RoundedRectangle(cornerRadius: 3).stroke(Color(uiColor: Palette.alert(sig: "A")), lineWidth: 2).frame(width: w, height: h)
-        case "gauges": Circle().fill(Color(uiColor: Palette.category(.moderate))).frame(width: h, height: h).frame(width: w)
+        case "gauges":   // the map colours each gauge by its flood category: green normal, amber/orange rising, red flooding
+            HStack(spacing: 1) { ForEach([FloodCategory.none, .minor, .moderate], id: \.self) { c in Circle().fill(Color(uiColor: Palette.category(c))).frame(width: h * 0.6, height: h * 0.6) } }.frame(width: w, height: h)
         case "shelters": Circle().fill(Color(uiColor: UIColor(red: 0.1, green: 0.75, blue: 0.35, alpha: 1))).frame(width: h, height: h).frame(width: w)
         case "route": Capsule().fill(Color(uiColor: UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 1))).frame(width: w, height: w * 0.25).frame(height: h)
         default: Color.clear.frame(width: w, height: h)

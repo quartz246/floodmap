@@ -377,8 +377,8 @@ extension Demo {
         }
         func go(_ s: LayerStep, _ caption: String, _ name: String, fly: Bool = true) async {
             open(s.ids)
+            DemoPrompt.shared.caption = caption      // with the layer switch, so it never shows the previous stop's text
             await MapCamera.shared.keyframe(.init(latitude: s.lat, longitude: s.lon), zoom: s.zoom, pitch: s.pitch, heading: s.heading, seconds: fly ? 3.0 : 2.0, fly: fly, label: "layers \(name)")
-            DemoPrompt.shared.caption = caption
             flog.notice("[Flood] layer step \(name, privacy: .public) shown=1 caption=\(caption, privacy: .public)")
             try? await Task.sleep(for: .seconds(hold))
         }
@@ -431,7 +431,7 @@ extension Demo {
         // 7. Gauges: their densest cluster (pack + national gauges, as the map draws them)
         let gpts = ((store.gauges?.value.gauges.values).map { $0.map { Pt(x: $0.lon, y: $0.lat) } } ?? []) + (store.national?.value.gauges ?? []).map { Pt(x: $0.lon, y: $0.lat) }
         if let g = densest(gpts, km: 15), g.n >= 2 {
-            await go(LayerStep(ids: ["gauges"], lat: g.c.y, lon: g.c.x, zoom: 10.8, pitch: 30, heading: 0), "River & tide gauges · \(g.n) here", "gauges")
+            await go(LayerStep(ids: ["gauges"], lat: g.c.y, lon: g.c.x, zoom: 10.8, pitch: 30, heading: 0), "River & tide gauges · \(g.n) here · green = normal", "gauges")
         } else if let one = gpts.first {
             await go(LayerStep(ids: ["gauges"], lat: one.y, lon: one.x, zoom: 12, pitch: 30, heading: 0), "River & tide gauge", "gauges")
         } else { await skip(["gauges"], "Gauges · none saved", "gauges") }
@@ -445,6 +445,7 @@ extension Demo {
         // 9. Route: the hoboken-long pair, computed on the phone
         only(["route"]); MapUI.shared.activeLayer = "route"; MapUI.shared.legendGroup = "LIVE"; MapUI.shared.legendOpen = true
         var rcap = "Route"
+        DemoPrompt.shared.caption = "Safe route"
         if let r = await routePair(store, pair: Demo.pair(named: "hoboken-long")) {
             rcap = "Safe route · \(Say.mi(r.meters))"
             let w = MapCamera.shared.view?.bounds.width ?? 390
