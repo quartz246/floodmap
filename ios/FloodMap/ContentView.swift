@@ -33,6 +33,7 @@ struct ContentView: View {
         .background(Color.black)
         .overlay(alignment: .top) { DemoOverlay(online: store.online).padding(.top, store.online ? 52 : 70) }
         .sheet(isPresented: $picking) { PlacePicker(store: store) }
+        .onChange(of: MapUI.shared.demoDepthSearch) { _, q in if q != nil { tab = 1; picking = true } }
         .sheet(isPresented: Binding(get: { DemoPrompt.shared.showSaved }, set: { DemoPrompt.shared.showSaved = $0 })) { SavedOfflineView(store: store) }
         .task {
             store.start()
@@ -329,9 +330,52 @@ struct ShelterRow: View {
 struct PlacePicker: View {
     let store: Store
     @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var model = SearchModel()
+    @FocusState private var typing: Bool
+
+    /// Same search as the Map tab: the offline pack index first, then Apple's completer when online.
+    func use(_ item: SearchItem, tier: String) {
+        store.pinName = item.name
+        store.spot = .pinned(.init(latitude: item.p.y, longitude: item.p.x))
+        flog.notice("[Flood] place search q=\(text, privacy: .public) tier=\(tier, privacy: .public) picked=\(item.name, privacy: .public)")
+        dismiss()
+    }
+    func useTop() async {
+        let q = text.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return }
+        let off = await Router.shared.find(q, limit: 5)
+        let tier = Router.shared.lastTier
+        if let f = off.first, tier == "full" || tier == "street" || !store.online { use(f, tier: tier); return }
+        if store.online, let on = await OnlineSearch.first(q, near: store.point) { use(on, tier: "online"); return }
+        if let f = off.first { use(f, tier: tier) }
+    }
+
     var body: some View {
         NavigationStack {
             List {
+                Section("Enter an address") {
+                    HStack {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("Street address", text: $text)
+                            .focused($typing).submitLabel(.search)
+                            .textInputAutocapitalization(.words).autocorrectionDisabled()
+                            .onSubmit { Task { await useTop() } }
+                            .onChange(of: text) { _, q in if !q.isEmpty { model.update(q, near: store.point) } }
+                    }
+                    if !text.isEmpty {
+                        ForEach(model.offline.prefix(4)) { r in
+                            Button { use(r, tier: Router.shared.lastTier) } label: {
+                                HStack { Text(r.name).lineLimit(1); Spacer(); Text("offline").font(.caption2.weight(.bold)).padding(.horizontal, 5).padding(.vertical, 1).background(.gray.opacity(0.35), in: .capsule) }
+                            }
+                        }
+                        ForEach(Array(model.online.prefix(4)), id: \.self) { c in
+                            Button { Task { if let item = await OnlineSearch.resolve(c) { use(item, tier: "online") } } } label: {
+                                VStack(alignment: .leading) { Text(c.title).lineLimit(1); if !c.subtitle.isEmpty { Text(c.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) } }
+                            }
+                        }
+                    }
+                }
                 Section {
                     Button {
                         if store.locationOff, store.locationAsked, let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
@@ -366,6 +410,16 @@ struct PlacePicker: View {
             }
             .navigationTitle("Check a place")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .task {
+                // FLOOD_DEMO_DEPTH_SEARCH: type the address letter by letter, then take the top result
+                guard let q = MapUI.shared.demoDepthSearch, !q.isEmpty else { return }
+                MapUI.shared.demoDepthSearch = nil
+                try? await Task.sleep(for: .milliseconds(800))
+                typing = true
+                for ch in q { text.append(ch); try? await Task.sleep(for: .milliseconds(90)) }
+                try? await Task.sleep(for: .milliseconds(1200))
+                await useTop()
+            }
         }
     }
 }
@@ -565,6 +619,7 @@ struct LegendChip: View {
     var goTab: Int?
     var dismissKeyboard = 0
     var demoSearch: String?
+    var demoDepthSearch: String?
     /// Open accordion group ("FORECAST" | "FEMA" | "LIVE"), nil = all collapsed.
     var legendGroup: String?
     /// Legend pane width as a share of the map; a shown route is refitted to the right of it.

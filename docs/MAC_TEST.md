@@ -122,3 +122,13 @@ Tabs: Map (launch default) · Depth · Ask · Live; `FLOOD_DEMO_TAB=map|depth|as
 - **Example:** `FLOOD_DEMO_PLACE=hoboken FLOOD_DEMO_ASKS="How deep could it get here?|Where's the nearest shelter?|@plan|@photo"`
 
 **No spoken answers (owner, Nov 27): no talking agents.** Voice.swift and the read-aloud button are removed, and FLOOD_DEMO_SPEAK is ignored. Push-to-talk input (on-device speech recognition) stays.
+
+## Nov 28 additions
+- **Depth → Change → Enter an address:** the same search as the Map tab (offline index, then Apple's completer). `FLOOD_DEMO_DEPTH_SEARCH="<address>"` types it and takes the top result. Log: `[Flood] place search q= tier= picked=`
+- **Live advice:** "What should I do now?" (first suggestion chip, or the `@advise` token) gives structured advice from the live feeds for the spot: alerts with expiry, gauges, forecast water, zone.
+  - Online it comes from Gemini; offline from the on-device model on the saved feed, with the feed's age on the card.
+  - The safety floor is the same as the plan's.
+  - It re-advises when the feeds refresh, at most once a minute.
+  - Log: `[Flood] advice source= alerts= gauge= decision= feed_age_s= online= ms=`
+- **`FLOOD_DEMO_ASK_GAP=5`:** seconds to hold each answer before the next question.
+- **`FLOOD_DEMO_OFFLINE_TAKE=1`:** Map online → yellow strip until Airplane Mode is on → Map 5 s → Depth 6 s → Ask "How deep could it get here?" → plan → advice, all on device.

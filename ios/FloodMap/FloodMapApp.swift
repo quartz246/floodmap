@@ -131,6 +131,32 @@ enum Demo {
             flog.notice("[Flood] demo legend=\(l, privacy: .public) group=\(MapUI.shared.legendGroup ?? "none", privacy: .public)")
             if (env["FLOOD_DEMO_SEARCH"] ?? "").isEmpty { return }
         }
+        if let q = env["FLOOD_DEMO_DEPTH_SEARCH"], !q.isEmpty {
+            // Depth tab -> Change -> the address typed letter by letter -> top result (text given at launch only)
+            setTab(1)
+            try? await Task.sleep(for: .seconds(3))
+            MapUI.shared.demoDepthSearch = q
+            return
+        }
+        if env["FLOOD_DEMO_OFFLINE_TAKE"] == "1" {
+            // Real Airplane Mode take: Map online, cue strip until the phone is offline, then Map, Depth, Ask, plan, advice on device.
+            if let pr = store.presets.first(where: { $0.id == "hoboken" }) { store.spot = .preset(pr) }
+            let hold = env["FLOOD_DEMO_ASK_GAP"].flatMap(Double.init) ?? 5
+            setTab(0)
+            try? await Task.sleep(for: .seconds(3))
+            let off = await waitOffline()
+            flog.notice("[Flood] offline take: offline=\(off)")
+            setTab(0); try? await Task.sleep(for: .seconds(5))
+            setTab(1); try? await Task.sleep(for: .seconds(6))
+            setTab(2); try? await Task.sleep(for: .seconds(1))
+            for q in ["How deep could it get here?", "@plan", "@advise"] {
+                await AskModel.shared.ask(q, store: store, mode: .auto, speak: false)
+                try? await Task.sleep(for: .seconds(hold))
+            }
+            DemoPrompt.shared.offlineTag = false
+            flog.notice("[Flood] offline take done")
+            return
+        }
         if let q = env["FLOOD_DEMO_SEARCH"], !q.isEmpty {
             // types the text into the Map search bar letter by letter, then picks the top result (the text is
             // given at launch only: never written to the repo)
@@ -167,7 +193,12 @@ enum Demo {
         let mode = env["FLOOD_DEMO_MODE"].flatMap { AskMode(rawValue: $0.lowercased()) } ?? .auto
         UserDefaults.standard.set(mode.rawValue, forKey: "askMode")
         flog.notice("[Flood] demo ask mode=\(mode.rawValue, privacy: .public)")
-        for q in asks { await AskModel.shared.ask(q, store: store, mode: mode, speak: speak) }
+        // FLOOD_DEMO_ASK_GAP=4: seconds to hold each answer before the next question (readable at real speed)
+        let gap = env["FLOOD_DEMO_ASK_GAP"].flatMap(Double.init) ?? 0
+        for q in asks {
+            await AskModel.shared.ask(q, store: store, mode: mode, speak: speak)
+            if gap > 0, !q.hasPrefix("@map"), !q.hasPrefix("@ask") { try? await Task.sleep(for: .seconds(gap)) }
+        }
         flog.notice("[Flood] demo asks done n=\(asks.count)")
     }
 

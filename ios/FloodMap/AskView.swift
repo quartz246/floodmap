@@ -14,6 +14,7 @@ struct ChatLine: Identifiable, Hashable {
     var model: String? = nil          // cloud model name at answer time (Remote Config model_cloud)
     var plan: PlanResult? = nil
     var photo: PhotoCheck? = nil
+    var advice: AdviceResult? = nil
     var image: UIImage? = nil
     static func == (a: ChatLine, b: ChatLine) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
@@ -47,6 +48,7 @@ final class AskModel {
             flog.notice("[Flood] demo tab \(text, privacy: .public)")
             try? await Task.sleep(for: .seconds(text == "@map" ? 5 : 1)); return
         }
+        if text == "@advise" || text.lowercased() == "what should i do now?" { await advise(store: store, mode: mode); return }
         if text == "@plan" { await plan(store: store, mode: mode, speak: speak); return }
         if text == "@photo" { if let img = PhotoChecker.demoImage { await photo(img, store: store, speak: speak) } else { flog.error("[Flood] demo photo missing from bundle") }; return }
         guard !text.isEmpty, !busy else { return }
@@ -79,6 +81,22 @@ final class AskModel {
         lines.append(ChatLine(mine: false, text: said, source: src, ms: ms, model: src == .cloud ? Cloud.modelName : nil, plan: res))
     }
 
+    /// "What should I do now?": advice from the live feeds (alerts, gauges, forecast water) as structured output.
+    /// `update`: the live data refreshed while the advice was on screen, so a new card is added without the question.
+    func advise(store: Store, mode: AskMode, update: Bool = false) async {
+        guard !busy else { return }
+        if !update { lines.append(ChatLine(mine: true, text: "What should I do now?")) }
+        busy = true; busyWhat = "advice"
+        defer { busy = false }
+        lastAdvice = Date()
+        guard let made = await Adviser.make(store: store, mode: mode) else {
+            lines.append(ChatLine(mine: false, text: "Could not get advice on this phone right now. Ask a question instead.", source: .rules)); return
+        }
+        let (res, src, ms) = made
+        lines.append(ChatLine(mine: false, text: "\(res.advice.decision). \(res.advice.advice)", source: src, ms: ms, model: src == .cloud ? Cloud.modelName : nil, advice: res))
+    }
+    @ObservationIgnored var lastAdvice = Date.distantPast
+
     /// "Check a photo": Gemini reads the waterline in the photo (multimodal, JSON schema).
     func photo(_ img: UIImage, store: Store, speak: Bool) async {
         guard !busy else { return }
@@ -107,7 +125,7 @@ struct AskView: View {
     @FocusState private var typing: Bool
     @State private var pick: PhotosPickerItem?
 
-    static let examples = ["Am I in a flood zone?", "How deep could it get here?", "Where's the nearest shelter?", "How do I get there safely?"]
+    static let examples = ["What should I do now?", "How deep could it get here?", "Where's the nearest shelter?", "How do I get there safely?"]
 
     var body: some View {
         NavigationStack {
@@ -196,6 +214,12 @@ struct AskView: View {
                 }
             }
             .onAppear { listener.onFinal = { send($0) } }
+            // the live feeds refreshed while advice is the latest answer: advise again on the new data (at most once a minute)
+            .onChange(of: store.feedsAsOf) { _, _ in
+                guard model.lines.last?.advice != nil, !busy, Date().timeIntervalSince(model.lastAdvice) > 60 else { return }
+                let mode = AskMode(rawValue: modeRaw) ?? .auto
+                Task { await model.advise(store: store, mode: mode, update: true) }
+            }
             .onChange(of: pick) { _, item in
                 guard let item else { return }
                 pick = nil
@@ -242,7 +266,9 @@ struct Bubble: View {
                     if let s = line.source { SourceBadge(source: s, ms: line.ms, model: line.model) }
                     Spacer()
                 }
-                if let p = line.plan {
+                if let a = line.advice {
+                    AdviceCard(result: a)
+                } else if let p = line.plan {
                     PlanCard(result: p)
                 } else if let pc = line.photo {
                     PhotoCard(image: nil, check: pc)
@@ -325,6 +351,7 @@ struct Thinking: View {
         switch what {
         case "plan": return cloud ? "Gemini is writing your plan…" : "Writing your plan on device…"
         case "photo": return "Gemini is reading the photo…"
+        case "advice": return cloud ? "Gemini is reading the live updates…" : "Reading the saved updates on device…"
         default: return cloud ? "Asking Gemini…" : "Thinking on device…"
         }
     }

@@ -100,6 +100,115 @@ enum PlanMaker {
     }
 }
 
+// MARK: - Live advice (structured output over the live feeds; Gemini online, the on-device model on the saved feed)
+
+@Generable
+struct LiveAdvice {
+    @Guide(description: "The decision", .anyOf(["Leave now", "Get ready to leave", "Stay and watch"]))
+    var decision: String
+    @Guide(description: "One or two short sentences of advice for right now, in plain words")
+    var advice: String
+    @Guide(description: "2 to 4 live facts this advice rests on, each copied from the prompt with its number or time", .count(2...4))
+    var facts: [String]
+    @Guide(description: "What to watch next, one short sentence, from the facts given")
+    var watch: String
+}
+
+struct AdviceResult {
+    var advice: LiveAdvice
+    var raisedFrom: String?
+    var asOf: Date?
+    var online: Bool
+    var used: [String]       // which live data went in: "2 alerts", "1 gauge", ...
+}
+
+enum Adviser {
+    static let instructions = "You are Flood Map, a flood safety assistant. You give short, calm advice for right now, based only on the live data given. Never invent an alert, a number or a time."
+
+    @MainActor static func make(store: Store, mode: AskMode) async -> (AdviceResult, AskSource, Int)? {
+        let t0 = Date()
+        let c = Assistant.context(store, question: "now")
+        let fl = PlanMaker.floor(store)
+        let alerts = store.alertsHere.filter(\.isFlood)
+        let alertLines = alerts.prefix(3).map { a in "\(a.event)\(a.endDate.map { " until " + When.short($0) } ?? ""): \(a.headline)" }
+        let asOf = store.feedsAsOf
+        let age = asOf.map { "as of \(When.short($0)) (\(When.age($0)))" } ?? "age unknown"
+        let nGauges = store.report?.gauges.count ?? 0
+        let used = ["\(alerts.count) alert\(alerts.count == 1 ? "" : "s")", "\(nGauges) gauge\(nGauges == 1 ? "" : "s")", "forecast water", "FEMA zone"]
+        let shelter = await Assistant.shelterSay() ?? c.shelters
+        let alertText = alertLines.isEmpty ? "none" : alertLines.joined(separator: " | ")
+        let how = store.online ? "fetched live" : "SAVED on the phone, no network now"
+        let savedNote = store.online ? "" : "Say that this uses saved data and how old it is."
+        let p = """
+        Live data for this person, \(how), \(age):
+        Place: \(c.place)
+        Active flood alerts here: \(alertText)
+        Gauges: \(c.gauges)
+        Water at this spot: \(c.water)
+        Zone: \(c.zone)
+        Nearest shelter: \(shelter)
+        Safety rule: the decision must be at least "\(fl.0)" (\(fl.1)).
+        \(savedNote)
+        """
+        func finish(_ a: LiveAdvice, _ src: AskSource) -> (AdviceResult, AskSource, Int) {
+            var out = a, raised: String?
+            let have = PlanMaker.order.firstIndex(of: a.decision) ?? 0, need = PlanMaker.order.firstIndex(of: fl.0) ?? 0
+            if have < need { raised = a.decision; out.decision = fl.0 }
+            let ageS = asOf.map { Int(Date().timeIntervalSince($0)) } ?? -1
+            flog.notice("[Flood] advice source=\(src == .cloud ? "cloud" : "on-device", privacy: .public) alerts=\(alerts.count) gauge=\(nGauges) decision=\(out.decision, privacy: .public) raised_from=\(raised ?? "-", privacy: .public) feed_age_s=\(ageS) online=\(store.online) ms=\(When.ms(since: t0))")
+            return (AdviceResult(advice: out, raisedFrom: raised, asOf: asOf, online: store.online, used: used), src, When.ms(since: t0))
+        }
+        if mode != .device && Cloud.enabled && store.online {
+            do {
+                let a = try await Assistant.withTimeout(Assistant.cloudTimeout) {
+                    let session = LanguageModelSession(model: Cloud.gemini, instructions: instructions)
+                    return try await session.respond(to: p, generating: LiveAdvice.self).content
+                }
+                return finish(a, .cloud)
+            } catch {
+                flog.error("[Flood] advice cloud failed after \(When.ms(since: t0)) ms: \(String(reflecting: error), privacy: .public) -> on-device")
+            }
+        }
+        if SystemLanguageModel.default.isAvailable {
+            do {
+                let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions)
+                return finish(try await session.respond(to: p, generating: LiveAdvice.self).content, .onDevice)
+            } catch {
+                flog.error("[Flood] advice on-device failed after \(When.ms(since: t0)) ms: \(String(reflecting: error), privacy: .public)")
+            }
+        }
+        return nil
+    }
+}
+
+struct AdviceCard: View {
+    let result: AdviceResult
+    var body: some View {
+        let a = result.advice
+        let color: Color = a.decision == "Leave now" ? .red : a.decision == "Get ready to leave" ? .orange : .green
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: result.online ? "dot.radiowaves.left.and.right" : "internaldrive").font(.caption.weight(.bold))
+                Text((result.online ? "LIVE DATA" : "SAVED DATA") + (result.asOf.map { " · as of \(When.short($0)) (\(When.age($0)))" } ?? ""))
+                    .font(.caption.weight(.bold))
+            }.foregroundStyle(result.online ? .cyan : .orange)
+            Text(a.decision.uppercased()).font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(color)
+            Text(a.advice).font(.title3).fixedSize(horizontal: false, vertical: true)
+            if let r = result.raisedFrom {
+                Label("Safety rule raised this from \"\(r)\"", systemImage: "exclamationmark.shield").font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(a.facts.enumerated()), id: \.offset) { _, f in
+                    Label(f, systemImage: "checkmark.circle").font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Label(a.watch, systemImage: "eye").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("Live data used").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+            FlowChips(items: result.used)
+        }
+    }
+}
+
 // MARK: - Photo check (multimodal, Gemini only)
 
 struct PhotoCheck: Codable {
