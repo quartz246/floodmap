@@ -69,6 +69,27 @@ class ScreenshotTest {
         compose.onRoot().captureRoboImage(File(out, "6_settings_location_account.png").path)
     }
 
+    /** A real exchange over a socket with a second agent (no model, no network), then the screen as the owner sees it. */
+    @Test fun agents_offline_exchange() {
+        Mesh.reset(); Mesh.settleSec = 0.5
+        Mesh.start(null)
+        val peer = MeshTest.Peer("N-7KQ2", Mesh.link!!.port)
+        val sh = Store.nearestShelters(3).last().first
+        runBlocking {
+            while (Mesh.peers.isEmpty()) Thread.sleep(20)
+            Mesh.ask("I need to charge my phone, the power is out here.")
+            while (peer.got.none { it.kind == "need" }) Thread.sleep(20)
+            val need = peer.got.first { it.kind == "need" }
+            peer.send("""{"id":"S1","kind":"agent","tag":"know","from":"N-7KQ2","ttl":4,"hops":0,"at":1795000000,"replyTo":"${need.id}","text":"${sh.name} has power and people are charging phones there."}""")
+            val t = System.currentTimeMillis()
+            while (Mesh.cards.isEmpty() && System.currentTimeMillis() - t < 20000) Thread.sleep(50)
+        }
+        org.junit.Assert.assertTrue(Mesh.cards.first().title.startsWith("Go to"))
+        screen { AgentsScreen {} }
+        compose.onRoot().captureRoboImage(File(out, "7_agents_offline_exchange.png").path)
+        Mesh.reset()
+    }
+
     @Test fun here_hoboken() {
         screen { HereScreen {} }
         compose.onRoot().captureRoboImage(File(out, "1_here_hoboken_offline.png").path)

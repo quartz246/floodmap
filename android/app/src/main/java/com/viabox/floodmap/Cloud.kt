@@ -121,7 +121,7 @@ object CloudStore {
         }
     }
 
-    private val uid: String? get() = if (Cloud.enabled) FirebaseAuth.getInstance().currentUser?.uid else null
+    val uid: String? get() = if (Cloud.enabled) FirebaseAuth.getInstance().currentUser?.uid else null
 
     fun save(name: String, p: Pt) {
         val fips = Counties.at(p)?.fips

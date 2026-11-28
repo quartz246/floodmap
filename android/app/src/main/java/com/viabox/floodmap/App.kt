@@ -49,6 +49,8 @@ object UI {
     var scrollPerson by mutableStateOf(false)
     var speak by mutableStateOf(false)
     var askMode by mutableStateOf(AskMode.auto)
+    /** Settings is opened from the gear on the Agents tab. */
+    var settings by mutableStateOf(false)
 }
 
 /** Spoken answers (Android TextToSpeech; offline voices work in airplane mode). */
@@ -89,7 +91,7 @@ object Demo {
                 UI.speak = s("FLOOD_DEMO_SPEAK") == "1"
                 s("FLOOD_DEMO_ASKMODE")?.let { m -> AskMode.entries.firstOrNull { it.name == m.lowercase() }?.let { UI.askMode = it } }
             }
-            val tab = mapOf("here" to 0, "map" to 1, "ask" to 2, "live" to 3)[s("FLOOD_DEMO_TAB")?.lowercase() ?: ""]
+            val tab = mapOf("here" to 0, "map" to 1, "ask" to 2, "live" to 3, "agents" to 4)[s("FLOOD_DEMO_TAB")?.lowercase() ?: ""]
             val asks = s("FLOOD_DEMO_ASKS")?.split("|")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: listOfNotNull(s("FLOOD_DEMO_ASK"))
             withContext(Dispatchers.Main) { if (tab != null) UI.tab = tab else if (asks.isNotEmpty()) UI.tab = 2 }
             if (s("FLOOD_DEMO_REFRESH") == "1") Live.refreshAll(Store, "demo flag")
@@ -108,6 +110,25 @@ object Demo {
                     else if (routeShelter) Router.routeToNearestShelter(st.p, st.name, mode)
                     else flog.error("[Flood] demo route: destination '${routeTo ?: ""}' not found")
                 } else flog.error("[Flood] demo route: no start point")
+            }
+            // Agents: FLOOD_DEMO_MESH=1 switches the agent on; _MESH_POST="a|b" are the owner's reports; _MESH_ASK / _MESH_SOS
+            // are sent once an agent is in reach (or after 20 s); _MESH_PACE and _MESH_ROUTE as on the iPhone;
+            // FLOOD_DEMO_AGENT_ANSWERS=0|1 sets "my agent may answer others"; FLOOD_DEMO_SETTINGS=1 opens Settings.
+            s("FLOOD_DEMO_AGENT_ANSWERS")?.let { Mesh.setShare(Store.ctx, it != "0") }
+            if (s("FLOOD_DEMO_SETTINGS") == "1") withContext(Dispatchers.Main) { UI.tab = 4; UI.settings = true }
+            if (s("FLOOD_DEMO_MESH") == "1") {
+                withContext(Dispatchers.Main) { if (tab == null) UI.tab = 4; Mesh.start(Store.ctx) }
+                s("FLOOD_DEMO_MESH_PACE")?.toDoubleOrNull()?.let { Mesh.pace = it }
+                Mesh.showRoute = s("FLOOD_DEMO_MESH_ROUTE") == "1"
+                delay(1500)
+                for (p in s("FLOOD_DEMO_MESH_POST")?.split("|")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()) { Mesh.post(p); delay(1500) }
+                val need = s("FLOOD_DEMO_MESH_ASK"); val sos = s("FLOOD_DEMO_MESH_SOS")
+                if (need != null || sos != null) {
+                    for (k in 0 until 100) { if (Mesh.peers.isNotEmpty()) break; delay(200) }
+                    delay(2000)
+                    need?.let { Mesh.ask(it) }
+                    sos?.let { delay(if (need != null) 30_000 else 0); Mesh.ask(it, sos = true) }
+                }
             }
             if (asks.isEmpty()) return@launch
             delay(2000)

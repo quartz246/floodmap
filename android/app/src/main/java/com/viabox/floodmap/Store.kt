@@ -84,7 +84,7 @@ object Store {
                 online = up; networkKnown = true
                 flog.notice("[Flood] network ${if (up) "ONLINE" else "OFFLINE"} via [$how]")
                 if (!up) logOfflineAges()
-                if (up && !was) Live.refreshAll(this@Store, "network back")
+                if (up && !was) { Live.refreshAll(this@Store, "network back"); Mesh.cameOnline() }
             }
         }
         val nets = HashMap<Network, String>()

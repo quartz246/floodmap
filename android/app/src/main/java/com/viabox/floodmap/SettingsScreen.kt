@@ -147,8 +147,17 @@ fun SettingsScreen(requestLocation: () -> Unit) {
             Account.note?.let { Text(it, color = Color(0xFF30D158), fontSize = 13.sp) }
         }
 
-        Section("Agents", "On the iPhone app, agents on nearby phones tell each other what their owners know, with no internet. That part is not in the Android app yet.") {
-            Text("Phone-to-phone agents: iPhone only for now", color = Color.White, fontSize = 15.sp)
+        Section("My agent", "Your agent only ever passes on what you reported, with names, numbers and addresses taken out. It never says where you are.") {
+            val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Talk to agents on phones nearby", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(Mesh.on, { if (it) Mesh.start(ctx) else Mesh.stop(ctx) })
+            }
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("My agent may answer others from my reports", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(Mesh.shareReports, { Mesh.setShare(ctx, it) })
+            }
+            Text("Agent id ${Mesh.myId} (random, not your name)", color = Color(0xFF8E8E93), fontSize = 13.sp)
         }
     }
 }

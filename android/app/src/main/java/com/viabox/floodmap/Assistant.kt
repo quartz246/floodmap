@@ -185,7 +185,7 @@ object Assistant {
     var nanoStatus by mutableStateOf("checking")
         private set
 
-    private fun nano(): GenerativeModel? {
+    internal fun nano(): GenerativeModel? {
         if (!Cloud.enabled) return null
         nanoModel?.let { return it }
         return try {
