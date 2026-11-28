@@ -212,7 +212,7 @@ extension Demo {
         let start = Date()
         defer { flog.notice("[Flood] shot end total=\(Date().timeIntervalSince(start), format: .fixed(precision: 1)) s") }
         if offlineStory { await offlineStoryShot(store: store, tab: setTab); return true }
-        if layersShot == "nyc" { await layersNYC(store: store, tab: setTab); return true }
+        if layersShot != nil { await layersNYC(store: store, tab: setTab); return true }
         setTab(0)
         if zonesShot { scene(1, "zones"); await Tour.zones(store, only: zoneStopIds, hold: t["zonehold"] ?? 3.5) }
         if let f = flyoverName { scene(2, "flyover-\(f)"); await Tour.flyover(f, store: store) }
@@ -238,8 +238,8 @@ extension Demo {
     }
 
     /// The safety pair's route (FLOOD_DEMO_SAFETY_PAIR, default cobbs), computed on the phone.
-    @MainActor static func routePair(_ store: Store) async -> RouteResult? {
-        guard let sp = safetyPair ?? Demo.pair(named: "cobbs") else { return nil }
+    @MainActor static func routePair(_ store: Store, pair: Pair? = nil) async -> RouteResult? {
+        guard let sp = pair ?? safetyPair ?? Demo.pair(named: "cobbs") else { return nil }
         store.pinName = sp.name
         store.spot = .pinned(.init(latitude: sp.from.y, longitude: sp.from.x))
         LayerPrefs.shared.setTemporarily("alerts", visible: false)
@@ -327,7 +327,7 @@ extension Demo {
     }
 }
 
-// MARK: - FLOOD_DEMO_LAYERS=nyc: every map layer, one at a time, over Manhattan
+// MARK: - FLOOD_DEMO_LAYERS=1 (or nyc): every map layer, one at a time, each where it has data on the phone
 
 extension Demo {
     static var layersShot: String? { env["FLOOD_DEMO_LAYERS"].flatMap { $0.isEmpty ? nil : $0.lowercased() } }
@@ -339,85 +339,126 @@ extension Demo {
         let heading: Double
     }
 
-    /// Stops from the Manhattan pack (zones_manhattan.json clipped to the county polygon, 2026-11-27): Seaport AE
-    /// (BFE 11), Battery VE (BFE 14), Tribeca X 0.2%. No floodway polygon lies inside Manhattan (only across the
-    /// Hudson in NJ), so that step says so. Each caption is rebuilt from the data under the camera.
+    /// Densest spot of a point set: the point with the most others within `km`, centred on the mean of that group.
+    static func densest(_ pts: [Pt], km: Double) -> (c: Pt, n: Int)? {
+        guard !pts.isEmpty else { return nil }
+        func d(_ a: Pt, _ b: Pt) -> Double {
+            let dy = (a.y - b.y) * 111.0, dx = (a.x - b.x) * 111.0 * cos(a.y * .pi / 180)
+            return (dx * dx + dy * dy).squareRoot()
+        }
+        var best: [Pt] = []
+        for p in pts { let g = pts.filter { d(p, $0) <= km }; if g.count > best.count { best = g } }
+        let c = Pt(x: best.map(\.x).reduce(0, +) / Double(best.count), y: best.map(\.y).reduce(0, +) / Double(best.count))
+        return (c, best.count)
+    }
+
+    /// Owner, watching the Manhattan version: the layers were shown "where there were none of those layers active".
+    /// Now each layer flies to a place where it has visible features in the data on the phone:
+    /// forecast water -> Hoboken waterfront (c34017 library), AE -> Hoboken, VE -> Ocean City beachfront,
+    /// floodway -> Cobbs Creek, 0.2% -> Eastwick (Tour.zoneStops, checked against the packs 2026-11-27),
+    /// alerts -> the active NWS polygon nearest Hoboken, gauges / shelters -> their densest cluster,
+    /// route -> the hoboken-long pair. A layer with nothing to show today gets a short caption and is skipped.
     @MainActor static func layersNYC(store: Store, tab setTab: (Int) -> Void) async {
         let t = sceneSeconds
         let hold = t["layerhold"] ?? 2.5
         let all = LayerPrefs.all.map(\.id)
-        if let p = store.presets.first(where: { $0.id == "manhattan" }) { store.spot = .preset(p) } else { flog.error("[Flood] layers: no manhattan preset") }
+        if let p = store.presets.first(where: { $0.id == "hoboken" }) { store.spot = .preset(p) }
         Router.shared.clear()
         setTab(0)
         await Tour.ready(store)
         MapUI.shared.legendOpen = false            // per step: only the layer's group opens, its row highlighted
         defer { MapUI.shared.activeLayer = nil; MapUI.shared.legendGroup = nil; MapUI.shared.legendOpen = false }
         func only(_ ids: [String]) { for id in all { LayerPrefs.shared.setTemporarily(id, visible: ids.contains(id)) } }
-        func go(_ s: LayerStep, _ caption: String, _ name: String) async {
-            only(s.ids)
-            MapUI.shared.activeLayer = s.ids.first
-            MapUI.shared.legendGroup = s.ids.first.flatMap(MapUI.group(of:))
+        func open(_ ids: [String]) {
+            only(ids)
+            MapUI.shared.activeLayer = ids.first
+            MapUI.shared.legendGroup = ids.first.flatMap(MapUI.group(of:))
             MapUI.shared.legendOpen = true
-            await MapCamera.shared.keyframe(.init(latitude: s.lat, longitude: s.lon), zoom: s.zoom, pitch: s.pitch, heading: s.heading, seconds: 2.0, label: "layers \(name)")
+        }
+        func go(_ s: LayerStep, _ caption: String, _ name: String, fly: Bool = true) async {
+            open(s.ids)
+            await MapCamera.shared.keyframe(.init(latitude: s.lat, longitude: s.lon), zoom: s.zoom, pitch: s.pitch, heading: s.heading, seconds: fly ? 3.0 : 2.0, fly: fly, label: "layers \(name)")
             DemoPrompt.shared.caption = caption
-            flog.notice("[Flood] layer step \(name, privacy: .public) caption=\(caption, privacy: .public)")
+            flog.notice("[Flood] layer step \(name, privacy: .public) shown=1 caption=\(caption, privacy: .public)")
             try? await Task.sleep(for: .seconds(hold))
         }
-        scene(1, "layers-nyc")
+        func skip(_ ids: [String], _ caption: String, _ name: String) async {
+            open(ids)
+            DemoPrompt.shared.caption = caption
+            flog.notice("[Flood] layer step \(name, privacy: .public) shown=0 caption=\(caption, privacy: .public)")
+            try? await Task.sleep(for: .seconds(1.2))
+        }
+        func stop(_ id: String) -> Tour.Stop? { Tour.zoneStops.first { $0.id == id } }
+        scene(1, "layers")
         only([])
-        await MapCamera.shared.keyframe(.init(latitude: 40.7075, longitude: -74.008), zoom: 14.2, pitch: 40, heading: 20, seconds: 3.0, fly: true, label: "layers start")
+        let hob = stop("hoboken-ae")?.p ?? Pt(x: -74.03597, y: 40.744985)
+        await MapCamera.shared.keyframe(.init(latitude: hob.y, longitude: hob.x), zoom: 14.0, pitch: 40, heading: 20, seconds: 3.0, fly: true, label: "layers start")
 
-        // 1. NOAA forecast water (today's, else the 1 ft what-if, labelled)
-        let st = Router.shared.inundStates().first { $0.rid == "c36061" && $0.state.source.kind == "coastal" }?.state
-        var cap = "NOAA forecast water"
-        if let st, st.index >= 0 { cap = "NOAA forecast water · \(st.levelText)" }
-        else if st != nil { Router.shared.inundPreview["c36061"] = 0; cap = "What-if 1 ft · not forecast" }
-        await go(LayerStep(ids: ["forecast"], lat: 40.7060, lon: -74.0130, zoom: 14.8, pitch: 45, heading: 30), cap, "forecast")
-        Router.shared.inundPreview["c36061"] = nil
+        // 1. NOAA forecast water on the Hoboken waterfront (today's level, else the 1 ft what-if, labelled)
+        if let s = stop("hudson-forecast"), let rid = s.forecastRid {
+            let st = Router.shared.inundStates().first { $0.rid == rid && $0.state.source.kind == "coastal" }?.state
+            var cap = "NOAA forecast water"
+            if let st, st.index >= 0 { cap = "NOAA forecast water · \(st.levelText)" }
+            else if st != nil { Router.shared.inundPreview[rid] = 0; cap = "What-if 1 ft · not forecast" }
+            if st == nil { await skip(["forecast"], "Forecast water · no library loaded", "forecast") }
+            else { await go(LayerStep(ids: ["forecast"], lat: s.p.y, lon: s.p.x, zoom: 15.6, pitch: 55, heading: s.heading), cap, "forecast", fly: false) }
+            Router.shared.inundPreview[rid] = nil
+        }
 
-        // 2-5. FEMA zones, caption from the polygon under the point
-        let ae = Pt(x: -73.999538, y: 40.70427), ve = Pt(x: -74.016558, y: 40.701755), x02 = Pt(x: -74.011584, y: 40.713705)
-        await go(LayerStep(ids: ["fema.ae"], lat: ae.y, lon: ae.x, zoom: 15.5, pitch: 50, heading: 40), Tour.zoneCaption(ae, store: store), "fema.ae")
-        await go(LayerStep(ids: ["fema.ve"], lat: ve.y, lon: ve.x, zoom: 15.5, pitch: 50, heading: 340), Tour.zoneCaption(ve, store: store), "fema.ve")
-        await go(LayerStep(ids: ["fema.floodway"], lat: 40.7075, lon: -74.008, zoom: 14.3, pitch: 40, heading: 20), "Floodway · none in Manhattan", "fema.floodway")
-        await go(LayerStep(ids: ["fema.x02"], lat: x02.y, lon: x02.x, zoom: 15.3, pitch: 50, heading: 10), Tour.zoneCaption(x02, store: store), "fema.x02")
+        // 2-5. FEMA zones at the checked stops; caption from the polygon under the point, skipped if none there
+        for (id, layer, z) in [("hoboken-ae", "fema.ae", 15.5), ("oceancity-ve", "fema.ve", 15.3), ("cobbs-floodway", "fema.floodway", 15.0), ("eastwick-x02", "fema.x02", 14.8)] {
+            guard let s = stop(id) else { continue }
+            let cap = Tour.zoneCaption(s.p, store: store)
+            if cap == "No zone data here" { await skip([layer], "\(layer) · no data on the phone", layer); continue }
+            await go(LayerStep(ids: [layer], lat: s.p.y, lon: s.p.x, zoom: z, pitch: 50, heading: s.heading), "\(cap) · \(s.place)", layer)
+        }
 
-        // 6. NWS alerts: polygons over Manhattan in the saved national list
-        let here = Pt(x: -74.008, y: 40.7075)
-        let n = (store.national?.value.alerts ?? []).filter { a in a.rings.contains { r in Geo.inRing(here, r.compactMap { $0.count >= 2 ? Pt(x: $0[0], y: $0[1]) : nil }) } }.count
-        await go(LayerStep(ids: ["alerts", "alerts.warning", "alerts.advisory", "alerts.watch"], lat: 40.74, lon: -73.99, zoom: 11.5, pitch: 0, heading: 0),
-                 n == 0 ? "NWS alerts · none here now" : "NWS alerts · \(n) here now", "alerts")
+        // 6. NWS alerts: the active polygon nearest Hoboken, framed to its size
+        let alertIds = ["alerts", "alerts.warning", "alerts.advisory", "alerts.watch"]
+        let rings: [[Pt]] = (store.national?.value.alerts ?? []).flatMap { a in a.rings.map { r in r.compactMap { $0.count >= 2 ? Pt(x: $0[0], y: $0[1]) : nil } } }.filter { $0.count >= 3 }
+        func centre(_ r: [Pt]) -> Pt { Pt(x: (r.map(\.x).min()! + r.map(\.x).max()!) / 2, y: (r.map(\.y).min()! + r.map(\.y).max()!) / 2) }
+        func far(_ r: [Pt]) -> Double { let c = centre(r); return abs(c.x - hob.x) + abs(c.y - hob.y) }
+        if let r = rings.min(by: { a, b in far(a) < far(b) }) {
+            let c = centre(r)
+            let xs = r.map(\.x), ys = r.map(\.y)
+            let span: Double = max(xs.max()! - xs.min()!, ys.max()! - ys.min()!, 0.05)
+            let zoom = min(11.0, max(5.0, log2(360 / span) - 1.2))
+            await go(LayerStep(ids: alertIds, lat: c.y, lon: c.x, zoom: zoom, pitch: 0, heading: 0), "NWS alerts · \(rings.count) active area\(rings.count == 1 ? "" : "s") in the US", "alerts")
+        } else {
+            await skip(alertIds, "NWS alerts · none active now", "alerts")
+        }
 
-        // 7. Gauges: The Battery
-        let bat = store.gauges?.value.gauges["BATN6"]
-        let gcap = bat.map { g in g.latest.map { String(format: "The Battery · %.1f ft", $0.v) } ?? "The Battery gauge" } ?? "Gauges"
-        await go(LayerStep(ids: ["gauges"], lat: bat?.lat ?? 40.7006, lon: bat?.lon ?? -74.0142, zoom: 15.0, pitch: 45, heading: 20), gcap, "gauges")
+        // 7. Gauges: their densest cluster (pack + national gauges, as the map draws them)
+        let gpts = ((store.gauges?.value.gauges.values).map { $0.map { Pt(x: $0.lon, y: $0.lat) } } ?? []) + (store.national?.value.gauges ?? []).map { Pt(x: $0.lon, y: $0.lat) }
+        if let g = densest(gpts, km: 15), g.n >= 2 {
+            await go(LayerStep(ids: ["gauges"], lat: g.c.y, lon: g.c.x, zoom: 10.8, pitch: 30, heading: 0), "River & tide gauges · \(g.n) here", "gauges")
+        } else if let one = gpts.first {
+            await go(LayerStep(ids: ["gauges"], lat: one.y, lon: one.x, zoom: 12, pitch: 30, heading: 0), "River & tide gauge", "gauges")
+        } else { await skip(["gauges"], "Gauges · none saved", "gauges") }
 
-        // 8. Shelters in Manhattan
-        let box = Counties.named("36061")?.bbox ?? [-74.0472, 40.6795, -73.9071, 40.8822]
-        let ns = (store.shelters?.value.shelters ?? []).filter { s in
-            let p = Pt(x: s.lon, y: s.lat)
-            return p.x >= box[0] && p.x <= box[2] && p.y >= box[1] && p.y <= box[3] && CountyShapes.contains("36061", p) != false
-        }.count
-        await go(LayerStep(ids: ["shelters"], lat: 40.725, lon: -73.99, zoom: 13.2, pitch: 0, heading: 0), "Shelters · \(ns) in Manhattan", "shelters")
+        // 8. Shelters: their densest cluster
+        let spts = (store.shelters?.value.shelters ?? []).map { Pt(x: $0.lon, y: $0.lat) }
+        if let g = densest(spts, km: 3) {
+            await go(LayerStep(ids: ["shelters"], lat: g.c.y, lon: g.c.x, zoom: 13.2, pitch: 30, heading: 0), "Shelters · \(g.n) here", "shelters")
+        } else { await skip(["shelters"], "Shelters · none saved", "shelters") }
 
-        // 9. Route: nearest safe shelter from the Lower Manhattan demo address, on the phone
+        // 9. Route: the hoboken-long pair, computed on the phone
         only(["route"]); MapUI.shared.activeLayer = "route"; MapUI.shared.legendGroup = "LIVE"; MapUI.shared.legendOpen = true
         var rcap = "Route"
-        if let p = store.point, let r = await Router.shared.routeToNearestShelter(from: p, fromName: store.spotLabel, mode: .drive) {
+        if let r = await routePair(store, pair: Demo.pair(named: "hoboken-long")) {
             rcap = "Safe route · \(Say.mi(r.meters))"
             let w = MapCamera.shared.view?.bounds.width ?? 390
             MapCamera.shared.tiltRoute(r, seconds: 2.0, hold: 20, left: w * MapUI.paneShare + 24)   // right of the pane
             try? await Task.sleep(for: .seconds(2.0))
         }
         DemoPrompt.shared.caption = rcap
-        flog.notice("[Flood] layer step route caption=\(rcap, privacy: .public)")
+        flog.notice("[Flood] layer step route shown=\(rcap == "Route" ? 0 : 1) caption=\(rcap, privacy: .public)")
         try? await Task.sleep(for: .seconds(hold))
 
         // 10. All layers
         LayerPrefs.shared.showAll(); MapUI.shared.activeLayer = nil; MapUI.shared.legendOpen = false
         DemoPrompt.shared.caption = "All layers"
-        await MapCamera.shared.keyframe(.init(latitude: 40.7075, longitude: -74.008), zoom: 14.2, pitch: 45, heading: 20, seconds: 2.5, label: "layers all")
+        await MapCamera.shared.keyframe(.init(latitude: 40.748, longitude: -74.03), zoom: 13.4, pitch: 45, heading: 20, seconds: 3.0, fly: true, label: "layers all")
         try? await Task.sleep(for: .seconds(hold + 1))
         DemoPrompt.shared.caption = nil
         flog.notice("[Flood] layers shot done")
