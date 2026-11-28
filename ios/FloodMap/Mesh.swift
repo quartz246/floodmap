@@ -799,6 +799,8 @@ final class Mesh {
     /// Settings: may this phone's agent answer other agents from its owner's reports? On unless the owner switched it off.
     var shareReports: Bool = UserDefaults.standard.object(forKey: "mesh.shareReports") as? Bool ?? true { didSet { UserDefaults.standard.set(shareReports, forKey: "mesh.shareReports") } }
     var showRoute = false
+    /// Demo flag: opens or closes the Settings sheet on the Agents tab.
+    var demoShowSettings = false
 
     let myId: String = {
         if let s = UserDefaults.standard.string(forKey: "mesh.id") { return s }
@@ -1223,6 +1225,7 @@ struct NeighborsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showSettings = true } label: { Image(systemName: "gearshape.fill") }.accessibilityLabel("Settings") } }
             .sheet(isPresented: $showSettings) { SettingsView(store: store) }
+            .onChange(of: mesh.demoShowSettings) { _, v in showSettings = v }
         }
     }
 
