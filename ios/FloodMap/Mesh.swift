@@ -344,6 +344,7 @@ final class Mesh {
     }
     /// Demo: answer "Can help" and accept the first offer without a tap (only with FLOOD_DEMO_MESH_AUTO=1).
     var auto = false
+    var pace: Double = 0
 
     let myId: String = {
         if let s = UserDefaults.standard.string(forKey: "mesh.id") { return s }
@@ -488,6 +489,9 @@ final class Mesh {
             // remember roughly where this neighbor is (area only; an offer or an SOS carries more, by the sender's choice)
             neighbors[m.from] = MeshNeighbor(id: m.from, lat: Self.coarse(la), lon: Self.coarse(lo), hops: m.hops)
         }
+        // FLOOD_DEMO_MESH_PACE=3: hold each incoming agent message this many seconds before acting on it, so a
+        // recording can be read at real speed. Off (0) outside a demo launch.
+        if pace > 0, ["agent", "offer", "meetup"].contains(m.kind), m.to == myId { try? await Task.sleep(for: .seconds(pace)) }
         switch m.kind {
         case "hello":
             if m.from != myId { flog.notice("[Flood] mesh hello from=\(m.from, privacy: .public) hops=\(m.hops)") }

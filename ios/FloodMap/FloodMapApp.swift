@@ -139,6 +139,7 @@ enum Demo {
             let mesh = Mesh.shared
             if let o = env["FLOOD_DEMO_MESH_OFFERS"] { mesh.offers = Set(o.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }) }
             mesh.auto = env["FLOOD_DEMO_MESH_AUTO"] == "1"
+            mesh.pace = env["FLOOD_DEMO_MESH_PACE"].flatMap(Double.init) ?? 0
             mesh.on = true
             setTab(4)
             // MESH_POST="Water over the curb on 5th St": a neighborhood chat post once a peer is in reach
