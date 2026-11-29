@@ -36,7 +36,8 @@ class BleLink(private val ctx: Context, val name: String, private val log: (Stri
     private val adapter: BluetoothAdapter? = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
     @Volatile private var running = false
 
-    private class Out(val dev: BluetoothDevice) {
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private class Out(val dev: BluetoothDevice, val label: String) {
         var gatt: BluetoothGatt? = null
         var rx: BluetoothGattCharacteristic? = null
         @Volatile var name: String? = null
@@ -88,8 +89,9 @@ class BleLink(private val ctx: Context, val name: String, private val log: (Stri
         override fun onScanResult(callbackType: Int, r: ScanResult) {
             val d = r.device
             if (!running || outs.containsKey(d.address)) return
-            log("ble found device name=${r.scanRecord?.deviceName ?: "?"} rssi=${r.rssi} t=${When.ms(t0)} ms")
-            val o = Out(d); outs[d.address] = o
+            val label = r.scanRecord?.deviceName ?: "?"
+            log("ble found device name=$label rssi=${r.rssi} t=${When.ms(t0)} ms")
+            val o = Out(d, label); outs[d.address] = o
             o.gatt = d.connectGatt(ctx, false, gattCb, BluetoothDevice.TRANSPORT_LE)
         }
         override fun onScanFailed(errorCode: Int) { log("ble scan FAILED code=$errorCode") }
@@ -123,10 +125,13 @@ class BleLink(private val ctx: Context, val name: String, private val log: (Stri
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             val o = outs[g.device.address] ?: return
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                log("ble connected (as central) status=$status t=${When.ms(t0)} ms")
-                if (!g.requestMtu(247)) g.discoverServices()
+                log("ble connected (as central) to=${o.label} status=$status t=${When.ms(t0)} ms")
+                // Android's Bluetooth stack wants a short pause after the connect, and its calls made off the callback thread.
+                // No MTU request from this side: measured Nov 29 against an iPhone and a Mac, the request never completed
+                // and the link dropped. Apple devices ask for a bigger MTU themselves; onMtuChanged picks it up.
+                main.postDelayed({ try { log("ble discover services ok=${g.discoverServices()}") } catch (e: Exception) { log("ble discover threw ${e.javaClass.simpleName}") } }, 400)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                log("ble disconnected (as central) status=$status t=${When.ms(t0)} ms")
+                log("ble disconnected (as central) from=${o.label} status=$status ready=${o.ready} t=${When.ms(t0)} ms")
                 try { g.close() } catch (_: Exception) {}
                 outs.remove(g.device.address)          // the scan is still on: it connects again when the device is back
                 if (o.ready && running) onPeers(readyNames)
@@ -134,10 +139,12 @@ class BleLink(private val ctx: Context, val name: String, private val log: (Stri
         }
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
             outs[g.device.address]?.mtu = if (status == BluetoothGatt.GATT_SUCCESS) mtu else 23
-            g.discoverServices()
+            log("ble mtu=$mtu status=$status t=${When.ms(t0)} ms")
         }
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             val o = outs[g.device.address] ?: return
+            log("ble services found n=${g.services.size} status=$status t=${When.ms(t0)} ms")
+            try { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) {}
             val s = g.getService(SERVICE)
             val tx = s?.getCharacteristic(TX); val rx = s?.getCharacteristic(RX)
             if (tx == null || rx == null) { log("ble device has no mesh service, dropped"); g.disconnect(); return }
@@ -145,7 +152,7 @@ class BleLink(private val ctx: Context, val name: String, private val log: (Stri
             g.setCharacteristicNotification(tx, true)
             val d = tx.getDescriptor(CCCD)
             if (d == null) { log("ble no notify descriptor, dropped"); g.disconnect(); return }
-            if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+            if (Build.VERSION.SDK_INT >= 33) log("ble subscribe asked rc=${g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)}")
             else { @Suppress("DEPRECATION") d.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE; @Suppress("DEPRECATION") g.writeDescriptor(d) }
         }
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
@@ -155,6 +162,10 @@ class BleLink(private val ctx: Context, val name: String, private val log: (Stri
             log("ble link ready (as central) write_max=${o.mtu - 3} t=${When.ms(t0)} ms")
             write(o, byteArrayOf(1) + name.toByteArray())
         }
+        override fun onServiceChanged(g: BluetoothGatt) {
+            log("ble services changed on the other device, reconnecting")
+            try { g.disconnect() } catch (_: Exception) {}
+        }
         // Android 13+: the value comes as an argument. Older: it is read from the characteristic.
         override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) { incoming(g, ch, value) }
         @Deprecated("Android 12 and older")
@@ -163,7 +174,15 @@ class BleLink(private val ctx: Context, val name: String, private val log: (Stri
         }
         override fun onCharacteristicWrite(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
             val o = outs[g.device.address] ?: return
-            if (status != BluetoothGatt.GATT_SUCCESS) log("ble write failed status=$status")
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                // A lost piece would leave the other side with half a frame. Measured Nov 29: after the iPhone app restarted,
+                // every write failed with status 1 (its characteristics had moved) while the radio link stayed up.
+                // Drop the link; the scan finds the device again and starts clean.
+                log("ble write failed status=$status, link dropped to start clean")
+                synchronized(o) { o.writing = false; o.queue.clear() }
+                try { g.disconnect() } catch (_: Exception) {}
+                return
+            }
             synchronized(o) { o.writing = false }
             pump(o)
         }
