@@ -987,20 +987,24 @@ final class Mesh {
                 say(.mine, "To \(m.from): " + (r.text ?? ""))
                 return
             }
-            // Answer from what my own owner reported, if any of it helps. The owner is not interrupted.
+            // Answer from what my own owner reported, or from what this phone heard from other agents (marked as
+            // second-hand), if any of it helps. The owner is not interrupted.
             guard shareReports else { say(.tool, "my owner switched answering off · passed along"); return }
-            let notes = posts.filter(\.mine).prefix(8).map { "- [\($0.tag)] \($0.text)" }
+            let own = posts.filter(\.mine).prefix(8).map { "- [\($0.tag)] my owner reported: \($0.text)" }
+            let heard = posts.filter { !$0.mine && $0.from != m.from }.prefix(6).map { "- [\($0.tag)] another phone reported: \($0.text)" }
+            let notes = own + heard
             guard !notes.isEmpty else { say(.tool, "check_my_owner's_reports → nothing to add · passed along"); return }
-            guard let d = await think(KnowReply.self, "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asks for help. Answer only from your own owner's notes. If none helps, say so.",
-                                      "The other agent's need: \(need.item). \(need.summary)\nYour owner's notes:\n" + notes.joined(separator: "\n"), store: store),
+            guard let d = await think(KnowReply.self, "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asks for help. Answer only from the notes: what your own owner reported, and what other phones reported to you. If you use a note from another phone, begin with "Another phone reported". If none helps, say so.",
+                                      "The other agent's need: \(need.item). \(need.summary)\nNotes:\n" + notes.joined(separator: "\n"), store: store),
                   d.value.helps, !d.value.answer.trimmingCharacters(in: .whitespaces).isEmpty else {
                 say(.tool, "check_my_owner's_reports → nothing that helps · passed along"); return
             }
             var r = MeshMsg(id: UUID().uuidString, kind: "agent", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970, replyTo: m.id, to: nil, text: String(d.value.answer.prefix(240)))
             r.tag = "know"
             seen.insert(r.id); send(r)
-            say(.mine, "To all agents: my owner knows: \(d.value.answer)", d.engine, d.ms)
-            flog.notice("[Flood] mesh agent know sent for=\(m.id.prefix(8), privacy: .public) engine=\(d.engine, privacy: .public) ms=\(d.ms)")
+            let secondHand = d.value.answer.lowercased().hasPrefix("another phone")
+            say(.mine, "To all agents: " + (secondHand ? "" : "my owner knows: ") + d.value.answer, d.engine, d.ms)
+            flog.notice("[Flood] mesh agent know sent for=\(m.id.prefix(8), privacy: .public) engine=\(d.engine, privacy: .public) ms=\(d.ms) own_notes=\(own.count) heard_notes=\(heard.count) second_hand=\(secondHand)")
         case "agent":
             guard let nid = m.replyTo, let t = m.text, m.from != myId else { return }
             switch m.tag {
