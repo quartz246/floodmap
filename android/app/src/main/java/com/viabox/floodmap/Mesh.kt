@@ -328,6 +328,15 @@ object Mesh {
         if (ctx != null) discovery = MeshDiscovery(ctx, l) { flog.notice("[Flood] mesh $it") }.also { it.start() }
         on = true
         if (ctx != null) { if (BleLink.allowed(ctx)) startBle(ctx) else askBle?.invoke() }
+        // The first Gemini call after a launch took over 8 s twice on Nov 29 (token exchange + cold connection) and the
+        // agent fell back to rules. One tiny call now, so the owner's first message gets Gemini.
+        if (ctx != null && Cloud.enabled && Store.online) App.scope.launch {
+            val t0 = System.currentTimeMillis()
+            try {
+                withTimeout(25000) { Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(modelName = Cloud.modelName).generateContent("Reply with the single word ok.").text }
+                flog.notice("[Flood] mesh cloud warm-up ok ms=${When.ms(t0)}")
+            } catch (e: Throwable) { flog.notice("[Flood] mesh cloud warm-up failed ${e.javaClass.simpleName} ms=${When.ms(t0)}") }
+        }
         flog.notice("[Flood] mesh started id=$myId")
     }
 
