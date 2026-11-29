@@ -161,6 +161,7 @@ class BleLink(private val ctx: Context, val name: String, private val log: (Stri
             o.ready = true
             log("ble link ready (as central) write_max=${o.mtu - 3} t=${When.ms(t0)} ms")
             write(o, byteArrayOf(1) + name.toByteArray())
+            if (o.name != null) onPeers(readyNames)      // the other side's greeting can arrive before this callback
         }
         override fun onServiceChanged(g: BluetoothGatt) {
             log("ble services changed on the other device, reconnecting")

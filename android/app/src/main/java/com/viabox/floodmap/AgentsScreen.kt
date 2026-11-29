@@ -135,7 +135,7 @@ fun AgentsScreen(requestLocation: () -> Unit) {
                 }
                 Switch(Mesh.on, { if (it) Mesh.start(ctx) else Mesh.stop(ctx) })
             }
-            Text("Phone to phone on the same Wi-Fi or hotspot, with no internet. Names, numbers and addresses are taken out on this phone first. Agents share what their owners know, never where a person is.",
+            Text("Phone to phone over Bluetooth or the same Wi-Fi, with no internet. Names, numbers and addresses are taken out on this phone first. Agents share what their owners know, never where a person is.",
                 color = Gray, fontSize = 12.sp)
         }
         // the newest result stays in view above the conversation

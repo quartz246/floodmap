@@ -48,7 +48,7 @@ import kotlin.concurrent.thread
 // Radio: this app speaks the iPhone app's second link, byte for byte: each device advertises `_hgmesh._tcp` on the
 // local network, and devices connect over TCP. Frames are a 4-byte length + payload; the first frame on a connection
 // is 0x01 + the sender's mesh id; every other frame is one MeshMsg as JSON. So an Android phone and an iPhone on the
-// same Wi-Fi or hotspot (no internet needed) are in one mesh. The iPhone's Bluetooth and AWDL links are not on Android.
+// same Wi-Fi or hotspot (no internet needed) are in one mesh. Bluetooth is the third link (BleLink.kt); the iPhone's AWDL link is not on Android.
 
 @Serializable
 data class MeshNeed(val category: String, val item: String, val urgency: String, val summary: String)
