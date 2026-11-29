@@ -225,7 +225,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
                         let tint = MLNFillStyleLayer(identifier: id + "-tint", source: src)
                         tint.predicate = NSPredicate(format: "risk == %@", risk)
                         tint.fillColor = Self.color(color)
-                        tint.fillOpacity = NSExpression(forConstantValue: Appearance.isDark ? 0.10 : (risk == "moderate" ? 0.14 : 0.26))
+                        tint.fillOpacity = NSExpression(forConstantValue: Appearance.isDark ? 0.10 : (risk == "moderate" ? 0.08 : 0.15))
                         addOverlay(style, tint)
                         addOverlay(style, fill)
                         let line = MLNLineStyleLayer(identifier: id + "-line", source: src)

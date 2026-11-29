@@ -21,11 +21,11 @@ struct RouteVerdict {
 @Observable
 final class RouteChecker {
     static let shared = RouteChecker()
-    struct Checked: Hashable { let verdict: String; let reason: String; let source: AskSource; let ms: Int; let against: [String] }
+    struct Checked: Hashable { let verdict: String; let reason: String; let source: AskSource; let ms: Int; let against: [String]; let reports: [String] }
     private(set) var results: [UUID: Checked] = [:]
     private(set) var busy: UUID?
 
-    static let instructions = "You check a walking or driving route to safety during a flood, for the person about to take it. You are given the route and what this phone knows: flood zones, forecast water, alerts, and what other phones nearby reported. Judge only from those facts. Do not invent streets, depths or closures."
+    static let instructions = "You check a walking or driving route to safety during a flood, for the person about to take it. You are given the route and what this phone knows: flood zones, forecast water, alerts, and what other phones nearby reported. Judge only from those facts. Do not invent streets, depths or closures. When you mention a report from another phone, copy its street names and wording exactly as given; never shorten "between 4th and 6th" to a single street."
 
     func check(_ r: RouteResult, store: Store) async {
         guard results[r.id] == nil, busy != r.id else { return }
@@ -38,7 +38,7 @@ final class RouteChecker {
         var facts = [
             "Route: \(r.mode == .drive ? "drive" : "walk") to \(r.toName), \(Say.mi(r.meters)), \(Say.minutes(r.seconds)).",
             "Streets, in order: " + r.steps.prefix(10).map(\.text).joined(separator: "; "),
-            "FEMA flood zones (saved map): \(r.zoneUsed) segment\(r.zoneUsed == 1 ? "" : "s") of this route are inside a mapped flood zone; the route avoids \(r.avoided) flood-zone or flooded segment\(r.avoided == 1 ? "" : "s") that the shortest way would use.",
+            "FEMA flood zones (saved map): \(r.zoneUsed) segment\(r.zoneUsed == 1 ? "" : "s") of this route are inside a mapped flood zone; these are parts that could not be avoided, with no active flooding reported on them. The route already avoids \(r.avoided) flood-zone or flooded segment\(r.avoided == 1 ? "" : "s") that the shortest way would use.",
         ]
         if !r.inundNote.isEmpty {
             facts.append("NOAA / NWS forecast-water map: \(r.underwaterUsed) segment\(r.underwaterUsed == 1 ? "" : "s") of this route forecast under water, \(r.underwaterAvoided) avoided. \(r.inundNote)")
@@ -65,7 +65,9 @@ final class RouteChecker {
         }
         // the model may not call a route with flooded segments "go"
         if v.verdict == "go", r.underwaterUsed > 0 || r.blockedUsed > 0 { v.verdict = "caution" }
-        results[r.id] = Checked(verdict: v.verdict, reason: v.reason, source: source, ms: ms, against: against)
+        // what the other phones said is shown as they said it, next to the model's reason
+        let said = heard.prefix(3).map { $0.replacingOccurrences(of: "- another phone's agent answered: ", with: "").replacingOccurrences(of: "another phone reported: ", with: "").replacingOccurrences(of: "- ", with: "") }
+        results[r.id] = Checked(verdict: v.verdict, reason: v.reason, source: source, ms: ms, against: against, reports: Array(said))
         flog.notice("[Flood] route check source=\(source.rawValue, privacy: .public) verdict=\(v.verdict, privacy: .public) report_on_route=\(v.reportOnRoute) against=[\(against.joined(separator: ", "), privacy: .public)] heard=\(heard.count) zone_segments=\(r.zoneUsed) underwater=\(r.underwaterUsed) ms=\(ms) reason=\(v.reason, privacy: .public)")
     }
 }
@@ -86,7 +88,10 @@ struct RouteCheckRow: View {
                     Text((r.source == .cloud ? "Gemini" : "On device") + " · Firebase AI Logic · " + String(format: "%.1f s", Double(r.ms) / 1000)).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 Text(r.reason).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                Text("Checked against: " + r.against.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                ForEach(r.reports, id: \.self) { t in
+                    Label(t, systemImage: "iphone.radiowaves.left.and.right").font(.footnote).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Checked against: " + r.against.joined(separator: " · ")).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
             } else if c.busy == route.id {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Firebase AI is checking this route…").font(.subheadline.weight(.semibold)) }
             }

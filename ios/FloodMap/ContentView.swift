@@ -696,7 +696,8 @@ struct RouteCard: View {
                 SecondButton(title: expanded ? "Less" : "Why", icon: expanded ? "chevron.down" : "info.circle") { expanded.toggle() }
             }
         }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 16))
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: .rect(cornerRadius: 20))
+        .shadow(color: .black.opacity(0.14), radius: 14, y: 4)
     }
 }
 

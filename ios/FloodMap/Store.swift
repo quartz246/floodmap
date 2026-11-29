@@ -43,7 +43,8 @@ final class Store {
     var presets: [Preset] { manifest?.presets ?? [] }
 
     /// Name for a pinned spot (e.g. the safety demo start), shown instead of "Dropped pin".
-    var pinName: String?
+    /// The name of the place that was picked (kept on the phone, so an offline relaunch still shows it).
+    var pinName: String? = UserDefaults.standard.string(forKey: "pinName") { didSet { UserDefaults.standard.set(pinName, forKey: "pinName") } }
     var spot: Spot = .gps { didSet { Priv.note(spot); persistSpot(); refreshReport(reason: "spot") } }
     private(set) var gpsCoord: CLLocationCoordinate2D?
     private(set) var gpsDenied = false
