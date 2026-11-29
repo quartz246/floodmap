@@ -62,7 +62,7 @@ The same assistant also answers questions about your own spot:
 - **Agreement.** The plan, the route and the shelter answer must name the same shelter; we fixed a case where they disagreed.
 
 ## What's next
-An Android build of the app is in the repo (same mesh wire format, Firebase AI Logic with Gemini Nano on device); it compiles and its unit tests pass, and it has not been run on a phone yet. Next: that device run, more counties per pack, and live NWS river forecasts in the plan.
+An Android build of the app is in the repo, with the same mesh wire format. Measured on Nov 29 on a moto g 5G (2022, Android 13) next to the iPhone: the two apps linked over the same Wi-Fi in about 1 s and over Bluetooth alone in about 3 s (iPhone offline, Bluetooth on), and each phone's agent answered the other's question in under 2 s. On that Android phone the agent steps ran on Gemini through Firebase AI Logic; it has no on-device model, so with no connection the Android agent falls back to rules. The Android Bluetooth link reaches iPhones; two Android phones still need a shared Wi-Fi network. Next: Bluetooth between Android phones, an Android phone with Gemini Nano, more counties per pack, and live NWS river forecasts in the plan.
 
 ## Built with
 swift, swiftui, firebase-ai-logic, gemini, foundation-models, app-check, firestore, remote-config, firebase-hosting, maplibre
