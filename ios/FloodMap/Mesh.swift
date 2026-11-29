@@ -771,6 +771,12 @@ final class Mesh {
     /// Needs this agent can meet, waiting for the other agent's answer before the owner is asked.
     /// What the other agents answered to each of my needs, and the timer that waits for the answers to settle.
     @ObservationIgnored private var answers: [String: [(from: String, text: String)]] = [:]
+    /// What this phone heard from other phones: neighbourhood posts and the answers their agents gave to my requests.
+    var heardReports: [String] {
+        let fromAnswers = answers.values.flatMap { $0 }.suffix(8).map { "- another phone's agent answered: \($0.text)" }
+        let fromPosts = posts.filter { !$0.mine }.prefix(6).map { "- [\($0.tag)] another phone reported: \($0.text)" }
+        return Array(fromAnswers) + fromPosts
+    }
     @ObservationIgnored private var settle: [String: Task<Void, Never>] = [:]
 
     private func say(_ who: AgentLine.Who, _ text: String, _ engine: String = "", _ ms: Int = 0) {

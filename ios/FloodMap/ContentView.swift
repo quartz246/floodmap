@@ -683,6 +683,7 @@ struct RouteCard: View {
                     Text("shortest \(Say.mi(route.plainMeters))").font(.subheadline).foregroundStyle(.red)
                 }
             }
+            RouteCheckRow(route: route, store: Store.shared)
             if online {
                 BigButton(title: "Open in Google Maps", icon: "arrow.up.forward.app.fill") { if let u = route.googleURL { UIApplication.shared.open(u) } }
             } else {
