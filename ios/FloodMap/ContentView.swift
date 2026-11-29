@@ -2,7 +2,7 @@ import SwiftUI
 import MapKit
 
 extension Color {
-    static let card = Theme.ink2
+    static let card = Theme.card
     static let warn = Color(red: 1, green: 0.27, blue: 0.23)
 }
 
@@ -31,7 +31,7 @@ struct ContentView: View {
                 Tab("Agents", systemImage: "point.3.connected.trianglepath.dotted", value: 4) { NeighborsView(store: store) }
             }
         }
-        .background(Theme.ink)
+        .background(Theme.bg)
         .overlay(alignment: .top) { DemoOverlay(online: store.online).padding(.top, store.online ? 52 : 70) }
         .sheet(isPresented: $picking) { PlacePicker(store: store) }
         .onChange(of: MapUI.shared.demoDepthSearch) { _, q in if q != nil { tab = 1; picking = true } }
@@ -108,7 +108,7 @@ struct StatusBanner: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
             HStack(spacing: 10) {
-                Image(systemName: store.online ? "wifi" : "antenna.radiowaves.left.and.right.slash").font(.headline.weight(.bold))
+                Image(systemName: store.online ? "circle.fill" : "antenna.radiowaves.left.and.right.slash").font(store.online ? .caption : .headline.weight(.bold)).foregroundStyle(store.online ? Theme.safe : Theme.ink)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(store.online ? "ONLINE" : "OFFLINE").font(store.online ? .headline.weight(.heavy) : .title2.weight(.black))
                     Text(subtitle(ctx.date)).font(store.online ? .caption.weight(.semibold) : .subheadline.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7)
@@ -116,8 +116,8 @@ struct StatusBanner: View {
                 Spacer()
             }
             .padding(.horizontal, 16).padding(.vertical, store.online ? 8 : 12)
-            .foregroundStyle(store.online ? Color.white : Theme.ink)
-            .background(store.online ? Theme.ink2 : Theme.offline)
+            .foregroundStyle(store.online ? Theme.text : Theme.ink)
+            .background(store.online ? Theme.card : Theme.offline)
         }
     }
     func subtitle(_ now: Date) -> String {
@@ -172,7 +172,7 @@ struct HereView: View {
                 }
                 .padding(16)
             }
-            .background(Theme.ink)
+            .background(Theme.bg)
             // "Get me to safety" always fully visible above the tab bar
             .safeAreaInset(edge: .bottom) {
                 if store.report != nil {
@@ -228,7 +228,7 @@ struct LocationCard: View {
             } label: {
                 Label(store.locationAsked ? "Use my location (open Settings)" : "Use my location", systemImage: "location.fill")
                     .font(.title3.weight(.bold)).frame(maxWidth: .infinity).padding(14)
-                    .background(Color.blue, in: .rect(cornerRadius: 14)).foregroundStyle(.white)
+                    .background(Theme.orange, in: .rect(cornerRadius: 14)).foregroundStyle(.white)
             }
         }
         .padding(14).background(Color.card, in: .rect(cornerRadius: 16))
@@ -475,7 +475,7 @@ struct MapScreen: View {
                     .ignoresSafeArea(edges: .horizontal)
                     .overlay(alignment: .bottomTrailing) {
                         // licence credit: required, kept small and plain
-                        Text(Basemap.attribution).font(.system(size: 9)).foregroundStyle(.white.opacity(0.6))
+                        Text(Basemap.attribution).font(.system(size: 9)).foregroundStyle(Theme.text.opacity(0.6))
                             .padding(.trailing, 8).padding(.bottom, 4).allowsHitTesting(false)
                     }
             } else {
@@ -793,7 +793,7 @@ struct LegendAccordion: View {
             Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 6).frame(height: Self.headerH)
-        .background(expanded ? Color.white.opacity(0.08) : .clear, in: .rect(cornerRadius: 8))
+        .background(expanded ? Theme.text.opacity(0.06) : .clear, in: .rect(cornerRadius: 8))
         .contentShape(Rectangle())
         .onTapGesture { MapUI.shared.legendGroup = expanded ? nil : sec.cap }
     }
@@ -809,8 +809,8 @@ struct LegendAccordion: View {
             }
             .padding(.leading, it.indent ? 18 : 8).padding(.trailing, 6)
             .frame(height: Self.rowH)
-            .background(hot ? Color.white.opacity(0.25) : .clear, in: .rect(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(hot ? Color.white : .clear, lineWidth: 1.2))
+            .background(hot ? Theme.orange.opacity(0.18) : .clear, in: .rect(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(hot ? Theme.orange : .clear, lineWidth: 1.2))
             .opacity(on ? 1 : 0.4)
             .contentShape(Rectangle())
         }

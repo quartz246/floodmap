@@ -427,8 +427,8 @@ struct FloodMapView: UIViewRepresentable {
             if let ml = overlay as? MKMultiPolyline {
                 let r = MKMultiPolylineRenderer(multiPolyline: ml)
                 switch ml.title {
-                case "county": r.strokeColor = UIColor(white: 0.85, alpha: 0.6); r.lineWidth = 1.2; r.lineDashPattern = [6, 4]
-                case "states": r.strokeColor = UIColor(white: 0.9, alpha: 0.85); r.lineWidth = 1.2
+                case "county": r.strokeColor = UIColor(white: 0.35, alpha: 0.6); r.lineWidth = 1.2; r.lineDashPattern = [6, 4]
+                case "states": r.strokeColor = UIColor(white: 0.3, alpha: 0.85); r.lineWidth = 1.2
                 default: r.strokeColor = UIColor(white: 0.55, alpha: 0.55); r.lineWidth = 0.8
                 }
                 return r

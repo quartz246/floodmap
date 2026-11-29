@@ -1,14 +1,44 @@
 import SwiftUI
+import UIKit
 
 /// HighGround look (owner-approved mockups, Nov 28): high-visibility emergency gear. One brand colour, safety orange, on
 /// ink navy and warm white. Blue is only for water on the map. The yellow OFFLINE banner stays.
+/// Appearance: follows the system unless the owner picks one in Settings (or FLOOD_DEMO_APPEARANCE=light|dark at launch).
+/// Palettes are a table of named roles, so another variant (a focus mode) is one more column.
+enum Appearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    nonisolated static let key = "appearance"
+    static var current: Appearance { Appearance(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .system }
+    var scheme: ColorScheme? { self == .light ? .light : self == .dark ? .dark : nil }
+    /// Is the dark palette in use right now (for things drawn outside SwiftUI, like the map style)?
+    @MainActor static var isDark: Bool {
+        switch current { case .light: false; case .dark: true; case .system: UITraitCollection.current.userInterfaceStyle == .dark }
+    }
+}
+
 enum Theme {
+    /// A colour with a light and a dark value, switched by the system with the appearance.
+    static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
+        func ui(_ h: UInt32) -> UIColor { UIColor(red: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: 1) }
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? ui(dark) : ui(light) })
+    }
+    // Semantic roles (light / dark)
+    static let bg = pair(0xFBF7F1, 0x14213D)        // screen background
+    static let card = pair(0xEFE8DD, 0x1E2E52)      // cards, fields, the ONLINE band
+    static let surface = pair(0xFFFFFF, 0x26385F)   // chat bubbles of other agents, pills, input bar
+    static let text = pair(0x14213D, 0xFBF7F1)
+    static let subtle = pair(0x5B6478, 0xA9B4C8)
+    static let mine = pair(0x14213D, 0x2E4677)      // my own words
+    static let hero = pair(0x14213D, 0x0B1530)      // the answer card
+
     static let ink = Color(red: 0x14 / 255, green: 0x21 / 255, blue: 0x3D / 255)
     static let ink2 = Color(red: 0x1E / 255, green: 0x2E / 255, blue: 0x52 / 255)
     static let orange = Color(red: 1, green: 0x5A / 255, blue: 0x1F / 255)
     static let warm = Color(red: 0xFB / 255, green: 0xF7 / 255, blue: 0xF1 / 255)
     static let sand = Color(red: 0xEF / 255, green: 0xE8 / 255, blue: 0xDD / 255)
-    static let muted = Color(red: 0x5B / 255, green: 0x64 / 255, blue: 0x78 / 255)
+    static var muted: Color { subtle }
     static let water = Color(red: 0x2D / 255, green: 0x7F / 255, blue: 0xF9 / 255)
     static let sos = Color(red: 0xE5 / 255, green: 0x25 / 255, blue: 0x2A / 255)
     static let offline = Color(red: 1, green: 0xD6 / 255, blue: 0x0A / 255)
@@ -39,7 +69,7 @@ struct RouteThumb: View {
             var grid = Path()
             for i in stride(from: 0.0, through: size.width, by: 46) { grid.move(to: CGPoint(x: i, y: 0)); grid.addLine(to: CGPoint(x: i, y: size.height)) }
             for j in stride(from: 0.0, through: size.height, by: 46) { grid.move(to: CGPoint(x: 0, y: j)); grid.addLine(to: CGPoint(x: size.width, y: j)) }
-            ctx.stroke(grid, with: .color(.white.opacity(0.9)), lineWidth: 5)
+            ctx.stroke(grid, with: .color(Theme.bg.opacity(0.9)), lineWidth: 5)
             if route.plainPoints.count > 1 { ctx.stroke(path(route.plainPoints), with: .color(Theme.sos), style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [7, 7])) }
             ctx.stroke(path(route.points), with: .color(.white), style: StrokeStyle(lineWidth: 11, lineCap: .round, lineJoin: .round))
             ctx.stroke(path(route.points), with: .color(Theme.orange), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
@@ -49,6 +79,6 @@ struct RouteThumb: View {
                 ctx.fill(Path(ellipseIn: CGRect(x: b.x - 10, y: b.y - 10, width: 20, height: 20)), with: .color(Theme.safe))
             }
         }
-        .background(Color(red: 0.90, green: 0.93, blue: 0.96))
+        .background(Theme.pair(0xE6EDF4, 0x22345A))
     }
 }

@@ -78,16 +78,16 @@ struct WaterFigure: View {
             ZStack(alignment: .topLeading) {
                 // feet scale
                 ForEach(ticks(maxFt), id: \.self) { f in
-                    Rectangle().fill(.white.opacity(0.10)).frame(width: w - left, height: 1)
+                    Rectangle().fill(Theme.text.opacity(0.10)).frame(width: w - left, height: 1)
                         .position(x: left + (w - left) / 2, y: groundY - f * ppf)
-                    Text("\(Int(f)) ft").font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.7))
+                    Text("\(Int(f)) ft").font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(Theme.muted)
                         .position(x: 17, y: groundY - f * ppf)
                 }
                 Image(systemName: "figure.stand").resizable().scaledToFit()
                     .frame(width: personW, height: Self.personFt * ppf)
-                    .foregroundStyle(Color(white: 0.93))
+                    .foregroundStyle(Theme.text.opacity(0.75))
                     .position(x: personX, y: groundY - Self.personFt * ppf / 2)
-                Text("5'9\"").font(.caption2.weight(.bold)).foregroundStyle(.white.opacity(0.8))
+                Text("5'9\"").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
                     .position(x: personX, y: groundY - Self.personFt * ppf - 8)
                 Image(systemName: "car.fill").resizable().scaledToFit()
                     .frame(width: carW, height: Self.carFt * ppf)

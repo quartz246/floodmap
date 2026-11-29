@@ -1159,14 +1159,14 @@ struct NeighborsView: View {
         switch l.who {
         case .tool:
             let p = pill(l)
-            Label(p.text, systemImage: p.icon).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 12).padding(.vertical, 7).background(.white, in: .capsule)
-                .shadow(color: Theme.ink.opacity(0.08), radius: 3, y: 1)
+            Label(p.text, systemImage: p.icon).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.text)
+                .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.surface, in: .capsule)
+                .shadow(color: Theme.text.opacity(0.08), radius: 3, y: 1)
                 .frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 1)
         case .owner:
             Text(l.text).font(.system(size: 16)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Theme.ink, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
+                .background(Theme.mine, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 56)
         case .mine:
             VStack(alignment: .leading, spacing: 5) {
@@ -1181,11 +1181,11 @@ struct NeighborsView: View {
                 badge(id)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("AGENT " + letter(id)).font(.system(size: 11, weight: .heavy)).foregroundStyle(color(id))
-                    Text(named(l.text)).font(.system(size: 16)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(named(l.text)).font(.system(size: 16)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(.white, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 6, bottomTrailingRadius: 20, topTrailingRadius: 20))
-                .shadow(color: Theme.ink.opacity(0.08), radius: 4, y: 2)
+                .background(Theme.surface, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 6, bottomTrailingRadius: 20, topTrailingRadius: 20))
+                .shadow(color: Theme.text.opacity(0.08), radius: 4, y: 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 36)
         }
@@ -1194,7 +1194,7 @@ struct NeighborsView: View {
     var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Agents").font(Theme.headline(36)).foregroundStyle(Theme.ink)
+                Text("Agents").font(Theme.headline(36)).foregroundStyle(Theme.text)
                 Spacer()
                 Toggle("Agent mesh", isOn: Bindable(mesh).on).labelsHidden().tint(Theme.orange)
             }
@@ -1216,7 +1216,7 @@ struct NeighborsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         header
                         if mesh.on {
-                            if let hero = mesh.cards.first(where: { $0.kind == .meetup }) { card(hero) }
+                            if let hero = mesh.cards.first(where: { $0.kind == .meetup }) { card(hero).id("hero") }
                             else {
                                 NeighborMap(me: store.point, neighbors: mesh.neighbors.values.sorted { $0.id < $1.id }, posts: Array(mesh.posts.prefix(8)), meet: mesh.meet)
                                     .frame(height: 170).clipShape(.rect(cornerRadius: 22))
@@ -1224,10 +1224,10 @@ struct NeighborsView: View {
                             if let b = mesh.brief {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("AROUND YOU").font(.system(size: 11, weight: .heavy)).foregroundStyle(Theme.orange)
-                                    Text(b.headline).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                                    Text(b.headline).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
                                     ForEach(Array(b.points.prefix(3).enumerated()), id: \.offset) { _, pt in Text("• " + pt).font(.system(size: 14)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
                                 }
-                                .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.white, in: .rect(cornerRadius: 20))
+                                .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Theme.surface, in: .rect(cornerRadius: 20))
                             }
                             if mesh.log.isEmpty {
                                 Text("Tell your agent what is going on. It talks to the other agents for you.")
@@ -1241,20 +1241,21 @@ struct NeighborsView: View {
                     .padding(16)
                 }
                 .onChange(of: mesh.log.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
-                .onChange(of: mesh.cards) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+                // the answer is pinned at the top: scroll up to it when it arrives (the Map opens ~8 s later with the route flag)
+                .onChange(of: mesh.cards) { withAnimation { if mesh.cards.contains(where: { $0.kind == .meetup }) { proxy.scrollTo("hero", anchor: .top) } else { proxy.scrollTo("end", anchor: .bottom) } } }
             }
-            .background(Theme.warm)
+            .background(Theme.bg)
             .safeAreaInset(edge: .bottom) {
                 if mesh.on {
                     HStack(spacing: 10) {
                         HStack {
-                            TextField("Tell your agent…", text: $text, axis: .vertical).lineLimit(1...3).foregroundStyle(Theme.ink)
+                            TextField("Tell your agent…", text: $text, axis: .vertical).lineLimit(1...3).foregroundStyle(Theme.text)
                             Button { let t = text; text = ""; Task { await mesh.ask(t, store: store) } } label: {
                                 Image(systemName: mesh.busy ? "ellipsis.circle.fill" : "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(Theme.orange)
                             }
                             .disabled(mesh.busy || text.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
-                        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6).background(Theme.sand, in: .capsule)
+                        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6).background(Theme.card, in: .capsule)
                         Button { let t = text; text = ""; Task { await mesh.ask(t.isEmpty ? "I am stuck and the water is rising. I need help getting out." : t, sos: true, store: store) } } label: {
                             Text("SOS").font(.system(size: 18, weight: .black)).foregroundStyle(.white)
                                 .frame(width: 64, height: 64).background(Theme.sos, in: .circle)
@@ -1262,15 +1263,14 @@ struct NeighborsView: View {
                         }
                         .disabled(mesh.busy).accessibilityLabel("SOS")
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 10).background(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 10).background(Theme.surface)
                 }
             }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showSettings = true } label: { Image(systemName: "gearshape.fill").foregroundStyle(Theme.ink) }.accessibilityLabel("Settings") } }
-            .toolbarBackground(Theme.warm, for: .navigationBar)
-            .sheet(isPresented: $showSettings) { SettingsView(store: store).environment(\.colorScheme, .dark) }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showSettings = true } label: { Image(systemName: "gearshape.fill").foregroundStyle(Theme.text) }.accessibilityLabel("Settings") } }
+            .toolbarBackground(Theme.bg, for: .navigationBar)
+            .sheet(isPresented: $showSettings) { SettingsView(store: store) }
             .onChange(of: mesh.demoShowSettings) { _, v in showSettings = v }
         }
-        .environment(\.colorScheme, .light)
     }
 
     /// The answer is the hero: a solid card, the place in big type, one line why, the walk on a small map. Tap opens the map.
@@ -1295,7 +1295,7 @@ struct NeighborsView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(hero ? Theme.ink : Theme.ink2, in: .rect(cornerRadius: 24))
+        .background(hero ? Theme.hero : Theme.mine, in: .rect(cornerRadius: 24))
         .clipShape(.rect(cornerRadius: 24))
         // the whole card is the button: "Go to <shelter>" opens the Map on the route around the water
         .contentShape(.rect(cornerRadius: 24))

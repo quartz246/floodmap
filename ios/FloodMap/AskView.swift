@@ -253,7 +253,7 @@ struct Bubble: View {
                 Spacer(minLength: 48)
                 VStack(alignment: .trailing, spacing: 6) {
                     if let img = line.image { Image(uiImage: img).resizable().scaledToFit().frame(maxHeight: 160).clipShape(.rect(cornerRadius: 12)) }
-                    Text(line.text).font(.title3).foregroundStyle(.white).textSelection(.enabled)
+                    Text(line.text).font(.title3).foregroundStyle(Theme.text).textSelection(.enabled)
                 }
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .background(Color.blue, in: .rect(cornerRadius: 20))
@@ -283,7 +283,7 @@ struct Bubble: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.card, in: .rect(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.08), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.text.opacity(0.06), lineWidth: 1))
         }
     }
 

@@ -28,9 +28,9 @@ enum Basemap {
 
     /// Builds the style JSON: the Protomaps layer set once per archive (national labels stop at z8.5; county
     /// layers start at z6 and draw over the national ones). Written to a temp file for MLNMapView.
-    static func styleURL() -> URL? {
+    @MainActor static func styleURL() -> URL? {
         let t0 = Date()
-        guard let d = dir, let data = try? Data(contentsOf: d.appendingPathComponent("protomaps_dark_layers.json")),
+        guard let d = dir, let data = try? Data(contentsOf: d.appendingPathComponent(Appearance.isDark ? "protomaps_dark_layers.json" : "protomaps_light_layers.json")),
               let base = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let layers = base["layers"] as? [[String: Any]] else {
             flog.error("[Flood] basemap style template missing")
@@ -55,9 +55,9 @@ enum Basemap {
             }
         }
         let style: [String: Any] = [
-            "version": 8, "name": "Flood Map OSM dark",
+            "version": 8, "name": "HighGround OSM " + (Appearance.isDark ? "dark" : "light"),
             "glyphs": d.appendingPathComponent("fonts", isDirectory: true).absoluteString + "{fontstack}/{range}.pbf",
-            "sprite": d.appendingPathComponent("sprites/dark").absoluteString,
+            "sprite": d.appendingPathComponent(Appearance.isDark ? "sprites/dark" : "sprites/light").absoluteString,
             "sources": sources, "layers": outLayers,
         ]
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("floodmap-style.json")
@@ -67,7 +67,7 @@ enum Basemap {
             flog.error("[Flood] basemap style write failed: \(String(reflecting: error), privacy: .public)")
             return nil
         }
-        flog.notice("[Flood] basemap style built: archives=[\(arch.map(\.id).joined(separator: ","), privacy: .public)] layers=\(outLayers.count) in \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] basemap style \(Appearance.isDark ? "dark" : "light", privacy: .public) built: archives=[\(arch.map(\.id).joined(separator: ","), privacy: .public)] layers=\(outLayers.count) in \(When.ms(since: t0)) ms")
         return url
     }
 

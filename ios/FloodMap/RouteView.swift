@@ -203,7 +203,7 @@ struct RouteDetails: View {
                 Button { if let u = route.googleURL { open(u) } } label: {
                     Label("Open in Google Maps", systemImage: "arrow.up.forward.app.fill")
                         .font(.title3.weight(.bold)).frame(maxWidth: .infinity).padding(14)
-                        .background(Color.blue, in: .rect(cornerRadius: 14)).foregroundStyle(.white)
+                        .background(Theme.orange, in: .rect(cornerRadius: 14)).foregroundStyle(.white)
                 }.buttonStyle(.plain)
                 Text(route.divergences > 0 ? "Google gets \(route.handoffWaypoints.count) waypoints where this route turns away from the direct way (\(route.divergences) detour\(route.divergences == 1 ? "" : "s")). Its routing may still differ between them." : "Google gets the safe route's streets as waypoints. Its routing may still differ.")
                     .font(.caption).foregroundStyle(.secondary)

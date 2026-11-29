@@ -7,6 +7,7 @@ struct SettingsView: View {
     let store: Store
     @Environment(\.dismiss) private var dismiss
     @State private var mesh = Mesh.shared
+    @AppStorage(Appearance.key) private var appearance = Appearance.system.rawValue
     @State private var picking = false
 
     var body: some View {
@@ -18,6 +19,12 @@ struct SettingsView: View {
                     Button { store.spot = .gps } label: { Label("Use where I am", systemImage: "location.fill") }
                 } header: { Text("My location") } footer: {
                     Text("Flood depth, shelters and routes are worked out for this place. Other agents never get it: they see an area about half a mile wide.")
+                }
+
+                Section {
+                    Picker("Appearance", selection: $appearance) { ForEach(Appearance.allCases) { Text($0.label).tag($0.rawValue) } }
+                } header: { Text("Look") } footer: {
+                    Text("System follows the phone. The map switches with it next time it opens.")
                 }
 
                 Section {

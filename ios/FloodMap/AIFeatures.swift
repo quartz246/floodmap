@@ -349,7 +349,7 @@ struct PhotoCard: View {
     }
     func verdict(_ icon: String, _ what: String, _ v: String) -> some View {
         let c: Color = v == "unsafe" ? .red : v == "caution" ? .orange : .green
-        return Label("\(what): \(v == "ok" ? "OK" : v)", systemImage: icon).font(.subheadline.weight(.bold)).foregroundStyle(.white)
+        return Label("\(what): \(v == "ok" ? "OK" : v)", systemImage: icon).font(.subheadline.weight(.bold)).foregroundStyle(Theme.text)
             .padding(.horizontal, 10).padding(.vertical, 6).background(c, in: .capsule)
     }
 }
@@ -360,7 +360,7 @@ struct FlowChips: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 6)], alignment: .leading, spacing: 6) {
             ForEach(items, id: \.self) { s in
                 Text(s).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    .padding(.horizontal, 10).padding(.vertical, 6).background(Color.white.opacity(0.1), in: .capsule)
+                    .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.text.opacity(0.06), in: .capsule)
             }
         }
     }
