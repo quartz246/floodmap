@@ -108,7 +108,7 @@ final class AskModel {
         let result = device ? await PhotoChecker.checkOnDevice(img) : await PhotoChecker.check(img, store: store)
         switch result {
         case .success(let (pc, ms)):
-            let said = pc.water_visible ? "About \(pc.depth_low_in) to \(pc.depth_high_in) inches. \(pc.summary) Walking: \(pc.walk == "ok" ? "OK" : pc.walk). Driving: \(pc.drive == "ok" ? "OK" : pc.drive)." : pc.summary
+            let said = pc.water_visible ? "About \(pc.depth_low_in == pc.depth_high_in ? "\(pc.depth_high_in)" : "\(pc.depth_low_in) to \(pc.depth_high_in)") inches. \(pc.summary) Walking: \(pc.walk == "ok" ? "OK" : pc.walk). Driving: \(pc.drive == "ok" ? "OK" : pc.drive)." : pc.summary
             lines.append(ChatLine(mine: false, text: said, source: device ? .onDevice : .cloud, ms: ms, model: device ? nil : Cloud.modelName, photo: pc))
         case .failure(let e):
             lines.append(ChatLine(mine: false, text: e.localizedDescription, source: .rules))

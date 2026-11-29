@@ -175,7 +175,7 @@ enum Assistant {
 
         let zone = Say.zone(zone: r?.zone?.zone, subtype: r?.zone?.subtype ?? "", bfe: r?.bfe?.ft ?? r?.zone?.bfe, alerts: Array(alerts), urgent: urgent)
         let labels: [ScenarioKind: String] = [.base: "100-year flood", .forecast: "forecast crest", .now: "water now", .record: "record crest"]
-        let water = r.map { rep in Say.water(ScenarioKind.allCases.map { k in (labels[k] ?? k.rawValue, rep.scenario(k)?.depthFt) }) } ?? "No location yet."
+        let water = r.map { rep in Say.water(ScenarioKind.allCases.map { k in (labels[k] ?? k.rawValue, rep.scenario(k)?.depthFt) }, why: rep.scenario(.base)?.method) } ?? "No location yet."
 
         var shelters = "No shelter data for this spot."
         if let p = s.point, let first = s.nearestShelters(1).first {

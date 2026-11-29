@@ -87,9 +87,12 @@ enum Say {
     }
 
     /// water_height_at_me: scenario depths only, never gauge stages.
-    static func water(_ scenarios: [(label: String, depth: Double?)]) -> String {
-        scenarios.map { sc in
-            guard let d = sc.depth else { return "\(sc.label): no estimate here" }
+    /// Scenarios with no number are left out; if none has one, the reason is given instead of a list of blanks.
+    static func water(_ scenarios: [(label: String, depth: Double?)], why: String? = nil) -> String {
+        let known = scenarios.filter { $0.depth != nil }
+        if known.isEmpty { return why ?? "No flood depth can be worked out for this spot from the saved data." }
+        return known.map { sc in
+            let d = sc.depth ?? 0
             if d < 0.05 { return "\(sc.label): dry here (water stays \(Depth.feet(-d)) below ground)" }
             return "\(sc.label): about \(Depth.feet(d)) at this spot (\(Depth.onAdult(d)))"
         }.joined(separator: "; ") + "."

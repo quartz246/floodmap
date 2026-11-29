@@ -81,7 +81,9 @@ struct DepthHero: View {
                     .font(.system(size: 40, weight: .black)).minimumScaleFactor(0.6).lineLimit(2)
                     .foregroundStyle(d > 0.05 ? Color(uiColor: Palette.forecastBlue) : .green)
             } else {
-                Text("No depth estimate here").font(.title.weight(.heavy))
+                let outside = kind == .base && (report.zone?.risk == .moderate || report.zone?.risk == .minimal)
+                Text(outside ? "Outside the 1% flood zone" : "No depth estimate here").font(.title.weight(.heavy))
+                if outside, let why = s?.method { Text(why).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
             Text(shortTitle(kind)).font(.title3.weight(.semibold)).foregroundStyle(.secondary)
             WaterFigure(depth: max(0, d ?? 0), known: d != nil)

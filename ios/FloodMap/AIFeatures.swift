@@ -225,6 +225,9 @@ struct PhotoCheck: Codable {
     var depth_high_in: Int
     var moving: String
     var summary: String
+    /// true when the phone's own model read the photo (no network).
+    var on_device: Bool? = nil
+    var range: String { depth_low_in == depth_high_in ? "\(depth_high_in)" : "\(depth_low_in)–\(depth_high_in)" }
     /// Fixed rules (NWS "Turn Around Don't Drown"), applied by the app to Gemini's depth.
     var walk: String { !water_visible || depth_high_in < 6 ? "ok" : (moving == "moving" || depth_high_in >= 18) ? "unsafe" : "caution" }
     var drive: String { !water_visible || depth_high_in < 4 ? "ok" : depth_high_in >= 6 ? "unsafe" : "caution" }
@@ -310,7 +313,7 @@ enum PhotoChecker {
                 Attachment(cg)
             }.content
             let lo = max(0, min(r.depthLowIn, r.depthHighIn)), hi = max(r.depthLowIn, r.depthHighIn, 0)
-            let pc = PhotoCheck(water_visible: r.waterVisible, reference: r.reference, depth_low_in: r.waterVisible ? lo : 0, depth_high_in: r.waterVisible ? hi : 0, moving: r.moving, summary: r.summary)
+            let pc = PhotoCheck(water_visible: r.waterVisible, reference: r.reference, depth_low_in: r.waterVisible ? lo : 0, depth_high_in: r.waterVisible ? hi : 0, moving: r.moving, summary: r.summary, on_device: true)
             let ms = When.ms(since: t0)
             flog.notice("[Flood] photo check source=on-device ms=\(ms) water=\(pc.water_visible) depth_in=\(pc.depth_low_in)-\(pc.depth_high_in) moving=\(pc.moving, privacy: .public) walk=\(pc.walk, privacy: .public) drive=\(pc.drive, privacy: .public) ref=\(pc.reference, privacy: .public)")
             return .success((pc, ms))
@@ -372,7 +375,7 @@ struct PhotoCard: View {
         VStack(alignment: .leading, spacing: 10) {
             if let image { Image(uiImage: image).resizable().scaledToFit().clipShape(.rect(cornerRadius: 12)).frame(maxHeight: 220) }
             if check.water_visible {
-                Text("\(check.depth_low_in)–\(check.depth_high_in) in").font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(Theme.water)
+                Text("\(check.range) in").font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(Theme.water)
                 Text(check.reference).font(.headline).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("No flood water seen").font(.title2.bold())
@@ -383,7 +386,7 @@ struct PhotoCard: View {
                 verdict("car.fill", "Drive", check.drive)
                 if check.water_visible { Text(check.moving).font(.caption.weight(.bold)).foregroundStyle(.secondary) }
             }
-            Text("Depth: Gemini, from the photo. Walk/drive: NWS rule (6 in moving water knocks you down; 6 in stalls most cars).")
+            Text("Depth: \(check.on_device == true ? "the on-device model" : "Gemini"), from the photo. Walk/drive: NWS rule (6 in moving water knocks you down; 6 in stalls most cars).")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }

@@ -4,8 +4,8 @@ import SwiftUI
 // flood elevation lines for a box around it, while online, from FEMA's public National Flood Hazard Layer service, and
 // writes them in the pack's own file format (zones_<id>.json, bfe_<id>.json). Everything that reads a county pack
 // (the Depth tab, Ask, the zone polygons on the map) then reads it with no network.
-// What an area does NOT have: the offline street map, the road graph for routes, the ground grid. Ground for the
-// chosen spot is the 1 m lidar value looked up online and saved on the phone (Live.fetchGround).
+// It also saves a ground elevation grid for the box (USGS 3DEP), so depth = flood elevation - ground works anywhere in it.
+// What an area does NOT have: the offline street map and the road graph for routes.
 
 struct AreaInfo: Codable, Sendable, Identifiable, Hashable {
     let id: String
@@ -195,6 +195,26 @@ final class AreaManager {
             guard let g = f.geometry, let e = real(f.properties?.ELEV) else { continue }
             for c in g.lines where c.count >= 2 { lines.append(OutLine(e: e, v: f.properties?.V_DATUM ?? "", c: c)) }
         }
+        // Ground for the whole box: one raw grid from the USGS 3DEP elevation service (metres NAVD88, 32-bit floats),
+        // kept as the pack's own format (16-bit, 0.1 ft). Without it only the searched spot would have a ground level.
+        let side = 440
+        var grid: Data?
+        let eq: [String: String] = ["bbox": bbox.map { String(format: "%.5f", $0) }.joined(separator: ","), "bboxSR": "4326", "imageSR": "4326",
+                                    "size": "\(side),\(side)", "format": "bsq", "pixelType": "F32", "interpolation": "RSP_BilinearInterpolation", "f": "image"]
+        if let raw = await Live.get("https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage", eq, timeout: 90), raw.count >= side * side * 4 {
+            var out = Data(capacity: side * side * 2)
+            var good = 0
+            raw.withUnsafeBytes { p in
+                for i in 0 ..< side * side {
+                    let m = Float(bitPattern: UInt32(littleEndian: p.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self)))
+                    var v = Int16.min
+                    if m.isFinite, m > -500, m < 9000 { v = Int16(max(-32000, min(32000, (Double(m) * 3.28084 * 10).rounded()))); good += 1 }
+                    withUnsafeBytes(of: v.littleEndian) { out.append(contentsOf: $0) }
+                }
+            }
+            if good > side * side / 10 { grid = out }
+            flog.notice("[Flood] area ground grid \(side)x\(side): \(raw.count / 1024) KB, \(good) cells with a value")
+        } else { flog.error("[Flood] area ground grid not available") }
         let now = ISO8601DateFormatter().string(from: Date())
         let source = "FEMA National Flood Hazard Layer, \(service) layers 28 + 16, downloaded on this phone"
         do {
@@ -204,7 +224,15 @@ final class AreaManager {
             let ld = try JSONEncoder().encode(OutLines(fetched: now, source: source, lines: lines))
             try zd.write(to: tmp.appendingPathComponent("zones_\(id).json"))
             try ld.write(to: tmp.appendingPathComponent("bfe_\(id).json"))
-            return (zones.count, lines.count, zd.count + ld.count, zf.complete && (lf?.complete ?? true))
+            var extra = 0
+            if let grid {
+                let resM = Int(((bbox[3] - bbox[1]) * 110_540 / Double(side)).rounded())
+                let head: [String: Any] = ["w": side, "h": side, "bbox": bbox, "scale": 0.1, "res_m": resM, "fetched": now, "source": "USGS 3DEP elevation service, downloaded on this phone"]
+                try JSONSerialization.data(withJSONObject: head).write(to: tmp.appendingPathComponent("elev_\(id).json"))
+                try grid.write(to: tmp.appendingPathComponent("elev_\(id).bin"))
+                extra = grid.count
+            }
+            return (zones.count, lines.count, zd.count + ld.count + extra, zf.complete && (lf?.complete ?? true))
         } catch {
             flog.error("[Flood] area write failed: \((error as NSError).localizedDescription, privacy: .public)")
             return nil

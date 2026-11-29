@@ -106,6 +106,20 @@ enum Flood {
         return "Ground \(String(format: "%.1f", g.ft)) ft NAVD88 from \(g.source) (\(g.note)).\(upd)"
     }
 
+    /// The closest high-risk zone that carries a base flood elevation, within about 2 km.
+    static func nearestBFE(_ p: Pt, in data: RegionData?) -> (bfe: Double, zone: String, meters: Double)? {
+        guard let data else { return nil }
+        let pad = 0.02
+        var best: (bfe: Double, zone: String, meters: Double)?
+        for z in data.zones {
+            guard let b = z.bfe, z.risk == .high || z.risk == .high_coastal || z.risk == .floodway,
+                  p.x >= z.minX - pad, p.x <= z.maxX + pad, p.y >= z.minY - pad, p.y <= z.maxY + pad, let outer = z.rings.first else { continue }
+            let d = Geo.dist(p, toLine: outer)
+            if d < (best?.meters ?? 2000) { best = (b, z.zone, d) }
+        }
+        return best
+    }
+
     static func report(at p: Pt, label: String, data: RegionData?, gauges: GaugeFile?, liveGround: GroundElev?) -> FloodReport {
         let t0 = Date()
         let zone = data?.zone(at: p)
@@ -132,7 +146,16 @@ enum Flood {
         } else {
             let why: String
             if zone == nil { why = data == nil ? "This spot is outside the offline map pack." : "No FEMA flood zone polygon covers this spot." }
-            else if zone!.risk == .moderate || zone!.risk == .minimal { why = "FEMA does not set a flood elevation outside high-risk zones, so no depth is computed here." }
+            else if zone!.risk == .moderate || zone!.risk == .minimal {
+                // say what is true here, and where the nearest mapped flood elevation is
+                var t = zone!.risk == .moderate ? "Outside the 1% flood zone (zone \(zone!.zone), 0.2% chance a year). No base flood elevation is mapped at this spot."
+                                                : "Outside FEMA's flood zones (zone \(zone!.zone), minimal risk). No base flood elevation is mapped at this spot."
+                if let n = nearestBFE(p, in: data) {
+                    t += " The nearest mapped flood elevation is \(String(format: "%.0f", n.bfe)) ft (zone \(n.zone), \(Geo.miles(n.meters)) away)."
+                    if let g = ground { t += g.ft >= n.bfe ? " The ground here is \(String(format: "%.1f", g.ft)) ft, \(Depth.feet(g.ft - n.bfe)) above it." : " The ground here is \(String(format: "%.1f", g.ft)) ft, lower than that level, but FEMA maps this spot outside the 1% flood." }
+                }
+                why = t
+            }
             else if ground == nil { why = "No ground elevation for this spot." }
             else { why = "FEMA has not set a flood elevation here (zone \(zone!.zone))." }
             sc.append(Scenario(kind: .base, title: "FEMA 100-year flood (1% chance each year)", waterNAVD: nil, depthFt: nil, method: why,
