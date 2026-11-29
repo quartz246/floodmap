@@ -72,8 +72,12 @@ enum FirebaseCheck {
             return "round trip ok"
         }
         await step("Remote Config") {
-            let st = try await RemoteConfig.remoteConfig().fetchAndActivate()
-            return st == .successFetchedFromRemote ? "fetched and activated" : "fetched, no change"
+            // a real fetch from the server, not the 12-hour cache
+            let rc = RemoteConfig.remoteConfig()
+            let st = try await rc.fetch(withExpirationDuration: 0)
+            guard st == .success else { throw Problem(text: "fetch status \(st.rawValue)") }
+            let changed = try await rc.activate()
+            return "fetched from the server, " + (changed ? "new values activated" : "values unchanged") + ", model_cloud=\(rc["model_cloud"].stringValue)"
         }
         await step("App Check") {
             let t = try await AppCheck.appCheck().token(forcingRefresh: false)
