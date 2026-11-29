@@ -472,7 +472,8 @@ struct MapScreen: View {
         let sh = store.shelters?.value.shelters ?? []
         ZStack(alignment: .top) {
             if engine == "osm" {
-                MapLibreFloodMap(regions: loaded, femaTiles: fema, national: store.national?.value, spot: store.report?.coord,
+                MapLibreFloodMap(areaTick: Int(AreaManager.shared.progress * 50) + (AreaManager.shared.box == nil ? 0 : 1000),
+                                 regions: loaded, femaTiles: fema, national: store.national?.value, spot: store.report?.coord,
                                  gauges: gs, shelters: sh, route: Router.shared.current, recenterToken: recenter, inund: Router.shared.inundStates(),
                                  hiddenLayers: LayerPrefs.shared.hidden, zoom: Demo.zoom,
                                  onLongPress: { c in store.pinName = nil; store.spot = .pinned(c) },
@@ -541,6 +542,7 @@ struct MapScreen: View {
             VStack(spacing: 8) {
                 // Map view stays clean (owner): no safety buttons and no status line; the route card shows only once a route exists.
                 if let r = Router.shared.current { RouteCard(route: r, online: store.online, steps: { directions = true }) }
+                else if !AreaManager.shared.flying { AreaSaveCard(store: store) }
             }
             .padding(.horizontal, 10).padding(.bottom, 6)
         }

@@ -4,6 +4,8 @@ import MapLibre
 /// Step 2b: the flood map on MapLibre over the OSM basemap. Overlays are MapLibre sources/layers added on top
 /// of the basemap layers (z-order: basemap < FEMA raster / saved zones < alerts < route < gauges < shelters < spot).
 struct MapLibreFloodMap: UIViewRepresentable {
+    /// Changes while an area is being saved, so the map redraws the download box (read from AreaManager in sync).
+    var areaTick = 0
     let regions: [RegionData]
     let femaTiles: Bool
     let national: NationalFile?
@@ -143,6 +145,29 @@ struct MapLibreFloodMap: UIViewRepresentable {
             guard styleReady, let style = m.style else { return }
             let p = parent
             let t0 = Date()
+
+            // the area being saved for offline: its box, filling from the west as the download goes on
+            let am = AreaManager.shared
+            if changedKey("areabox", "\(am.box ?? [])|\(Int(am.progress * 50))") {
+                var feats: [MLNPolygonFeature] = []
+                if let b = am.box {
+                    let e = b[0] + (b[2] - b[0]) * am.progress
+                    if let f = Self.polygon([[Pt(x: b[0], y: b[1]), Pt(x: b[2], y: b[1]), Pt(x: b[2], y: b[3]), Pt(x: b[0], y: b[3]), Pt(x: b[0], y: b[1])]]) { f.attributes = ["part": "box"]; feats.append(f) }
+                    if let f = Self.polygon([[Pt(x: b[0], y: b[1]), Pt(x: e, y: b[1]), Pt(x: e, y: b[3]), Pt(x: b[0], y: b[3]), Pt(x: b[0], y: b[1])]]) { f.attributes = ["part": "done"]; feats.append(f) }
+                }
+                let src = setShape(style, "areabox", MLNShapeCollectionFeature(shapes: feats))
+                if style.layer(withIdentifier: "areabox-fill") == nil {
+                    let fill = MLNFillStyleLayer(identifier: "areabox-fill", source: src)
+                    fill.predicate = NSPredicate(format: "part == 'done'")
+                    fill.fillColor = Self.color(UIColor(Theme.orange)); fill.fillOpacity = NSExpression(forConstantValue: 0.18)
+                    addOverlay(style, fill)
+                    let line = MLNLineStyleLayer(identifier: "areabox-line", source: src)
+                    line.predicate = NSPredicate(format: "part == 'box'")
+                    line.lineColor = Self.color(UIColor(Theme.orange)); line.lineWidth = NSExpression(forConstantValue: 3)
+                    line.lineDashPattern = NSExpression(forConstantValue: [2, 2])
+                    addOverlay(style, line)
+                }
+            }
 
             // FEMA NFHL raster online (zones are drawn by FEMA only at 1:36,112+, so z11-13 ask for bigger images)
             if changedKey("fema", "\(p.femaTiles)") {

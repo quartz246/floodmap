@@ -105,7 +105,6 @@ struct MapSearchBar: View {
                         .background(.ultraThinMaterial, in: .capsule)
                 }.buttonStyle(.plain)
                 // a place outside the saved areas: one tap saves its flood zones on the phone
-                if store.report?.region == nil || (store.point.map { AreaManager.shared.needsUpdate($0) } ?? false) { AreaDownloadButton(store: store, compact: true) }
             }
         }
         .onChange(of: ui.dismissKeyboard) { _, _ in focused = false }
