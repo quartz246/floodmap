@@ -717,6 +717,8 @@ final class Mesh {
     var on: Bool = UserDefaults.standard.bool(forKey: "mesh.on") { didSet { UserDefaults.standard.set(on, forKey: "mesh.on"); on ? start() : stop() } }
     var offers: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "mesh.offers") ?? []) { didSet { UserDefaults.standard.set(Array(offers), forKey: "mesh.offers") } }
     private(set) var peers: [String] = []
+    /// True when every agent in reach is reached over Bluetooth only (no Wi-Fi link to any of them).
+    private(set) var viaBluetooth = false
     private(set) var cards: [MeshCard] = []
     /// Neighborhood chat, newest first, and who is around (approximate areas only).
     private(set) var posts: [MeshPost] = []
@@ -886,6 +888,7 @@ final class Mesh {
             if meet == nil { for m in openNeeds.suffix(3) where Date().timeIntervalSince1970 - m.at < 900 { send(m); flog.notice("[Flood] mesh need re-sent to a new agent id=\(m.id.prefix(8), privacy: .public)") } }
         }
         peers = names.sorted()
+        viaBluetooth = !names.isEmpty && mpcPeers.isEmpty && netPeers.isEmpty
         flog.notice("[Flood] mesh peers=\(names.count) \(names.sorted().joined(separator: ","), privacy: .public) (multipeer=\(self.mpcPeers.count) net=\(self.netPeers.count) ble=\(self.blePeers.count))")
     }
 
@@ -937,7 +940,9 @@ final class Mesh {
             }
             // backstop: a street never rides along in the need, whatever the model wrote
             let sum = d.value.summary.replacingOccurrences(of: #"\s+(at|on|in|near)\s+(\d+\s+)?[A-Z][a-z]+(\s[A-Z][a-z]+)?\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Pl|Place|Ct|Court)\b\.?"#, with: "", options: .regularExpression)
-            need = MeshNeed(category: d.value.category, item: d.value.item, urgency: d.value.urgency, summary: sum)
+            // a question goes out in the owner's own words: the model may sort it, it may not turn it into a statement
+            // (measured Nov 29: a question about a street went out as "Road blocked by flood.")
+            need = MeshNeed(category: d.value.category, item: d.value.item, urgency: d.value.urgency, summary: Self.isQuestion(t) ? t : sum)
             by = d.engine; engine = d.engine; ms = d.ms
         }
         var m = MeshMsg(id: UUID().uuidString, kind: "need", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970, need: need)
@@ -953,7 +958,8 @@ final class Mesh {
         told[m.id] = t.replacingOccurrences(of: #"^(This is|I am|I'm) a neighbor[,.]?\s*"#, with: "", options: .regularExpression).replacingOccurrences(of: #"\s*\b(at|on|in|near)\s+(\d+\s+)?[A-Z][a-z]+(\s[A-Z][a-z]+)?\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Pl|Place|Ct|Court)\b\.?,?"#, with: "", options: .regularExpression)
         openNeeds.append(m)
         if sos { sosIds.insert(m.id) }
-        say(.mine, "To all agents: \(sos ? "SOS · " : "")need \(need.item) · \(need.urgency). \(need.summary)" + (m.text.map { " · " + $0 } ?? ""), engine, ms)
+        let asks = !sos && Self.isQuestion(need.summary)
+        say(.mine, asks ? "To all agents: my owner asks: \(need.summary)" : "To all agents: \(sos ? "SOS · " : "")need \(need.item) · \(need.urgency). \(need.summary)" + (m.text.map { " · " + $0 } ?? ""), engine, ms)
         if peers.isEmpty { say(.tool, "no agent in reach yet") }
         flog.notice("[Flood] mesh need id=\(m.id.prefix(8), privacy: .public) cat=\(need.category, privacy: .public) item=\(need.item, privacy: .public) urgency=\(need.urgency, privacy: .public) parsed_by=\(by, privacy: .public) peers=\(self.peers.count) ms=\(When.ms(since: t0))")
         uplink(m, store: store)
@@ -991,7 +997,7 @@ final class Mesh {
             guard m.from != myId, let need = m.need else { return }
             flog.notice("[Flood] mesh need received id=\(m.id.prefix(8), privacy: .public) cat=\(need.category, privacy: .public) hops=\(m.hops) from=\(m.from, privacy: .public)")
             uplink(m, store: store)
-            say(.other(m.from), "Need \(need.item) · \(need.urgency). \(need.summary)" + (m.text.map { " · " + $0 } ?? ""))
+            say(.other(m.from), Self.isQuestion(need.summary) ? "Asks: \(need.summary)" : "Need \(need.item) · \(need.urgency). \(need.summary)" + (m.text.map { " · " + $0 } ?? ""))
             if need.category == "rescue" {
                 // A rescue call is carried, never answered with a guess.
                 var r = MeshMsg(id: UUID().uuidString, kind: "agent", from: myId, ttl: 4, hops: 0, at: Date().timeIntervalSince1970, replyTo: m.id, to: m.from,
@@ -1217,7 +1223,7 @@ struct NeighborsView: View {
             HStack(spacing: 6) {
                 if mesh.on, !mesh.peers.isEmpty {
                     ForEach(mesh.peers.sorted { (letters[$0] ?? 99) < (letters[$1] ?? 99) }, id: \.self) { badge($0, size: 24) }
-                    Text("\(mesh.peers.count) agent\(mesh.peers.count == 1 ? "" : "s") nearby").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.safe)
+                    Text("\(mesh.peers.count) agent\(mesh.peers.count == 1 ? "" : "s") nearby" + (mesh.viaBluetooth ? " · over Bluetooth" : "")).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.safe)
                 } else {
                     Text(!mesh.on ? "Off. Switch on to talk to agents on phones nearby." : "Looking for agents nearby…").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted)
                 }

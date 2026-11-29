@@ -461,7 +461,7 @@ object Mesh {
                 ) { Rules.need(t) }
                 if (d != null) {
                     if (d.s("kind") == "report" && !isQuestion(t)) { busy = false; lastAsk = 0; post(t, logged = true); return }
-                    need = MeshNeed(d.s("category").ifEmpty { "other" }, d.s("item").ifEmpty { t.take(40) }, d.s("urgency").ifEmpty { "today" }, PrivacyGuard.noStreet(d.s("summary").ifEmpty { t }))
+                    need = MeshNeed(d.s("category").ifEmpty { "other" }, d.s("item").ifEmpty { t.take(40) }, d.s("urgency").ifEmpty { "today" }, if (isQuestion(t)) t else PrivacyGuard.noStreet(d.s("summary").ifEmpty { t }))      // a question goes out in the owner's own words
                     engine = d.engine; ms = d.ms
                 }
             }
@@ -474,7 +474,7 @@ object Mesh {
             seen.add(m.id); send(m)
             told[m.id] = PrivacyGuard.noStreet(t)
             openNeeds.add(m)
-            say("mine", "To all agents: ${if (sos) "SOS · " else ""}need ${need.item} · ${need.urgency}. ${need.summary}" + (extra?.let { " · $it" } ?: ""), engine, ms)
+            say("mine", if (!sos && isQuestion(need.summary)) "To all agents: my owner asks: ${need.summary}" else "To all agents: ${if (sos) "SOS · " else ""}need ${need.item} · ${need.urgency}. ${need.summary}" + (extra?.let { " · $it" } ?: ""), engine, ms)
             if (peers.isEmpty()) say("tool", "no agent in reach yet")
             flog.notice("[Flood] mesh need id=${m.id.take(8)} cat=${need.category} item=${need.item} urgency=${need.urgency} parsed_by=${engine.ifEmpty { "owner's words" }} peers=${peers.size} ms=${When.ms(t0)}")
             uplink(m)
@@ -530,7 +530,7 @@ object Mesh {
                 if (m.from == myId) return
                 flog.notice("[Flood] mesh need received id=${m.id.take(8)} cat=${need.category} hops=${m.hops} from=${m.from}")
                 uplink(m)
-                say(m.from, "Need ${need.item} · ${need.urgency}. ${need.summary}" + (m.text?.let { " · $it" } ?: ""))
+                say(m.from, if (isQuestion(need.summary)) "Asks: ${need.summary}" else "Need ${need.item} · ${need.urgency}. ${need.summary}" + (m.text?.let { " · $it" } ?: ""))
                 if (need.category == "rescue") {
                     // A rescue call is carried, never answered with a guess.
                     val r = MeshMsg(id = UUID.randomUUID().toString(), kind = "agent", tag = "ack", from = myId, ttl = 4, hops = 0, at = now(), replyTo = m.id, to = m.from,
