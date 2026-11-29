@@ -114,6 +114,7 @@ object Demo {
             // Agents: FLOOD_DEMO_MESH=1 switches the agent on; _MESH_POST="a|b" are the owner's reports; _MESH_ASK / _MESH_SOS
             // are sent once an agent is in reach (or after 20 s); _MESH_PACE and _MESH_ROUTE as on the iPhone;
             // FLOOD_DEMO_AGENT_ANSWERS=0|1 sets "my agent may answer others"; FLOOD_DEMO_SETTINGS=1 opens Settings.
+            if (s("FLOOD_DEMO_FIREBASE_CHECK") == "1") { withContext(Dispatchers.Main) { UI.tab = 4; UI.settings = true }; delay(3000); FirebaseCheck.run() }
             s("FLOOD_DEMO_AGENT_ANSWERS")?.let { Mesh.setShare(Store.ctx, it != "0") }
             if (s("FLOOD_DEMO_SETTINGS") == "1") withContext(Dispatchers.Main) { UI.tab = 4; UI.settings = true }
             if (s("FLOOD_DEMO_MESH") == "1") {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import kotlinx.coroutines.launch
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -51,6 +52,11 @@ fun SettingsScreen(requestLocation: () -> Unit) {
                 Button(onClick = { UI.picking = true }) { Text("Choose a place", color = Color.White) }
                 OutlinedButton(onClick = { if (Store.hasLocationPermission) Store.chooseSpot(Spot.Gps) else requestLocation() }) { Text("Use where I am") }
             }
+        }
+
+        Section("Firebase on this phone", "Every Firebase product the app uses, called for real from this phone.") {
+            Button(onClick = { App.scope.launch { FirebaseCheck.run() } }) { Text("Run the Firebase check", color = Color.White) }
+            for (r in FirebaseCheck.rows) Text("${if (r.ok) "PASS" else "FAIL"} · ${r.name} · ${r.detail} · ${r.ms} ms", color = if (r.ok) Color(0xFF30D158) else Color(0xFFFF9F0A), fontSize = 13.sp)
         }
 
         Section("My agent", "Your agent only ever passes on what you reported, with names, numbers and addresses taken out. It never says where you are.") {
