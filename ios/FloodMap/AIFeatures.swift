@@ -198,7 +198,7 @@ struct AdviceCard: View {
                 Image(systemName: result.online ? "dot.radiowaves.left.and.right" : "internaldrive").font(.caption.weight(.bold))
                 Text((result.online ? "LIVE DATA" : "SAVED DATA") + (result.asOf.map { " · as of \(When.short($0)) (\(When.age($0)))" } ?? ""))
                     .font(.caption.weight(.bold))
-            }.foregroundStyle(result.online ? .cyan : .orange)
+            }.foregroundStyle(result.online ? Theme.orange : .orange)
             Text(a.decision.uppercased()).font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(color)
             Text(a.advice).font(.title3).fixedSize(horizontal: false, vertical: true)
             if let r = result.raisedFrom {
@@ -332,7 +332,7 @@ struct PhotoCard: View {
         VStack(alignment: .leading, spacing: 10) {
             if let image { Image(uiImage: image).resizable().scaledToFit().clipShape(.rect(cornerRadius: 12)).frame(maxHeight: 220) }
             if check.water_visible {
-                Text("\(check.depth_low_in)–\(check.depth_high_in) in").font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(.cyan)
+                Text("\(check.depth_low_in)–\(check.depth_high_in) in").font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(Theme.water)
                 Text(check.reference).font(.headline).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("No flood water seen").font(.title2.bold())
@@ -380,7 +380,7 @@ struct ToolTrace: View {
             }
             FlowChips(items: tools)
         }
-        .foregroundStyle(.cyan)
+        .foregroundStyle(Theme.orange)
     }
 }
 

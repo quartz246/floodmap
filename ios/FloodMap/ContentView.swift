@@ -2,7 +2,7 @@ import SwiftUI
 import MapKit
 
 extension Color {
-    static let card = Color(white: 0.11)
+    static let card = Theme.ink2
     static let warn = Color(red: 1, green: 0.27, blue: 0.23)
 }
 
@@ -31,7 +31,7 @@ struct ContentView: View {
                 Tab("Agents", systemImage: "point.3.connected.trianglepath.dotted", value: 4) { NeighborsView(store: store) }
             }
         }
-        .background(Color.black)
+        .background(Theme.ink)
         .overlay(alignment: .top) { DemoOverlay(online: store.online).padding(.top, store.online ? 52 : 70) }
         .sheet(isPresented: $picking) { PlacePicker(store: store) }
         .onChange(of: MapUI.shared.demoDepthSearch) { _, q in if q != nil { tab = 1; picking = true } }
@@ -73,7 +73,7 @@ struct DemoOverlay: View {
                     .padding(.horizontal, 12).padding(.vertical, 5).background(Color.yellow, in: .capsule)
             }
             if d.offlineTag && !online {
-                Label("Airplane Mode · no network", systemImage: "airplane").font(.caption.weight(.bold)).foregroundStyle(.white)
+                Label("No connection", systemImage: "antenna.radiowaves.left.and.right.slash").font(.caption.weight(.bold)).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.7), in: .capsule)
             }
             if let c = d.caption {
@@ -108,7 +108,7 @@ struct StatusBanner: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
             HStack(spacing: 10) {
-                Image(systemName: store.online ? "wifi" : "wifi.slash").font(.headline.weight(.bold))
+                Image(systemName: store.online ? "wifi" : "antenna.radiowaves.left.and.right.slash").font(.headline.weight(.bold))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(store.online ? "ONLINE" : "OFFLINE").font(store.online ? .headline.weight(.heavy) : .title2.weight(.black))
                     Text(subtitle(ctx.date)).font(store.online ? .caption.weight(.semibold) : .subheadline.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7)
@@ -116,8 +116,8 @@ struct StatusBanner: View {
                 Spacer()
             }
             .padding(.horizontal, 16).padding(.vertical, store.online ? 8 : 12)
-            .foregroundStyle(store.online ? Color.white : Color.black)
-            .background(store.online ? Color(white: 0.16) : Color.yellow)
+            .foregroundStyle(store.online ? Color.white : Theme.ink)
+            .background(store.online ? Theme.ink2 : Theme.offline)
         }
     }
     func subtitle(_ now: Date) -> String {
@@ -172,7 +172,7 @@ struct HereView: View {
                 }
                 .padding(16)
             }
-            .background(Color.black)
+            .background(Theme.ink)
             // "Get me to safety" always fully visible above the tab bar
             .safeAreaInset(edge: .bottom) {
                 if store.report != nil {

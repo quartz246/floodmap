@@ -314,11 +314,11 @@ struct MapLibreFloodMap: UIViewRepresentable {
                 let rk = setShape(style, "route-risky", MLNShapeCollectionFeature(shapes: risky))
                 if style.layer(withIdentifier: "route-line") == nil {
                     let casing = MLNLineStyleLayer(identifier: "route-casing", source: rs)
-                    casing.lineColor = Self.color(.black); casing.lineWidth = NSExpression(forConstantValue: 9); casing.lineOpacity = NSExpression(forConstantValue: 0.6)
+                    casing.lineColor = Self.color(.white); casing.lineWidth = NSExpression(forConstantValue: 13); casing.lineOpacity = NSExpression(forConstantValue: 1)
                     casing.lineCap = NSExpression(forConstantValue: "round"); casing.lineJoin = NSExpression(forConstantValue: "round")
                     style.addLayer(casing)
                     let line = MLNLineStyleLayer(identifier: "route-line", source: rs)
-                    line.lineColor = Self.color(UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 1)); line.lineWidth = NSExpression(forConstantValue: 6)
+                    line.lineColor = Self.color(UIColor(red: 1, green: 0.353, blue: 0.122, alpha: 1)); line.lineWidth = NSExpression(forConstantValue: 8)
                     line.lineCap = NSExpression(forConstantValue: "round"); line.lineJoin = NSExpression(forConstantValue: "round")
                     style.addLayer(line)
                     let sl = MLNSymbolStyleLayer(identifier: "route-label", source: rs)
@@ -329,7 +329,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     sl.textAllowsOverlap = NSExpression(forConstantValue: true)
                     style.addLayer(sl)
                     let rl = MLNLineStyleLayer(identifier: "route-risky", source: rk)
-                    rl.lineColor = Self.color(UIColor(red: 1, green: 0.45, blue: 0.1, alpha: 1)); rl.lineWidth = NSExpression(forConstantValue: 7)
+                    rl.lineColor = Self.color(UIColor(red: 1, green: 0.84, blue: 0.04, alpha: 1)); rl.lineWidth = NSExpression(forConstantValue: 8)
                     rl.lineCap = NSExpression(forConstantValue: "round")
                     style.addLayer(rl)
                 }

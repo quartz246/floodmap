@@ -55,6 +55,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.viabox.floodmap.ig67b1
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "HighGround uses your location to tell you which flood zone you are in, how deep water could get where you stand, and where the nearest shelter is. Your location stays on this iPhone."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "HighGround listens while you hold the talk button, so you can ask about flood risk hands-free."

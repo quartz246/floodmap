@@ -136,7 +136,7 @@ struct AskView: View {
                             ModelStrip(online: store.online)
                             if lines.isEmpty {
                                 VStack(alignment: .leading, spacing: 8) {
-                                    Image(systemName: "water.waves").font(.system(size: 44)).foregroundStyle(.cyan)
+                                    Image(systemName: "water.waves").font(.system(size: 44)).foregroundStyle(Theme.water)
                                     Text("Ask about flooding here").font(.title2.bold())
                                     Text("Answers use the data on this phone.")
                                         .font(.body).foregroundStyle(.secondary)
@@ -158,7 +158,7 @@ struct AskView: View {
                             ForEach(Self.examples, id: \.self) { q in
                                 Button { send(q) } label: {
                                     Text(q).font(.headline).padding(.horizontal, 16).frame(minHeight: 48)
-                                        .background(Color.card, in: .capsule).overlay(Capsule().stroke(Color.cyan.opacity(0.5), lineWidth: 1))
+                                        .background(Color.card, in: .capsule).overlay(Capsule().stroke(Theme.orange.opacity(0.5), lineWidth: 1))
                                 }
                                 .buttonStyle(.plain).disabled(busy)
                             }
@@ -181,11 +181,11 @@ struct AskView: View {
                 HStack(spacing: 10) {
                     Button { makePlan() } label: {
                         Label("Make my plan", systemImage: "checklist").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Color.cyan.opacity(0.18), in: .capsule).overlay(Capsule().stroke(Color.cyan.opacity(0.6), lineWidth: 1))
+                            .background(Theme.orange.opacity(0.18), in: .capsule).overlay(Capsule().stroke(Theme.orange.opacity(0.6), lineWidth: 1))
                     }.buttonStyle(.plain).disabled(busy)
                     PhotosPicker(selection: $pick, matching: .images) {
                         Label("Check a photo", systemImage: "camera.viewfinder").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Color.cyan.opacity(0.18), in: .capsule).overlay(Capsule().stroke(Color.cyan.opacity(0.6), lineWidth: 1))
+                            .background(Theme.orange.opacity(0.18), in: .capsule).overlay(Capsule().stroke(Theme.orange.opacity(0.6), lineWidth: 1))
                     }.buttonStyle(.plain).disabled(busy)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 6)
@@ -202,7 +202,7 @@ struct AskView: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 10)
                 if listener.listening || listener.error != nil {
-                    Text(listener.error ?? (listener.transcript.isEmpty ? "Listening…" : listener.transcript)).font(.headline).foregroundStyle(listener.error == nil ? .cyan : .orange).padding(.bottom, 8)
+                    Text(listener.error ?? (listener.transcript.isEmpty ? "Listening…" : listener.transcript)).font(.headline).foregroundStyle(listener.error == nil ? Theme.orange : .orange).padding(.bottom, 8)
                 }
             }
             .navigationTitle("Ask")
@@ -262,7 +262,7 @@ struct Bubble: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "water.waves").font(.headline).foregroundStyle(.black)
-                        .frame(width: 30, height: 30).background(Color.cyan, in: .circle)
+                        .frame(width: 30, height: 30).background(Theme.orange, in: .circle)
                     if let s = line.source { SourceBadge(source: s, ms: line.ms, model: line.model) }
                     Spacer()
                 }
@@ -274,7 +274,7 @@ struct Bubble: View {
                     PhotoCard(image: nil, check: pc)
                 } else {
                     if let key = keyNumber(line.text) {
-                        Text(key).font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(.cyan)
+                        Text(key).font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(Theme.orange)
                     }
                     Text(line.text).font(.title3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
@@ -322,7 +322,7 @@ struct ModelStrip: View {
     var body: some View {
         let device = modeRaw == AskMode.device.rawValue
         HStack(spacing: 8) {
-            Image(systemName: device ? "iphone" : online ? "cloud.fill" : "airplane").foregroundStyle(device ? .green : online ? .blue : .orange)
+            Image(systemName: device ? "iphone" : online ? "cloud.fill" : "antenna.radiowaves.left.and.right.slash").foregroundStyle(device ? .green : online ? .blue : .orange)
             Text(device ? "On device · Firebase AI Logic · the offline path, chosen in settings" : online ? "Online · answers from Gemini via Firebase AI Logic" : "Offline · \(Assistant.modelStatus())")
                 .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
         }
@@ -337,11 +337,11 @@ struct Thinking: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                ProgressView().tint(.cyan)
+                ProgressView().tint(Theme.orange)
                 Text(label).font(.headline).foregroundStyle(.secondary)
             }
             ForEach(Array(tools.enumerated()), id: \.offset) { _, t in
-                Label("calling \(t)…", systemImage: "function").font(.subheadline.monospaced()).foregroundStyle(.cyan)
+                Label("calling \(t)…", systemImage: "function").font(.subheadline.monospaced()).foregroundStyle(Theme.orange)
             }
         }
         .padding(14).background(Color.card, in: .rect(cornerRadius: 20))

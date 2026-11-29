@@ -20,7 +20,7 @@ struct WaterCard: View {
             }
             Text(s?.title ?? "").font(.subheadline.weight(.semibold))
             if let d {
-                Text(d > 0.05 ? Depth.feet(d) : "Dry").font(.system(size: 56, weight: .black)).foregroundStyle(d > 0.05 ? Color.cyan : .green)
+                Text(d > 0.05 ? Depth.feet(d) : "Dry").font(.system(size: 56, weight: .black)).foregroundStyle(d > 0.05 ? Theme.water : .green)
                     .accessibilityLabel(Depth.phrase(d))
                 Text(d > 0.05 ? Depth.onAdult(d).prefix(1).uppercased() + String(Depth.onAdult(d).dropFirst()) + " (5'9\")" : "Water stays \(Depth.feet(-d)) below this spot")
                     .font(.title2.weight(.bold))

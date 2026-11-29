@@ -11,7 +11,7 @@ struct FloodMapApp: App {
         Cloud.configure()
     }
     var body: some Scene {
-        WindowGroup { ContentView().preferredColorScheme(.dark) }
+        WindowGroup { ContentView().preferredColorScheme(.dark).tint(Theme.orange) }
     }
 }
 

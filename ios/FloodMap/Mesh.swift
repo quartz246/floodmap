@@ -1113,48 +1113,99 @@ final class Mesh {
 struct NeighborsView: View {
     let store: Store
     @State private var mesh = Mesh.shared
+    @State private var router = Router.shared
     @State private var text = ""
     @State private var showSettings = false
 
-    /// "Gemini · Firebase AI Logic · 1.2 s" under a line a model produced.
-    func engineTag(_ l: AgentLine) -> some View {
+    /// Other agents are shown as Agent A, B, C… in the order they first speak (the raw ids stay in Settings and logs).
+    var letters: [String: Int] {
+        var m: [String: Int] = [:]
+        for l in mesh.log { if case .other(let id) = l.who, m[id] == nil { m[id] = m.count } }
+        for id in mesh.peers where m[id] == nil { m[id] = m.count }
+        return m
+    }
+    func letter(_ id: String) -> String { let i = letters[id] ?? 0; return String(UnicodeScalar(UInt8(65 + i % 26))) }
+    func color(_ id: String) -> Color { Theme.agents[(letters[id] ?? 0) % Theme.agents.count] }
+    /// Replace raw agent ids in a line with "Agent A".
+    func named(_ t: String) -> String { var s = t; for id in letters.keys { s = s.replacingOccurrences(of: id, with: "Agent " + letter(id)) }; return s }
+
+    func badge(_ id: String, size: CGFloat = 26) -> some View {
+        Text(letter(id)).font(.system(size: size * 0.46, weight: .heavy)).foregroundStyle(.white)
+            .frame(width: size, height: size).background(color(id), in: .circle)
+    }
+
+    /// "On this phone · Firebase AI Logic · 1.6 s" under a line a model produced.
+    func engineTag(_ l: AgentLine, onDark: Bool) -> some View {
         HStack(spacing: 4) {
-            Image(systemName: l.engine == "Gemini" ? "cloud.fill" : "iphone").font(.system(size: 9, weight: .bold))
-            Text("\(l.engine) · Firebase AI Logic · " + String(format: "%.1f s", Double(l.ms) / 1000)).font(.system(size: 10, weight: .bold))
+            Image(systemName: l.engine == "Gemini" ? "cloud.fill" : "bolt.fill").font(.system(size: 10, weight: .bold))
+            Text((l.engine == "Gemini" ? "Gemini" : "On this phone") + " · Firebase AI Logic · " + String(format: "%.1f s", Double(l.ms) / 1000)).font(.system(size: 11, weight: .bold))
         }
-        .foregroundStyle(l.engine == "Gemini" ? Color.orange : Color.green)
+        .foregroundStyle(onDark ? Color.white.opacity(0.9) : (l.engine == "Gemini" ? Theme.water : Theme.safe))
+    }
+
+    /// A tool step as a small pill with an icon, in words.
+    func pill(_ l: AgentLine) -> (icon: String, text: String) {
+        let t = named(l.text)
+        if t.hasPrefix("check_shelter → ") { let r = t.dropFirst(16).split(separator: "·").map { $0.trimmingCharacters(in: .whitespaces) }; return ("house.fill", "Shelter checked" + (r.count > 1 ? " · " + r[1] : "")) }
+        if t.hasPrefix("route → ") { return ("figure.walk", "Route found · " + t.dropFirst(8)) }
+        if t.hasPrefix("check_my_owner's_reports → ") { return ("doc.text.magnifyingglass", "Checked my reports · " + t.dropFirst(27)) }
+        if t.hasPrefix("privacy") { return ("lock.fill", t.replacingOccurrences(of: "privacy · ", with: "").capitalizedFirst) }
+        if t.contains("Firestore") { return ("icloud.and.arrow.up.fill", t.capitalizedFirst) }
+        if t.hasPrefix("SOS carried") { return ("dot.radiowaves.left.and.right", t) }
+        return ("checkmark.circle.fill", t.capitalizedFirst)
     }
 
     @ViewBuilder func line(_ l: AgentLine) -> some View {
         switch l.who {
         case .tool:
-            HStack(spacing: 6) {
-                Image(systemName: "gearshape.fill").font(.caption2)
-                Text(l.text).font(.caption.monospaced())
-                if !l.engine.isEmpty { engineTag(l) }
-            }
-            .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 1)
+            let p = pill(l)
+            Label(p.text, systemImage: p.icon).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12).padding(.vertical, 7).background(.white, in: .capsule)
+                .shadow(color: Theme.ink.opacity(0.08), radius: 3, y: 1)
+                .frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 1)
         case .owner:
-            Text(l.text).font(.subheadline).padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Color.white.opacity(0.14), in: .rect(cornerRadius: 14))
-                .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 50)
-                .overlay(alignment: .topTrailing) { Text("YOU").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary).offset(y: -11) }
-                .padding(.top, 10)
+            Text(l.text).font(.system(size: 16)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Theme.ink, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
+                .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 56)
         case .mine:
-            VStack(alignment: .trailing, spacing: 3) {
-                Text("YOUR AGENT").font(.system(size: 9, weight: .bold)).foregroundStyle(.cyan)
-                Text(l.text).font(.subheadline).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(Color.cyan.opacity(0.22), in: .rect(cornerRadius: 14))
-                if !l.engine.isEmpty { engineTag(l) }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(named(l.text)).font(.system(size: 16)).fixedSize(horizontal: false, vertical: true)
+                if !l.engine.isEmpty { engineTag(l, onDark: true) }
             }
-            .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 36)
+            .foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 10)
+            .background(Theme.orange, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
+            .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 44)
         case .other(let id):
-            VStack(alignment: .leading, spacing: 3) {
-                Text("\(id)'S AGENT").font(.system(size: 9, weight: .bold)).foregroundStyle(.orange)
-                Text(l.text).font(.subheadline).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(Color.orange.opacity(0.18), in: .rect(cornerRadius: 14))
+            HStack(alignment: .bottom, spacing: 8) {
+                badge(id)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("AGENT " + letter(id)).font(.system(size: 11, weight: .heavy)).foregroundStyle(color(id))
+                    Text(named(l.text)).font(.system(size: 16)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(.white, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 6, bottomTrailingRadius: 20, topTrailingRadius: 20))
+                .shadow(color: Theme.ink.opacity(0.08), radius: 4, y: 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 36)
+        }
+    }
+
+    var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Agents").font(Theme.headline(36)).foregroundStyle(Theme.ink)
+                Spacer()
+                Toggle("Agent mesh", isOn: Bindable(mesh).on).labelsHidden().tint(Theme.orange)
+            }
+            HStack(spacing: 6) {
+                if mesh.on, !mesh.peers.isEmpty {
+                    ForEach(mesh.peers.sorted { (letters[$0] ?? 99) < (letters[$1] ?? 99) }, id: \.self) { badge($0, size: 24) }
+                    Text("\(mesh.peers.count) agent\(mesh.peers.count == 1 ? "" : "s") nearby").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.safe)
+                } else {
+                    Text(!mesh.on ? "Off. Switch on to talk to agents on phones nearby." : "Looking for agents nearby…").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted)
+                }
+            }
         }
     }
 
@@ -1163,42 +1214,27 @@ struct NeighborsView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        Toggle(isOn: Bindable(mesh).on) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Agent mesh").font(.headline)
-                                Text(!mesh.on ? "Phone to phone. No internet needed." : mesh.peers.isEmpty ? "Looking for agents nearby…" : "\(mesh.peers.count) agent\(mesh.peers.count == 1 ? "" : "s") in reach · yours is \(mesh.myId)")
-                                    .font(.caption.weight(.semibold)).foregroundStyle(mesh.on && !mesh.peers.isEmpty ? Color.green : Color.secondary)
-                            }
-                        }
-                        .padding(14).background(Color.card, in: .rect(cornerRadius: 16))
-
+                        header
                         if mesh.on {
-                            NeighborMap(me: store.point, neighbors: mesh.neighbors.values.sorted { $0.id < $1.id }, posts: Array(mesh.posts.prefix(8)), meet: mesh.meet)
-                                .frame(height: 210).clipShape(.rect(cornerRadius: 16))
-                                .overlay(alignment: .bottomLeading) {
-                                    Label("Area only, never your address", systemImage: "lock.shield.fill")
-                                        .font(.caption2.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 5).background(.black.opacity(0.65), in: .capsule).padding(8)
-                                }
-
-                            if let b = mesh.brief {
-                                HStack(alignment: .top, spacing: 8) {
-                                    Image(systemName: "sparkles").foregroundStyle(.cyan)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text("AROUND YOU · " + mesh.briefSource.uppercased()).font(.system(size: 9, weight: .bold)).foregroundStyle(.cyan)
-                                        Text(b.headline).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                                        ForEach(Array(b.points.prefix(3).enumerated()), id: \.offset) { _, pt in Text("• " + pt).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                                    }
-                                }
-                                .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: .rect(cornerRadius: 14))
+                            if let hero = mesh.cards.first(where: { $0.kind == .meetup }) { card(hero) }
+                            else {
+                                NeighborMap(me: store.point, neighbors: mesh.neighbors.values.sorted { $0.id < $1.id }, posts: Array(mesh.posts.prefix(8)), meet: mesh.meet)
+                                    .frame(height: 170).clipShape(.rect(cornerRadius: 22))
                             }
-
+                            if let b = mesh.brief {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("AROUND YOU").font(.system(size: 11, weight: .heavy)).foregroundStyle(Theme.orange)
+                                    Text(b.headline).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                                    ForEach(Array(b.points.prefix(3).enumerated()), id: \.offset) { _, pt in Text("• " + pt).font(.system(size: 14)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
+                                }
+                                .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.white, in: .rect(cornerRadius: 20))
+                            }
                             if mesh.log.isEmpty {
                                 Text("Tell your agent what is going on. It talks to the other agents for you.")
-                                    .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 18)
+                                    .font(.system(size: 16)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 18)
                             }
                             ForEach(mesh.log) { l in line(l).id(l.id) }
-                            ForEach(mesh.cards.filter { $0.kind == .meetup || $0.kind == .info }) { c in card(c) }
-
+                            ForEach(mesh.cards.filter { $0.kind == .info }) { c in card(c) }
                             Color.clear.frame(height: 1).id("end")
                         }
                     }
@@ -1207,47 +1243,68 @@ struct NeighborsView: View {
                 .onChange(of: mesh.log.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
                 .onChange(of: mesh.cards) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             }
+            .background(Theme.warm)
             .safeAreaInset(edge: .bottom) {
                 if mesh.on {
-                    HStack(spacing: 8) {
-                        TextField("Tell your agent…", text: $text, axis: .vertical).lineLimit(1...3)
-                            .padding(12).background(Color.white.opacity(0.10), in: .rect(cornerRadius: 14))
-                        Button { let t = text; text = ""; Task { await mesh.ask(t, store: store) } } label: { Image(systemName: mesh.busy ? "ellipsis.circle.fill" : "arrow.up.circle.fill").font(.system(size: 36)) }
+                    HStack(spacing: 10) {
+                        HStack {
+                            TextField("Tell your agent…", text: $text, axis: .vertical).lineLimit(1...3).foregroundStyle(Theme.ink)
+                            Button { let t = text; text = ""; Task { await mesh.ask(t, store: store) } } label: {
+                                Image(systemName: mesh.busy ? "ellipsis.circle.fill" : "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(Theme.orange)
+                            }
                             .disabled(mesh.busy || text.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6).background(Theme.sand, in: .capsule)
                         Button { let t = text; text = ""; Task { await mesh.ask(t.isEmpty ? "I am stuck and the water is rising. I need help getting out." : t, sos: true, store: store) } } label: {
-                            Text("SOS").font(.headline).padding(.horizontal, 12).frame(minHeight: 40)
-                        }.buttonStyle(.borderedProminent).tint(.red).disabled(mesh.busy)
+                            Text("SOS").font(.system(size: 18, weight: .black)).foregroundStyle(.white)
+                                .frame(width: 64, height: 64).background(Theme.sos, in: .circle)
+                                .shadow(color: Theme.sos.opacity(0.4), radius: 8, y: 4)
+                        }
+                        .disabled(mesh.busy).accessibilityLabel("SOS")
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8).background(.bar)
+                    .padding(.horizontal, 14).padding(.vertical, 10).background(.white)
                 }
             }
-            .navigationTitle("Agents")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showSettings = true } label: { Image(systemName: "gearshape.fill") }.accessibilityLabel("Settings") } }
-            .sheet(isPresented: $showSettings) { SettingsView(store: store) }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showSettings = true } label: { Image(systemName: "gearshape.fill").foregroundStyle(Theme.ink) }.accessibilityLabel("Settings") } }
+            .toolbarBackground(Theme.warm, for: .navigationBar)
+            .sheet(isPresented: $showSettings) { SettingsView(store: store).environment(\.colorScheme, .dark) }
             .onChange(of: mesh.demoShowSettings) { _, v in showSettings = v }
         }
+        .environment(\.colorScheme, .light)
     }
 
+    /// The answer is the hero: a solid card, the place in big type, one line why, the walk on a small map. Tap opens the map.
     @ViewBuilder func card(_ c: MeshCard) -> some View {
-        let color: Color = c.kind == .meetup ? .green : .orange
-        VStack(alignment: .leading, spacing: 8) {
-            Text(c.kind == .meetup ? "YOUR AGENT WORKED OUT" : "YOUR AGENT")
-                .font(.caption.weight(.bold)).foregroundStyle(color)
-            Text(c.title).font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
-            Text(c.detail).font(.body).fixedSize(horizontal: false, vertical: true)
-            if !c.status.isEmpty { Text(c.status).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            if c.kind == .meetup, c.status.contains("on foot") {
-                Label("Tap to see the route on the map", systemImage: "map.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.cyan)
+        let hero = c.kind == .meetup
+        let walk = hero && c.status.contains("on foot")
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(hero ? "YOUR AGENT WORKED IT OUT" : "YOUR AGENT").font(.system(size: 12, weight: .heavy)).tracking(1).foregroundStyle(hero ? Theme.orange : Theme.offline)
+                Text(c.title).font(Theme.headline(hero ? 32 : 24)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                Text(named(c.detail)).font(.system(size: 15)).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(18)
+            if walk, let r = router.current { RouteThumb(route: r).frame(height: 170) }
+            if !c.status.isEmpty {
+                HStack {
+                    Text(c.status).font(.system(size: 15, weight: .heavy)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    if walk { Text("Map").font(.system(size: 15, weight: .heavy)).foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 9).background(Theme.orange, in: .capsule) }
+                }
+                .padding(18)
             }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.card, in: .rect(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(color.opacity(0.5), lineWidth: 1))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(hero ? Theme.ink : Theme.ink2, in: .rect(cornerRadius: 24))
+        .clipShape(.rect(cornerRadius: 24))
         // the whole card is the button: "Go to <shelter>" opens the Map on the route around the water
-        .contentShape(.rect(cornerRadius: 16))
-        .onTapGesture { if c.kind == .meetup, c.status.contains("on foot") { MapUI.shared.goTab = 0; MapUI.shared.refitRoute(seconds: 1.0) } }
+        .contentShape(.rect(cornerRadius: 24))
+        .onTapGesture { if walk { MapUI.shared.goTab = 0; MapUI.shared.refitRoute(seconds: 1.0) } }
     }
+}
+
+extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
 
@@ -1309,7 +1366,7 @@ struct NeighborMap: UIViewRepresentable {
             let key = "\(p.me?.x ?? 0),\(p.me?.y ?? 0)|" + p.neighbors.map { "\($0.id)@\($0.lat),\($0.lon)" }.joined(separator: ";") + "|" + p.posts.map(\.id).joined(separator: ";") + "|\(p.meet?.name ?? "")"
             guard key != drawn else { return }
             drawn = key
-            let cyan = UIColor(red: 0.2, green: 0.85, blue: 1, alpha: 1), amber = UIColor(red: 1, green: 0.75, blue: 0.2, alpha: 1), green = UIColor(red: 0.3, green: 0.95, blue: 0.5, alpha: 1)
+            let cyan = UIColor(red: 1, green: 0.353, blue: 0.122, alpha: 1), amber = UIColor(red: 1, green: 0.75, blue: 0.2, alpha: 1), green = UIColor(red: 0.3, green: 0.95, blue: 0.5, alpha: 1)
 
             // neighbors: an area about 400 m in radius at every zoom (the position itself is already rounded to 0.01 degree)
             let ns = source(style, "nb-area", p.neighbors.map { point($0.lat, $0.lon, $0.hops > 0 ? "\($0.id) · \($0.hops + 1) hops" : $0.id) })
