@@ -119,6 +119,7 @@ enum Demo {
         guard !keys.isEmpty else { return }
         flog.notice("[Flood] demo flags \(keys.map { $0.contains("PASSWORD") || $0.contains("EMAIL") ? "\($0)=(set)" : "\($0)=\(env[$0] ?? "")" }.joined(separator: " "), privacy: .public)")
         await FirebaseCheck.run()                              // FLOOD_DEMO_FIREBASE_CHECK=1
+        Task { await AreaDemo.run() }                          // FLOOD_DEMO_AREA=1
         await SettingsDemo.run(store: store, tab: setTab)      // Settings checks first (inert without their flags)
         if env["FLOOD_DEMO_SCRIPT"] == "1" {
             // run outside the view's task so nothing (tab switches, Airplane Mode, scene phase) can cancel it

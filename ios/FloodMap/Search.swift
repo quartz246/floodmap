@@ -104,6 +104,8 @@ struct MapSearchBar: View {
                         .padding(.horizontal, 12).frame(height: 30)
                         .background(.ultraThinMaterial, in: .capsule)
                 }.buttonStyle(.plain)
+                // a place outside the saved areas: one tap saves its flood zones on the phone
+                if store.report?.region == nil { AreaDownloadButton(store: store, compact: true) }
             }
         }
         .onChange(of: ui.dismissKeyboard) { _, _ in focused = false }
@@ -123,7 +125,7 @@ struct MapSearchBar: View {
     /// "Zone AE · 4.5 ft at 100-yr"; outside the packs "No offline data here".
     var chipText: String? {
         guard let r = store.report else { return nil }
-        guard r.region != nil else { return store.online ? "No offline data here · FEMA live map" : "No offline data here" }
+        guard r.region != nil else { return store.online ? "Not saved on this phone yet · FEMA live map" : "Not saved on this phone" }
         let zone = r.zone.map { "Zone \($0.zone)" } ?? "No FEMA zone"
         guard let d = r.scenario(.base)?.depthFt else { return zone }
         return d > 0.05 ? "\(zone) · \(Depth.feet(d)) at 100-yr" : "\(zone) · dry at 100-yr"

@@ -33,7 +33,13 @@ final class Store {
 
     let manifest: Manifest?
     /// Downloaded county packs first (bigger, newer), then the bundled demo regions.
-    var regions: [Region] { PackManager.shared.regions + (manifest?.regions ?? []) }
+    var regions: [Region] { PackManager.shared.regions + (manifest?.regions ?? []) + AreaManager.shared.regions }
+
+    /// An area was downloaded or removed on this phone: load it and recompute the report for the spot.
+    func areaChanged(_ id: String) {
+        regionData[id] = nil
+        refreshReport(reason: "area changed", force: true)
+    }
     var presets: [Preset] { manifest?.presets ?? [] }
 
     /// Name for a pinned spot (e.g. the safety demo start), shown instead of "Dropped pin".

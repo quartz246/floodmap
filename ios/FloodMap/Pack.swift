@@ -319,9 +319,11 @@ struct Guidance: Codable, Sendable {
 enum Pack {
     /// Downloaded county pack folders (searched before the bundle).
     nonisolated(unsafe) static var extraDirs: [URL] = []
+    /// Areas the user downloaded on the phone (Area.swift): searched after the county packs.
+    nonisolated(unsafe) static var areaDirs: [URL] = []
 
     static func url(_ name: String) -> URL? {
-        for d in extraDirs {
+        for d in extraDirs + areaDirs {
             let u = d.appendingPathComponent(name)
             if FileManager.default.fileExists(atPath: u.path) { return u }
         }

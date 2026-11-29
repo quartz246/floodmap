@@ -125,6 +125,16 @@ struct SavedOfflineView: View {
                     }
                     .disabled(!store.online || !pm.downloading.isEmpty)
                 }
+                Section("Areas you downloaded (FEMA flood zones)") {
+                    let am = AreaManager.shared
+                    if am.areas.isEmpty { Text("None yet. Search any US address, then tap Download this area.").font(.subheadline) }
+                    ForEach(am.areas) { a in
+                        row(SavedRow(id: a.id, title: a.name, detail: "\(a.zones) zones · saved \(When.parse(a.fetched).map(When.short) ?? "?")" + (a.complete ? "" : " · partial"), bytes: Int64(a.bytes), files: 2))
+                            .swipeActions { Button("Remove", role: .destructive) { am.remove(a.id) } }
+                    }
+                    if let p = store.point, store.region(for: p) == nil { AreaDownloadButton(store: store) }
+                    else if !am.note.isEmpty { Text(am.note).font(.footnote.weight(.semibold)).foregroundStyle(.secondary) }
+                }
                 Section("Built into the app") { ForEach(builtIn) { row($0) } }
                 Section("Offline street map") { ForEach(maps) { row($0) } }
                 Section("Live feeds (stop updating offline)") {
