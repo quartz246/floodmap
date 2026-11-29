@@ -79,7 +79,7 @@ private fun Bubble(l: AgentLine) {
         return
     }
     val right = l.who == "owner" || l.who == "mine"
-    val bg = when (l.who) { "owner" -> Ink; "mine" -> Orange; else -> Color.White }
+    val bg = when (l.who) { "owner" -> Ink; "mine" -> Orange; else -> agentColor(l.who).copy(alpha = 0.18f) }      // each other agent has its own tint
     val name = when (l.who) { "owner" -> "You"; "mine" -> "Your agent"; else -> "Agent ${letter(l.who)}" }
     Box(Modifier.fillMaxWidth(), contentAlignment = if (right) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(Modifier.widthIn(max = 320.dp).background(bg, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -130,7 +130,7 @@ fun AgentsScreen(requestLocation: () -> Unit) {
                     Text("My agent talks to agents nearby", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(if (!Mesh.on) "Off. Nothing leaves this phone."
                          else if (Mesh.peers.isEmpty()) "On as ${Mesh.myId} · no agent in reach yet"
-                         else "${Mesh.peers.size} agent${if (Mesh.peers.size == 1) "" else "s"} nearby: ${Mesh.peers.joinToString(", ") { "Agent " + letter(it) }}",
+                         else "${Mesh.peers.size} agent${if (Mesh.peers.size == 1) "" else "s"} nearby: ${Mesh.peers.joinToString(", ") { "Agent " + letter(it) }}" + if (Mesh.viaBle) " · over Bluetooth" else "",
                         color = if (Mesh.on && Mesh.peers.isNotEmpty()) Green else Gray, fontSize = 13.sp)
                 }
                 Switch(Mesh.on, { if (it) Mesh.start(ctx) else Mesh.stop(ctx) })

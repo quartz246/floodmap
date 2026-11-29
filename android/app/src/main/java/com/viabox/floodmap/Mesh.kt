@@ -273,6 +273,8 @@ class Thought(val json: JsonObject, val engine: String, val ms: Int) {
 object Mesh {
     var on by mutableStateOf(false); private set
     var peers by mutableStateOf(listOf<String>()); private set
+    /** True when the agents in reach are reached over Bluetooth only (no Wi-Fi link to any of them). */
+    var viaBle by mutableStateOf(false); private set
     var busy by mutableStateOf(false); private set
     val log = mutableStateListOf<AgentLine>()
     val cards = mutableStateListOf<MeshCard>()
@@ -289,6 +291,9 @@ object Mesh {
     var myId: String = "N-" + (0 until 4).map { "23456789ABCDEFGHJKMNPQRSTVWXYZ".random() }.joinToString("")
         private set
     var link: NetLink? = null; private set
+    private var ble: BleLink? = null
+    /** Set by the activity: asks the owner for the Nearby devices permission, then calls [startBle]. */
+    var askBle: (() -> Unit)? = null
     private var discovery: MeshDiscovery? = null
     private val seen: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val told = ConcurrentHashMap<String, String>()
@@ -317,15 +322,26 @@ object Mesh {
             p.edit().putBoolean("mesh.on", true).apply()
         }
         val l = NetLink(myId) { flog.notice("[Flood] mesh $it") }
-        l.onPeers = { names -> peersChanged(names) }
+        l.onPeers = { peersChanged() }
         l.onData = { data, from -> App.scope.launch { received(data, from) } }
         l.start(); link = l
         if (ctx != null) discovery = MeshDiscovery(ctx, l) { flog.notice("[Flood] mesh $it") }.also { it.start() }
         on = true
+        if (ctx != null) { if (BleLink.allowed(ctx)) startBle(ctx) else askBle?.invoke() }
         flog.notice("[Flood] mesh started id=$myId")
     }
 
+    /** Bluetooth link next to the Wi-Fi one, so the iPhone is reached with no Wi-Fi at all. */
+    fun startBle(ctx: Context) {
+        if (!on || ble != null || !BleLink.allowed(ctx)) return
+        val b = BleLink(ctx.applicationContext, myId) { flog.notice("[Flood] mesh $it") }
+        b.onPeers = { peersChanged() }
+        b.onData = { data, from -> App.scope.launch { received(data, from) } }
+        ble = b; b.start()
+    }
+
     fun stop(ctx: Context? = null) {
+        ble?.stop(); ble = null
         discovery?.stop(); discovery = null; link?.stop(); link = null; peers = emptyList(); on = false
         ctx?.getSharedPreferences("floodmap", Context.MODE_PRIVATE)?.edit()?.putBoolean("mesh.on", false)?.apply()
         flog.notice("[Flood] mesh stopped")
@@ -337,17 +353,23 @@ object Mesh {
         flog.notice("[Flood] mesh my agent may answer others = $v")
     }
 
-    private fun peersChanged(names: List<String>) {
+    private fun peersChanged() {
+        val net = link?.readyNames ?: emptyList(); val bt = ble?.readyNames ?: emptyList()
+        val names = (net + bt).distinct().sorted()
         val more = names.size > peers.size
         peers = names
-        flog.notice("[Flood] mesh peers=${names.size} ${names.joinToString(",")}")
+        viaBle = names.isNotEmpty() && net.isEmpty()
+        flog.notice("[Flood] mesh peers=${names.size} ${names.joinToString(",")} (net=${net.size} ble=${bt.size})")
         if (more) {
             hello()
             for (m in openNeeds.takeLast(3)) if (now() - m.at < 900) { send(m); flog.notice("[Flood] mesh need re-sent to a new agent id=${m.id.take(8)}") }
         }
     }
 
-    private fun send(m: MeshMsg, except: String? = null) { link?.send(JSON.encodeToString(MeshMsg.serializer(), m).toByteArray(), except) }
+    private fun send(m: MeshMsg, except: String? = null) {
+        val d = JSON.encodeToString(MeshMsg.serializer(), m).toByteArray()
+        link?.send(d, except); ble?.send(d, except)      // both links; the receiver drops an id it has already seen
+    }
 
     /** Tell phones in reach that this phone is here, with its area only (about half a mile). */
     fun hello() {

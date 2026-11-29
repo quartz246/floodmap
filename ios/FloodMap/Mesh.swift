@@ -1190,7 +1190,7 @@ struct NeighborsView: View {
                     Text("Agent " + letter(id)).font(.caption).foregroundStyle(.secondary)
                     Text(named(l.text)).font(.body).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(Theme.surface, in: .rect(cornerRadius: 20))
+                        .background(color(id).opacity(0.18), in: .rect(cornerRadius: 20))      // each other agent has its own tint, never this phone's bubble colour
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 36)

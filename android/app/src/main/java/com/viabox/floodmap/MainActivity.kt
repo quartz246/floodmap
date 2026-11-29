@@ -2,6 +2,7 @@ package com.viabox.floodmap
 
 import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -68,8 +69,13 @@ class MainActivity : ComponentActivity() {
         Store.locationResult(r.values.any { it })
     }
 
+    private val askNearby = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.all { it }) Mesh.startBle(applicationContext) else flog.notice("[Flood] mesh ble link: permission declined, Wi-Fi link only")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Mesh.askBle = { runOnUiThread { if (Build.VERSION.SDK_INT >= 31) askNearby.launch(BleLink.permissions) } }
         enableEdgeToEdge()
         Store.start()
         // Ask for location once unless a demo place is being forced (hands-free tests must not stop on a dialog).
