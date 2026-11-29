@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HighGround</title>
+<meta name="description" content="HighGround: when the network goes down, the phones become the network. Powered by Firebase hybrid AI.">
+<meta property="og:title" content="HighGround">
+<meta property="og:description" content="HighGround: when the network goes down, the phones become the network. Powered by Firebase hybrid AI.">
+<meta property="og:image" content="icon.png">
+<meta name="theme-color" content="#f5f5f7">
+<link rel="icon" href="icon.png">
+<style>
+  :root { --bg: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73; --line: rgba(0,0,0,.08); --accent: #ff5a1f; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font: 17px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 520px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 20px 40px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  header img { width: 64px; height: 64px; border-radius: 15px; box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  h1 { font-size: 26px; line-height: 1.1; letter-spacing: -.02em; margin: 0; font-weight: 700; }
+  header p { margin: 3px 0 0; color: var(--muted); font-size: 14px; }
+  .video { position: relative; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+  .video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .tag { font-size: 22px; line-height: 1.22; letter-spacing: -.015em; font-weight: 700; margin: 22px 2px 6px; }
+  .sub { color: var(--muted); margin: 0 2px 22px; }
+  a.get { display: block; text-align: center; text-decoration: none; background: var(--accent); color: #fff; font-weight: 650; font-size: 18px; padding: 15px 18px; border-radius: 14px; }
+  a.get:active { opacity: .8; }
+  .how { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 16px 0 0; font-size: 15px; color: var(--muted); }
+  .how b { color: var(--text); font-weight: 600; }
+  footer { margin-top: 26px; color: var(--muted); font-size: 13px; text-align: center; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon.png" alt="HighGround app icon" width="64" height="64">
+    <div><h1>HighGround</h1><p>iPhone and Android</p></div>
+  </header>
+  <div class="video"><iframe id="video" title="HighGround video" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>
+  <p class="tag">When the network goes down, the phones become the network.</p>
+  <p class="sub">Powered by Firebase hybrid AI.</p>
+  <a class="get" id="get" rel="noopener">Get the app on GitHub</a>
+  <div class="how"><b>HighGround runs on the phone.</b> It needs the phone&rsquo;s Bluetooth, Wi-Fi and on-device AI to link phones with no network, so there is no browser version. The source and build steps for iPhone and Android are on GitHub.</div>
+  <footer>Estimates for awareness, not an official forecast. Follow evacuation orders from local officials.</footer>
+</main>
+<script>
+  // The two links of this page, in one place.
+  const VIDEO_ID = 'EWGXk7wyR_k';
+  const REPO = 'https://github.com/quartz246/floodmap';
+  document.getElementById('video').src = 'https://www.youtube-nocookie.com/embed/' + VIDEO_ID + '?rel=0&playsinline=1';
+  document.getElementById('get').href = REPO;
+</script>
+</body>
+</html>

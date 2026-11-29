@@ -35,7 +35,6 @@ with no connection the same call runs on the model built into the phone.
 |---|---|
 | iPhone (Swift) | `ios/FloodMap/Cloud.swift` (model setup), `ios/FloodMap/Mesh.swift` (agent steps), `ios/FloodMap/Assistant.swift` (Ask), `ios/FloodMap/AIFeatures.swift` (photo check, advice), `ios/FloodMap/RouteCheck.swift` (route check), `ios/FloodMap/FirebaseCheck.swift` (self-test) |
 | Android (Kotlin) | `android/app/src/main/java/com/viabox/floodmap/Mesh.kt`, `Assistant.kt`, `FirebaseCheck.kt` |
-| Web | `web/src/cloud.js`, `web/src/assistant.js`, `web/src/fbcheck.js` |
 
 Also used: Firebase Authentication (anonymous), Cloud Firestore, App Check, Remote Config, Hosting (data packs).
 
@@ -73,12 +72,9 @@ On first run logcat prints an App Check debug token; register it the same way. D
 
 ### Web
 
-```sh
-cd web
-npm install
-# web/.env.local:  VITE_FIREBASE_CONFIG={"apiKey":"…","projectId":"…","appId":"…"}   (your web app's config, never committed)
-npm run dev
-```
+HighGround is a phone app: the mesh needs the phone's Bluetooth, Wi-Fi and on-device model. The site is one landing page
+(`site/index.html`: the video and a link here), served with Firebase Hosting next to the data packs. The `web/` folder
+holds an earlier browser version; it is not part of this submission.
 
 ### Data packs
 

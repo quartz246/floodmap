@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>HighGround</title>
+<meta http-equiv="refresh" content="0; url=/">
+<script>
+  // The browser version is retired. Remove its offline copy from this browser, then go to the front page.
+  (async () => { try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); } catch (e) {} location.replace('/'); })();
+</script></head><body><a href="/">HighGround</a></body></html>
