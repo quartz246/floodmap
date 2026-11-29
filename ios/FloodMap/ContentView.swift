@@ -676,9 +676,9 @@ struct RouteCard: View {
             .contentShape(Rectangle()).onTapGesture { expanded.toggle() }
             if let extra = route.extraLine {
                 HStack(spacing: 8) {
-                    Text(extra).font(.headline.weight(.heavy)).foregroundStyle(Color(red: 0.6, green: 1, blue: 1))
+                    Text(extra).font(.headline.weight(.heavy)).foregroundStyle(Theme.text)
                     Spacer()
-                    Text("shortest \(Say.mi(route.plainMeters))").font(.subheadline).foregroundStyle(Color(red: 1, green: 0.6, blue: 0.6))
+                    Text("shortest \(Say.mi(route.plainMeters))").font(.subheadline).foregroundStyle(.red)
                 }
             }
             if online {

@@ -994,7 +994,7 @@ final class Mesh {
             let heard = posts.filter { !$0.mine && $0.from != m.from }.prefix(6).map { "- [\($0.tag)] another phone reported: \($0.text)" }
             let notes = own + heard
             guard !notes.isEmpty else { say(.tool, "check_my_owner's_reports → nothing to add · passed along"); return }
-            guard let d = await think(KnowReply.self, "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asks for help. Answer only from the notes: what your own owner reported, and what other phones reported to you. If you use a note from another phone, begin with "Another phone reported". If none helps, say so.",
+            guard let d = await think(KnowReply.self, "You are a person's agent on a phone-to-phone network between neighbors in a flood. Another agent asks for help. Answer only from the notes: what your own owner reported, and what other phones reported to you. If you use a note from another phone, begin with \"Another phone reported\". If none helps, say so.",
                                       "The other agent's need: \(need.item). \(need.summary)\nNotes:\n" + notes.joined(separator: "\n"), store: store),
                   d.value.helps, !d.value.answer.trimmingCharacters(in: .whitespaces).isEmpty else {
                 say(.tool, "check_my_owner's_reports → nothing that helps · passed along"); return
@@ -1083,7 +1083,7 @@ final class Mesh {
         put(MeshCard(id: nid, kind: .meetup, title: title, detail: detail, status: status))
         // FLOOD_DEMO_MESH_ROUTE=1: after the card has been read, open the Map on the route (same as tapping the button)
         if showRoute, status.contains("on foot") {
-            Task { try? await Task.sleep(for: .seconds(8)); MapUI.shared.goTab = 0; MapUI.shared.refitRoute(seconds: 1.0) }
+            Task { try? await Task.sleep(for: .seconds(12)); flog.notice("[Flood] mesh route flag: opening the Map 12 s after the answer card"); MapUI.shared.goTab = 0; MapUI.shared.refitRoute(seconds: 1.0) }
         }
         flog.notice("[Flood] mesh concluded need=\(nid.prefix(8), privacy: .public) agents=\(got.count) place=\(plan.place, privacy: .public) engine=\(engine, privacy: .public) ms=\(ms) total_ms=\(When.ms(since: t0))")
     }
