@@ -323,7 +323,7 @@ struct ModelStrip: View {
     var body: some View {
         let device = modeRaw == AskMode.device.rawValue
         HStack(spacing: 8) {
-            Image(systemName: device ? "iphone" : online ? "cloud.fill" : "antenna.radiowaves.left.and.right.slash").foregroundStyle(device ? .green : online ? .blue : .orange)
+            Image(systemName: device ? "iphone" : online ? "cloud.fill" : "antenna.radiowaves.left.and.right.slash").foregroundStyle(device ? Theme.safe : online ? Theme.orange : Theme.subtle)
             Text(device ? "On device · Firebase AI Logic · the offline path, chosen in settings" : online ? "Online · answers from Gemini via Firebase AI Logic" : "Offline · \(Assistant.modelStatus())")
                 .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
         }

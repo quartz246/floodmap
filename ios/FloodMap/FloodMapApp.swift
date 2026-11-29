@@ -5,7 +5,6 @@ let flog = Logger(subsystem: "com.viabox.floodmap", category: "Flood")
 
 @main
 struct FloodMapApp: App {
-    /// "system" | "light" | "dark" (Settings > Appearance; FLOOD_DEMO_APPEARANCE overrides it at launch)
     init() {
         // tab bar and navigation bars on the bg role in both looks (no system black / grey behind them)
         let bg = UIColor(Theme.bg)
@@ -13,7 +12,10 @@ struct FloodMapApp: App {
         UINavigationBar.appearance().backgroundColor = bg
         UITableView.appearance().backgroundColor = bg
         UICollectionView.appearance().backgroundColor = bg
+        flog.notice("[Flood] launch version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?", privacy: .public)")
+        Cloud.configure()
     }
+    /// "system" | "light" | "dark" (Settings > Appearance; FLOOD_DEMO_APPEARANCE overrides it at launch)
     @AppStorage(Appearance.key) private var appearance = { () -> String in
         if let v = ProcessInfo.processInfo.environment["FLOOD_DEMO_APPEARANCE"]?.lowercased(), Appearance(rawValue: v) != nil {
             UserDefaults.standard.set(v, forKey: Appearance.key); return v
@@ -21,10 +23,6 @@ struct FloodMapApp: App {
         return Appearance.current.rawValue
     }()
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    init() {
-        flog.notice("[Flood] launch version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?", privacy: .public)")
-        Cloud.configure()
-    }
     var body: some Scene {
         WindowGroup { ContentView().preferredColorScheme(Appearance(rawValue: appearance)?.scheme).tint(Theme.orange) }
     }
