@@ -308,7 +308,7 @@ enum Live {
             s.liveGround[key] = GroundElev(ft: v, source: "USGS 1 m lidar (EPQS, looked up online)", live: true, fetched: Date(), note: "point value from the 1 m 3DEP model")
             CloudStore.shared.pinGround(near: p, ft: v)
             save("ground", s.liveGround.compactMapValues { $0.live ? $0.ft : nil }, Date())
-            flog.notice("[Flood] epqs ground \(key, privacy: .public) = \(v, format: .fixed(precision: 1)) ft in \(When.ms(since: t0)) ms")
+            flog.notice("[Flood] epqs ground \(Priv.open ? key : "(not logged)", privacy: .public) = \(v, format: .fixed(precision: 1)) ft in \(When.ms(since: t0)) ms")
             s.refreshReport(reason: "epqs", force: true)
         }
     }
