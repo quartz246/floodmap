@@ -95,7 +95,7 @@ struct RouteSheet: View {
 
     func pick(_ r: SearchItem, _ e: Field) {
         if e == .from { from = r } else { to = r }
-        flog.notice("[Flood] search picked \(e == .from ? "start" : "destination", privacy: .public) \(r.name, privacy: .public) [\(r.kind, privacy: .public)]")
+        flog.notice("[Flood] search picked \(e == .from ? "start" : "destination", privacy: .public) \(Priv.q(r.name), privacy: .public) [\(r.kind, privacy: .public)]")
         close()
     }
 

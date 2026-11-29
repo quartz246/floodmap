@@ -800,7 +800,7 @@ final class Router {
         }
         out += rank(hits).prefix(limit)
         lastTier = hits.isEmpty ? "none" : tier
-        flog.notice("[Flood] search offline q=\(q, privacy: .public) tokens=[\(tokens.joined(separator: " "), privacy: .public)] tier=\(hits.isEmpty ? "none" : tier, privacy: .public) results=\(hits.count)")
+        flog.notice("[Flood] search offline q=\(Priv.q(q), privacy: .public) tokens=[\(Priv.q(tokens.joined(separator: " ")), privacy: .public)] tier=\(hits.isEmpty ? "none" : tier, privacy: .public) results=\(hits.count)")
         return Array(out.prefix(limit))
     }
 
@@ -812,14 +812,14 @@ final class Router {
         if let pr = Store.shared.presets.first(where: { $0.id == t }) { return SearchItem(name: pr.name, kind: "demo place", p: Pt(x: pr.lon, y: pr.lat)) }
         let off = await find(text, limit: 5)
         if let f = off.first {
-            flog.notice("[Flood] search q=\(text, privacy: .public) results=\(off.count) source=offline first=\(f.name, privacy: .public)")
+            flog.notice("[Flood] search q=\(Priv.q(text), privacy: .public) results=\(off.count) source=offline first=\(Priv.q(f.name), privacy: .public)")
             return f
         }
         if Store.shared.online, let on = await OnlineSearch.first(text, near: Store.shared.point) {
-            flog.notice("[Flood] search q=\(text, privacy: .public) results=1 source=online first=\(on.name, privacy: .public)")
+            flog.notice("[Flood] search q=\(Priv.q(text), privacy: .public) results=1 source=online first=\(Priv.q(on.name), privacy: .public)")
             return on
         }
-        flog.notice("[Flood] search q=\(text, privacy: .public) results=0 source=\(Store.shared.online ? "online" : "offline", privacy: .public) first=-")
+        flog.notice("[Flood] search q=\(Priv.q(text), privacy: .public) results=0 source=\(Store.shared.online ? "online" : "offline", privacy: .public) first=-")
         return nil
     }
 }

@@ -84,7 +84,7 @@ final class MapCamera {
         else { m.setCamera(cam, withDuration: seconds, animationTimingFunction: CAMediaTimingFunction(name: timing), completionHandler: nil) }
         try? await Task.sleep(for: .seconds(seconds))
         animating = false
-        flog.notice("[Flood] keyframe \(label, privacy: .public) target=\(c.latitude, format: .fixed(precision: 5)),\(c.longitude, format: .fixed(precision: 5)) z=\(zoom, format: .fixed(precision: 1)) pitch=\(Double(pitch), format: .fixed(precision: 0)) heading=\(heading, format: .fixed(precision: 0)) got z=\(m.zoomLevel, format: .fixed(precision: 2)) pitch=\(m.camera.pitch, format: .fixed(precision: 1)) heading=\(m.camera.heading, format: .fixed(precision: 1)) ms=\(When.ms(since: t0))")
+        flog.notice("[Flood] keyframe \(label, privacy: .public) target=\(Priv.coord(c.latitude, c.longitude), privacy: .public) z=\(zoom, format: .fixed(precision: 1)) pitch=\(Double(pitch), format: .fixed(precision: 0)) heading=\(heading, format: .fixed(precision: 0)) got z=\(m.zoomLevel, format: .fixed(precision: 2)) pitch=\(m.camera.pitch, format: .fixed(precision: 1)) heading=\(m.camera.heading, format: .fixed(precision: 1)) ms=\(When.ms(since: t0))")
     }
 
     /// Distance in metres between two map points (for choosing fly vs pan).

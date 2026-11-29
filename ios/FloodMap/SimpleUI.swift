@@ -44,7 +44,7 @@ enum Safety {
     @MainActor static func go(_ store: Store) async {
         guard let p = store.point else { flog.error("[Flood] get me to safety: no location"); return }
         let mode = RouteMode.preferred
-        flog.notice("[Flood] get me to safety tapped from \(store.spotLabel, privacy: .public) mode=\(mode.rawValue, privacy: .public)")
+        flog.notice("[Flood] get me to safety tapped from \(Priv.place(store.spotLabel), privacy: .public) mode=\(mode.rawValue, privacy: .public)")
         await Router.shared.routeToNearestShelter(from: p, fromName: store.spotLabel, mode: mode)
     }
 }

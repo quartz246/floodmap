@@ -83,3 +83,18 @@ struct RouteThumb: View {
         .background(Color(uiColor: .tertiarySystemGroupedBackground))
     }
 }
+
+
+/// What a person searched for, the place they chose and its coordinates are theirs: they are not written to the log.
+/// They are logged only for the app's built-in demo places, or for text given by a demo launch flag.
+enum Priv {
+    /// true while the spot is one of the built-in demo places.
+    nonisolated(unsafe) static var open = false
+    static let flagged: Bool = { let e = ProcessInfo.processInfo.environment; return !(e["FLOOD_DEMO_SEARCH"] ?? "").isEmpty || !(e["FLOOD_DEMO_SET_ADDRESS"] ?? "").isEmpty }()
+    static func note(_ s: Spot) { if case .preset = s { open = true } else { open = false } }
+    /// Typed text and search results.
+    static func q(_ s: String) -> String { flagged ? s : "(\(s.count) chars, not logged)" }
+    /// The label of the current spot.
+    static func place(_ s: String) -> String { open || s == "My location" || s == "Location off" ? s : "(chosen place, not logged)" }
+    static func coord(_ lat: Double, _ lon: Double) -> String { open ? String(format: "%.5f,%.5f", lat, lon) : "(not logged)" }
+}

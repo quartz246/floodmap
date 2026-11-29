@@ -68,7 +68,7 @@ enum SettingsDemo {
         await pause(2)
         setTab(4); await pause(1.2)
         Mesh.shared.demoShowSettings = true
-        flog.notice("[Flood] settings demo: sheet opened, location now=\(store.spotLabel, privacy: .public)")
+        flog.notice("[Flood] settings demo: sheet opened, location now=\(Priv.place(store.spotLabel), privacy: .public)")
         await pause(3)
         if !address.isEmpty {
             let off = await Router.shared.find(address, limit: 5), tier = Router.shared.lastTier
@@ -79,18 +79,18 @@ enum SettingsDemo {
             if let item = pick {
                 store.pinName = item.name
                 store.spot = .pinned(.init(latitude: item.p.y, longitude: item.p.x))
-                flog.notice("[Flood] settings demo: address q=\(address, privacy: .public) tier=\(how, privacy: .public) picked=\(item.name, privacy: .public)")
-            } else { flog.error("[Flood] settings demo: address q=\(address, privacy: .public) found nothing") }
+                flog.notice("[Flood] settings demo: address q=\(Priv.q(address), privacy: .public) tier=\(how, privacy: .public) picked=\(Priv.q(item.name), privacy: .public)")
+            } else { flog.error("[Flood] settings demo: address q=\(Priv.q(address), privacy: .public) found nothing") }
             await pause(3)
             Mesh.shared.demoShowSettings = false; await pause(1)
             setTab(1); await pause(6)                      // the Depth tab follows the new place
-            flog.notice("[Flood] settings demo: depth tab shown for=\(store.spotLabel, privacy: .public)")
+            flog.notice("[Flood] settings demo: depth tab shown for=\(Priv.place(store.spotLabel), privacy: .public)")
             setTab(4); await pause(1); Mesh.shared.demoShowSettings = true; await pause(2)
         }
         if env["FLOOD_DEMO_USE_GPS"] == "1" {
             store.spot = .gps
             await pause(3)
-            flog.notice("[Flood] settings demo: use where I am -> \(store.spotLabel, privacy: .public)")
+            flog.notice("[Flood] settings demo: use where I am -> \(Priv.place(store.spotLabel), privacy: .public)")
         }
         flog.notice("[Flood] settings demo done")
     }

@@ -4,7 +4,7 @@ import MapLibre
 /// OSM vector basemap for MapLibre: Protomaps "dark" layers over local PMTiles (national z0-7 + county z0-14),
 /// local glyphs and sprites, so online and offline look the same. © OpenStreetMap contributors (ODbL), Protomaps.
 enum Basemap {
-    static let attribution = "© OpenStreetMap contributors · Protomaps · FEMA NFHL"
+    static let attribution = "© OpenStreetMap contributors · Protomaps · USGS The National Map · FEMA NFHL"
 
     static var dir: URL? { Bundle.main.resourceURL?.appendingPathComponent("basemap", isDirectory: true) }
 
@@ -39,6 +39,13 @@ enum Basemap {
         let arch = archives()
         var sources: [String: Any] = [:]
         var outLayers: [[String: Any]] = []
+        // Streets for the rest of the country while online: the USGS National Map (public domain), drawn above the
+        // national overview and below the saved county maps. Offline it simply does not load; saved counties still draw.
+        sources["usgs"] = ["type": "raster", "tiles": ["https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}"],
+                           "tileSize": 256, "maxzoom": 16, "attribution": "USGS The National Map"]
+        var paint: [String: Any] = ["raster-saturation": -0.5, "raster-fade-duration": 0]
+        if Appearance.isDark { paint["raster-brightness-max"] = 0.45; paint["raster-contrast"] = 0.1 }
+        let online: [String: Any] = ["id": "usgs_streets", "type": "raster", "source": "usgs", "minzoom": 8.5, "paint": paint]
         for (i, a) in arch.enumerated() {
             sources["osm_\(a.id)"] = ["type": "vector", "url": "pmtiles://" + a.url.absoluteString, "attribution": base["attribution"] as? String ?? ""]
             for l in layers {
@@ -53,7 +60,9 @@ enum Basemap {
                 }
                 outLayers.append(c)
             }
+            if a.id == "us" || (i == 0 && !arch.contains { $0.id == "us" }) { outLayers.append(online) }
         }
+        if arch.isEmpty { outLayers.append(online) }
         let style: [String: Any] = [
             "version": 8, "name": "HighGround OSM " + (Appearance.isDark ? "dark" : "light"),
             "glyphs": d.appendingPathComponent("fonts", isDirectory: true).absoluteString + "{fontstack}/{range}.pbf",

@@ -155,7 +155,7 @@ final class CloudStore {
         places[i].ground1m = ft; places[i].groundAt = Date()
         persist()
         if let uid { Firestore.firestore().document("users/\(uid)/places/\(places[i].id)").setData(["ground_1m": ft], merge: true) }
-        flog.notice("[Flood] place \(self.places[i].name, privacy: .public) ground pinned \(ft, format: .fixed(precision: 1)) ft (1 m lidar)")
+        flog.notice("[Flood] place \(Priv.q(self.places[i].name), privacy: .public) ground pinned \(ft, format: .fixed(precision: 1)) ft (1 m lidar)")
     }
 
     func place(at p: Pt) -> SavedPlace? { places.first { Geo.dist($0.point, p) < 5 } }

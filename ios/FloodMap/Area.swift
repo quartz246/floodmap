@@ -50,7 +50,7 @@ final class AreaManager {
         }
         areas.sort { $0.fetched < $1.fetched }
         publish()
-        if !areas.isEmpty { flog.notice("[Flood] areas on phone: \(self.areas.map { "\($0.name) \($0.zones) zones \($0.bytes / 1024) KB" }.joined(separator: ", "), privacy: .public)") }
+        if !areas.isEmpty { flog.notice("[Flood] areas on phone: \(self.areas.map { "\(Priv.q($0.name)) \($0.zones) zones \($0.bytes / 1024) KB" }.joined(separator: ", "), privacy: .public)") }
     }
 
     var regions: [Region] { areas.map(\.region) }
@@ -58,7 +58,8 @@ final class AreaManager {
     private func publish() { Pack.areaDirs = areas.map { Self.root.appendingPathComponent($0.id) } }
 
     static func id(for p: Pt) -> String {
-        String(format: "area_%.3f_%.3f", p.y, p.x).replacingOccurrences(of: "-", with: "m").replacingOccurrences(of: ".", with: "p")
+        // two decimals (about 1 km): the folder name and the log do not pin down an address
+        String(format: "area_%.2f_%.2f", p.y, p.x).replacingOccurrences(of: "-", with: "m").replacingOccurrences(of: ".", with: "p")
     }
 
     /// Fetch and save the area around a point. Returns true when it is on the phone.
@@ -74,7 +75,7 @@ final class AreaManager {
         note = ""
         defer { busy = nil }
         let t0 = Date()
-        flog.notice("[Flood] area \(id, privacy: .public) download start (\(reason, privacy: .public)) box=\(bbox.map { String(format: "%.4f", $0) }.joined(separator: ","), privacy: .public)")
+        flog.notice("[Flood] area \(id, privacy: .public) download start (\(reason, privacy: .public)) box=\(Priv.open ? bbox.map { String(format: "%.4f", $0) }.joined(separator: ",") : "(not logged)", privacy: .public)")
         let dir = Self.root.appendingPathComponent(id, isDirectory: true)
         let tmp = Self.root.appendingPathComponent(".\(id)-tmp", isDirectory: true)
         guard let got = await Self.fetch(bbox: bbox, id: id, into: tmp) else {
@@ -224,7 +225,7 @@ struct AreaDownloadButton: View {
                 Button {
                     Task { await am.download(around: p, name: store.spotLabel, reason: "button") }
                 } label: {
-                    Label("Download this area for offline", systemImage: "arrow.down.circle.fill")
+                    Label(compact ? "Save for offline" : "Download this area for offline", systemImage: "arrow.down.circle.fill")
                         .font(compact ? .subheadline.weight(.semibold) : .headline)
                         .padding(.horizontal, compact ? 12 : 16).frame(height: compact ? 34 : 48).frame(maxWidth: compact ? nil : .infinity)
                         .foregroundStyle(.white).background(Theme.orange, in: .capsule)
@@ -251,6 +252,6 @@ enum AreaDemo {
         let ok = await AreaManager.shared.download(around: p, name: s.spotLabel, reason: "demo flag")
         try? await Task.sleep(for: .seconds(3))
         let r = s.report
-        flog.notice("[Flood] FLOOD_DEMO_AREA result ok=\(ok) online=\(s.online) region=\(r?.region?.id ?? "none", privacy: .public) zone=\(r?.zone?.zone ?? "none", privacy: .public) ground=\(r?.ground.map { String(format: "%.1f ft", $0.ft) } ?? "none", privacy: .public) note=\(AreaManager.shared.note, privacy: .public)")
+        flog.notice("[Flood] FLOOD_DEMO_AREA result ok=\(ok) online=\(s.online) region=\(r?.region?.id ?? "none", privacy: .public) zone=\(r?.zone?.zone ?? "none", privacy: .public) ground=\(r?.ground.map { String(format: "%.1f ft", $0.ft) } ?? "none", privacy: .public) note=\(Priv.q(AreaManager.shared.note), privacy: .public)")
     }
 }

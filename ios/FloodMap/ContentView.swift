@@ -341,7 +341,7 @@ struct PlacePicker: View {
     func use(_ item: SearchItem, tier: String) {
         store.pinName = item.name
         store.spot = .pinned(.init(latitude: item.p.y, longitude: item.p.x))
-        flog.notice("[Flood] place search q=\(text, privacy: .public) tier=\(tier, privacy: .public) picked=\(item.name, privacy: .public)")
+        flog.notice("[Flood] place search q=\(Priv.q(text), privacy: .public) tier=\(tier, privacy: .public) picked=\(Priv.q(item.name), privacy: .public)")
         dismiss()
     }
     func useTop() async {

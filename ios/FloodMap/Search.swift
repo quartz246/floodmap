@@ -47,7 +47,7 @@ final class SearchModel: NSObject, @preconcurrency MKLocalSearchCompleterDelegat
             let found = await Router.shared.find(q)
             guard !Task.isCancelled else { return }
             offline = found
-            flog.notice("[Flood] search q=\(q, privacy: .public) results=\(found.count) source=offline first=\(found.first?.name ?? "-", privacy: .public)")
+            flog.notice("[Flood] search q=\(Priv.q(q), privacy: .public) results=\(found.count) source=offline first=\(Priv.q(found.first?.name ?? "-"), privacy: .public)")
         }
         if Store.shared.online, q.count >= 3 {
             if let p { completer.region = MKCoordinateRegion(center: .init(latitude: p.y, longitude: p.x), latitudinalMeters: 60_000, longitudinalMeters: 60_000) }
@@ -57,7 +57,7 @@ final class SearchModel: NSObject, @preconcurrency MKLocalSearchCompleterDelegat
 
     func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
         online = Array(completer.results.prefix(8))
-        flog.notice("[Flood] search q=\(self.query, privacy: .public) results=\(self.online.count) source=online first=\(self.online.first?.title ?? "-", privacy: .public)")
+        flog.notice("[Flood] search q=\(Priv.q(self.query), privacy: .public) results=\(self.online.count) source=online first=\(Priv.q(self.online.first?.title ?? "-"), privacy: .public)")
     }
 
     func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: any Error) {
@@ -125,7 +125,7 @@ struct MapSearchBar: View {
     /// "Zone AE · 4.5 ft at 100-yr"; outside the packs "No offline data here".
     var chipText: String? {
         guard let r = store.report else { return nil }
-        guard r.region != nil else { return store.online ? "Not saved on this phone yet · FEMA live map" : "Not saved on this phone" }
+        guard r.region != nil else { return store.online ? "Not saved yet · FEMA live map" : "Not saved on this phone" }
         let zone = r.zone.map { "Zone \($0.zone)" } ?? "No FEMA zone"
         guard let d = r.scenario(.base)?.depthFt else { return zone }
         return d > 0.05 ? "\(zone) · \(Depth.feet(d)) at 100-yr" : "\(zone) · dry at 100-yr"
@@ -172,7 +172,7 @@ struct MapSearchBar: View {
         if let f = off.first, tier == "full" || tier == "street" || !store.online { await pick(f, tier: tier); return }
         if store.online, let on = await OnlineSearch.first(q, near: store.point) { await pick(on, tier: "online"); return }
         if let f = off.first { await pick(f, tier: tier); return }
-        flog.notice("[Flood] search q=\(q, privacy: .public) tier=none picked=- ms=\(When.ms(since: t0))")
+        flog.notice("[Flood] search q=\(Priv.q(q), privacy: .public) tier=none picked=- ms=\(When.ms(since: t0))")
     }
 
     func pick(_ item: SearchItem, tier: String) async {
@@ -182,7 +182,7 @@ struct MapSearchBar: View {
         store.pinName = item.name
         store.spot = .pinned(.init(latitude: item.p.y, longitude: item.p.x))
         MapUI.shared.searchPicked = item.name
-        flog.notice("[Flood] search q=\(q, privacy: .public) tier=\(tier, privacy: .public) picked=\(item.name, privacy: .public) [\(item.kind, privacy: .public)] ms=\(When.ms(since: t0))")
+        flog.notice("[Flood] search q=\(Priv.q(q), privacy: .public) tier=\(tier, privacy: .public) picked=\(Priv.q(item.name), privacy: .public) [\(item.kind, privacy: .public)] ms=\(When.ms(since: t0))")
         let c = CLLocationCoordinate2D(latitude: item.p.y, longitude: item.p.x)
         let far = MapCamera.shared.center.map { MapCamera.meters($0, c) > 8000 } ?? true
         await MapCamera.shared.keyframe(c, zoom: 16, pitch: MapCamera.pitch(forZoom: 16), heading: MapCamera.shared.heading,

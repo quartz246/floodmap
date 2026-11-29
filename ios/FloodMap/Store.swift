@@ -44,7 +44,7 @@ final class Store {
 
     /// Name for a pinned spot (e.g. the safety demo start), shown instead of "Dropped pin".
     var pinName: String?
-    var spot: Spot = .gps { didSet { persistSpot(); refreshReport(reason: "spot") } }
+    var spot: Spot = .gps { didSet { Priv.note(spot); persistSpot(); refreshReport(reason: "spot") } }
     private(set) var gpsCoord: CLLocationCoordinate2D?
     private(set) var gpsDenied = false
     private(set) var regionData: [String: RegionData] = [:]
@@ -300,7 +300,7 @@ final class Store {
         case .preset(let p): ud.set("preset:\(p.id)", forKey: "spot")
         case .pinned(let c): ud.set("pin:\(c.latitude),\(c.longitude)", forKey: "spot")
         }
-        flog.notice("[Flood] spot = \(self.spotLabel, privacy: .public)")
+        flog.notice("[Flood] spot = \(Priv.place(self.spotLabel), privacy: .public)")
     }
 
     private func restoreSpot() {
