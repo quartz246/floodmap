@@ -152,12 +152,13 @@ class NetLink(val name: String, private val log: (String) -> Unit = {}) {
         synchronized(c) { c.out.writeInt(payload.size); c.out.write(payload); c.out.flush() }
     }
 
-    /** Send to every connected device except `except` (one connection per device). */
+    /** Send to every connected device except `except`, on every connection to it. A device that restarted leaves a dead
+     *  connection behind that still accepts one write (measured Nov 29 with an iPhone: the question went into the dead
+     *  one and was lost), so a spare copy goes on each; the receiver drops a message id it has already seen. */
     fun send(data: ByteArray, except: String? = null) {
-        val done = HashSet<String>()
         for (c in conns) {
             val n = c.name ?: continue
-            if (n == except || !done.add(n)) continue
+            if (n == except) continue
             try { frame(c, data) } catch (_: Exception) { try { c.s.close() } catch (_: Exception) {} }
         }
     }

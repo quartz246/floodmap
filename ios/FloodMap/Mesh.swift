@@ -286,11 +286,9 @@ final class MeshLink: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDele
             }
             return
         }
-        if now.timeIntervalSince(lastActivity) > 20 {
-            lastActivity = now
-            advertiser.stopAdvertisingPeer(); browser.stopBrowsingForPeers(); advertiser.startAdvertisingPeer(); browser.startBrowsingForPeers()
-            flog.notice("[Flood] mesh link nothing found for 20 s, discovery restarted t=\(self.ms()) ms")
-        }
+        // No discovery restart here. Stopping and starting the same browser every 20 s crashed the app (SIGTRAP in
+        // CFNetwork _BrowserCancel, measured Nov 29 next to an Android phone, which this link never finds, so the
+        // restart fired forever). The browser and advertiser keep looking on their own.
     }
 
     /// Send to every connected phone except `except` (the one it came from).
