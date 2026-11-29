@@ -12,3 +12,4 @@ data/packs/
 hosting/
 .firebase/
 data/basemap/
+video/v*/*.mp4
