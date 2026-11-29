@@ -23,7 +23,7 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material.icons.filled.SignalCellularConnectedNoInternet0Bar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -48,9 +48,20 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import java.time.Instant
 
-val CardBg = Color(0xFF1C1C1E)
+// HighGround look (owner-approved mockups): safety orange on ink navy and warm white; blue only for water.
+val Ink = Color(0xFF14213D)
+val Ink2 = Color(0xFF1E2E52)
+val Orange = Color(0xFFFF5A1F)
+val WarmWhite = Color(0xFFFBF7F1)
+val Sand = Color(0xFFEFE8DD)
+val Muted = Color(0xFF5B6478)
+val SosRed = Color(0xFFE5252A)
+val SafeGreen = Color(0xFF1F9D55)
+val OfflineYellow = Color(0xFFFFD60A)
+val AgentColors = listOf(Color(0xFF7B61FF), SafeGreen, Color(0xFFC2410C), Color(0xFF0E7C86), Color(0xFFB4238A))
+val CardBg = Ink2
 val Warn = Color(0xFFFF4539)
-val Accent = Color(0xFF0A84FF)
+val Accent = Orange
 
 class MainActivity : ComponentActivity() {
     private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
@@ -70,7 +81,7 @@ class MainActivity : ComponentActivity() {
         if (getSharedPreferences("floodmap", MODE_PRIVATE).getBoolean("mesh.on", false)) Mesh.start(applicationContext)
         Demo.run(intent)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Color.Black, surface = Color.Black)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Ink, surface = Ink)) {
                 Root(requestLocation = { askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) })
             }
         }
@@ -95,7 +106,7 @@ fun Root(requestLocation: () -> Unit) {
         while (true) { delay(600_000); if (Store.online) Live.refreshAll(Store, "timer") }
     }
     LaunchedEffect(UI.tab) { flog.notice("[Flood] tab ${listOf("here", "map", "ask", "live", "agents")[UI.tab]}") }
-    Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().background(Ink).safeDrawingPadding()) {
         StatusBanner()
         Box(Modifier.weight(1f)) {
             when (UI.tab) {
@@ -106,7 +117,7 @@ fun Root(requestLocation: () -> Unit) {
                 else -> AgentsScreen(requestLocation)
             }
         }
-        NavigationBar(containerColor = Color(0xFF111111)) {
+        NavigationBar(containerColor = Ink) {
             val items = listOf(Triple("Here", Icons.Filled.Accessibility, 0), Triple("Map", Icons.Filled.Map, 1),
                 Triple("Ask", Icons.Filled.Forum, 2), Triple("Live", Icons.Filled.SettingsInputAntenna, 3), Triple("Agents", Icons.Filled.Hub, 4))
             for ((label, icon, i) in items) {
@@ -126,10 +137,10 @@ fun StatusBanner() {
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = Instant.now() } }
     val online = Store.online
-    val fg = if (online) Color.White else Color.Black
-    Row(Modifier.fillMaxWidth().background(if (online) Color(0xFF292929) else Color(0xFFFFD60A)).padding(horizontal = 16.dp, vertical = 8.dp),
+    val fg = if (online) Color.White else Ink
+    Row(Modifier.fillMaxWidth().background(if (online) Ink2 else OfflineYellow).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(if (online) Icons.Filled.Wifi else Icons.Filled.WifiOff, null, tint = fg)
+        Icon(if (online) Icons.Filled.Wifi else Icons.Filled.SignalCellularConnectedNoInternet0Bar, null, tint = fg)
         Column(Modifier.weight(1f)) {
             Text(if (online) "ONLINE" else "OFFLINE", color = fg, fontWeight = FontWeight.Black, fontSize = 17.sp)
             val d = Store.feedsAsOf
