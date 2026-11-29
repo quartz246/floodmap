@@ -25,7 +25,7 @@ final class RouteChecker {
     private(set) var results: [UUID: Checked] = [:]
     private(set) var busy: UUID?
 
-    static let instructions = "You check a walking or driving route to safety during a flood, for the person about to take it. You are given the route and what this phone knows: flood zones, forecast water, alerts, and what other phones nearby reported. Judge only from those facts. Do not invent streets, depths or closures. When you mention a report from another phone, copy its street names and wording exactly as given; never shorten "between 4th and 6th" to a single street."
+    static let instructions = "You check a walking or driving route to safety during a flood, for the person about to take it. You are given the route and what this phone knows: flood zones, forecast water, alerts, and what other phones nearby reported. Judge only from those facts. Do not invent streets, depths or closures. When you mention a report from another phone, copy its street names and wording exactly as given; never shorten \"between 4th and 6th\" to a single street."
 
     func check(_ r: RouteResult, store: Store) async {
         guard results[r.id] == nil, busy != r.id else { return }
