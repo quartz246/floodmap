@@ -304,7 +304,7 @@ enum Live {
             let d = json(await get("https://epqs.nationalmap.gov/v1/json", ["x": String(format: "%.6f", p.x), "y": String(format: "%.6f", p.y), "units": "Feet", "wkid": "4326"], timeout: 15))
             groundInFlight.remove(key)
             let v = (d?["value"] as? NSNumber)?.doubleValue ?? Double(d?["value"] as? String ?? "")
-            guard let v, v > -1000 else { flog.error("[Flood] epqs no value for \(key, privacy: .public)"); return }
+            guard let v, v > -1000 else { flog.error("[Flood] epqs no value for \(Priv.open ? key : "(not logged)", privacy: .public)"); return }
             s.liveGround[key] = GroundElev(ft: v, source: "USGS 1 m lidar (EPQS, looked up online)", live: true, fetched: Date(), note: "point value from the 1 m 3DEP model")
             CloudStore.shared.pinGround(near: p, ft: v)
             save("ground", s.liveGround.compactMapValues { $0.live ? $0.ft : nil }, Date())

@@ -144,7 +144,7 @@ struct HereView: View {
                         // 1. the answer: how deep, on a person
                         DepthHero(report: r, kind: Binding(get: { store.scenario }, set: { store.scenario = $0 })).id("person")
                         // a place outside the saved areas: one tap saves its FEMA flood zones on the phone
-                        if r.region == nil { AreaDownloadButton(store: store) }
+                        if r.region == nil || AreaManager.shared.needsUpdate(r.point) { AreaDownloadButton(store: store) }
                         if store.locationOff { LocationChip(store: store) }
                         // 2. zone + alerts + data age, short; details one tap away (the action is the sticky bar below)
                         ForEach(store.alertsHere) { AlertCard(alert: $0) }

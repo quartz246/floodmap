@@ -17,6 +17,8 @@ struct AreaInfo: Codable, Sendable, Identifiable, Hashable {
     let bytes: Int
     /// false when FEMA had more polygons in the box than the page limit: the area is saved but not whole.
     let complete: Bool
+    /// true when the area carries a ground grid. Areas saved by the first build have none and are replaced on the next save.
+    var grid: Bool? = nil
     var region: Region { Region(id: id, name: name, bbox: bbox, state: "") }
 }
 
@@ -55,6 +57,9 @@ final class AreaManager {
 
     var regions: [Region] { areas.map(\.region) }
     func covers(_ p: Pt) -> Bool { areas.contains { $0.region.contains(lon: p.x, lat: p.y) } }
+    /// The spot is inside a saved area that has no ground grid (older format): depth cannot be worked out there until it is saved again.
+    func needsUpdate(_ p: Pt) -> Bool { areas.contains { $0.region.contains(lon: p.x, lat: p.y) && $0.grid != true } }
+    func removeAll() { for a in areas { remove(a.id) } }
     private func publish() { Pack.areaDirs = areas.map { Self.root.appendingPathComponent($0.id) } }
 
     static func id(for p: Pt) -> String {
@@ -84,7 +89,7 @@ final class AreaManager {
             return false
         }
         let info = AreaInfo(id: id, name: short.isEmpty ? "Downloaded area" : short, bbox: bbox, fetched: ISO8601DateFormatter().string(from: Date()),
-                            zones: got.zones, lines: got.lines, bytes: got.bytes, complete: got.complete)
+                            zones: got.zones, lines: got.lines, bytes: got.bytes, complete: got.complete, grid: got.grid)
         do {
             try JSONEncoder().encode(info).write(to: tmp.appendingPathComponent("area.json"))
             try? FileManager.default.removeItem(at: dir)
@@ -94,11 +99,16 @@ final class AreaManager {
             flog.error("[Flood] area \(id, privacy: .public) save failed: \((error as NSError).localizedDescription, privacy: .public)")
             return false
         }
-        areas.removeAll { $0.id == id }
+        // an older area without a ground grid that covers this spot is replaced by the new one
+        for old in areas where old.id != id && old.grid != true && old.region.contains(lon: p.x, lat: p.y) {
+            try? FileManager.default.removeItem(at: Self.root.appendingPathComponent(old.id))
+            flog.notice("[Flood] area \(old.id, privacy: .public) replaced (it had no ground grid)")
+        }
+        areas.removeAll { $0.id == id || ($0.grid != true && $0.region.contains(lon: p.x, lat: p.y)) }
         areas.append(info)
         publish()
         note = "\(info.name): \(got.zones) flood zones saved on this phone (\(SavedInventory.mb(Int64(got.bytes))))." + (got.complete ? "" : " FEMA had more than the limit for one download: the area is partial.")
-        flog.notice("[Flood] area \(id, privacy: .public) saved: \(got.zones) zones, \(got.lines) BFE lines, \(got.bytes / 1024) KB, complete=\(got.complete), \(When.ms(since: t0)) ms")
+        flog.notice("[Flood] area \(id, privacy: .public) saved: \(got.zones) zones, \(got.lines) BFE lines, \(got.bytes / 1024) KB, complete=\(got.complete), ground_grid=\(got.grid), \(When.ms(since: t0)) ms")
         Store.shared.areaChanged(id)
         return true
     }
@@ -177,7 +187,7 @@ final class AreaManager {
         return (out, false)
     }
 
-    private nonisolated static func fetch(bbox: [Double], id: String, into tmp: URL) async -> (zones: Int, lines: Int, bytes: Int, complete: Bool)? {
+    private nonisolated static func fetch(bbox: [Double], id: String, into tmp: URL) async -> (zones: Int, lines: Int, bytes: Int, complete: Bool, grid: Bool)? {
         guard let zf = await pages(layer: 28, fields: "FLD_ZONE,ZONE_SUBTY,STATIC_BFE,DEPTH,V_DATUM", bbox: bbox) else { return nil }
         // Base flood elevation lines are a help, not a need: a failure here leaves the list empty.
         let lf = await pages(layer: 16, fields: "ELEV,V_DATUM", bbox: bbox)
@@ -232,7 +242,7 @@ final class AreaManager {
                 try grid.write(to: tmp.appendingPathComponent("elev_\(id).bin"))
                 extra = grid.count
             }
-            return (zones.count, lines.count, zd.count + ld.count + extra, zf.complete && (lf?.complete ?? true))
+            return (zones.count, lines.count, zd.count + ld.count + extra, zf.complete && (lf?.complete ?? true), grid != nil)
         } catch {
             flog.error("[Flood] area write failed: \((error as NSError).localizedDescription, privacy: .public)")
             return nil
@@ -253,7 +263,7 @@ struct AreaDownloadButton: View {
                 Button {
                     Task { await am.download(around: p, name: store.spotLabel, reason: "button") }
                 } label: {
-                    Label(compact ? "Save for offline" : "Download this area for offline", systemImage: "arrow.down.circle.fill")
+                    Label(am.needsUpdate(p) ? "Update this area" : compact ? "Save for offline" : "Download this area for offline", systemImage: "arrow.down.circle.fill")
                         .font(compact ? .subheadline.weight(.semibold) : .headline)
                         .padding(.horizontal, compact ? 12 : 16).frame(height: compact ? 34 : 48).frame(maxWidth: compact ? nil : .infinity)
                         .foregroundStyle(.white).background(Theme.orange, in: .capsule)
@@ -271,12 +281,17 @@ struct AreaDownloadButton: View {
 // FLOOD_DEMO_AREA=1: once the spot is set (FLOOD_DEMO_SEARCH or the saved spot), download its area with no tap and log it.
 enum AreaDemo {
     @MainActor static func run() async {
+        // FLOOD_DEMO_AREA_FRESH=1: forget every saved area first (a clean run for a recording)
+        if ProcessInfo.processInfo.environment["FLOOD_DEMO_AREA_FRESH"] == "1" {
+            flog.notice("[Flood] FLOOD_DEMO_AREA_FRESH: removing \(AreaManager.shared.areas.count) saved areas")
+            AreaManager.shared.removeAll()
+        }
         guard ProcessInfo.processInfo.environment["FLOOD_DEMO_AREA"] == "1" else { return }
         let wait = Double(ProcessInfo.processInfo.environment["FLOOD_DEMO_AREA_WAIT"] ?? "") ?? 12
         try? await Task.sleep(for: .seconds(wait))
         let s = Store.shared
         guard let p = s.point else { flog.error("[Flood] FLOOD_DEMO_AREA: no spot set"); return }
-        if s.region(for: p) != nil { flog.notice("[Flood] FLOOD_DEMO_AREA: this spot already has offline data (\(s.region(for: p)?.id ?? "", privacy: .public))"); return }
+        if s.region(for: p) != nil, !AreaManager.shared.needsUpdate(p) { flog.notice("[Flood] FLOOD_DEMO_AREA: this spot already has offline data (\(s.region(for: p)?.id ?? "", privacy: .public))"); return }
         let ok = await AreaManager.shared.download(around: p, name: s.spotLabel, reason: "demo flag")
         try? await Task.sleep(for: .seconds(3))
         let r = s.report
