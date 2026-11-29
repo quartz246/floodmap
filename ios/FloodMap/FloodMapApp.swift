@@ -6,12 +6,6 @@ let flog = Logger(subsystem: "com.viabox.floodmap", category: "Flood")
 @main
 struct FloodMapApp: App {
     init() {
-        // tab bar and navigation bars on the bg role in both looks (no system black / grey behind them)
-        let bg = UIColor(Theme.bg)
-        UITabBar.appearance().backgroundColor = bg
-        UINavigationBar.appearance().backgroundColor = bg
-        UITableView.appearance().backgroundColor = bg
-        UICollectionView.appearance().backgroundColor = bg
         flog.notice("[Flood] launch version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?", privacy: .public)")
         Cloud.configure()
     }

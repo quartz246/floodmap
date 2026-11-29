@@ -1142,9 +1142,9 @@ struct NeighborsView: View {
     func engineTag(_ l: AgentLine, onDark: Bool) -> some View {
         HStack(spacing: 4) {
             Image(systemName: l.engine == "Gemini" ? "cloud.fill" : "bolt.fill").font(.system(size: 10, weight: .bold))
-            Text((l.engine == "Gemini" ? "Gemini" : "On this phone") + " · Firebase AI Logic · " + String(format: "%.1f s", Double(l.ms) / 1000)).font(.system(size: 11, weight: .bold))
+            Text((l.engine == "Gemini" ? "Gemini" : "On this phone") + " · Firebase AI Logic · " + String(format: "%.1f s", Double(l.ms) / 1000)).font(.caption2.weight(.medium))
         }
-        .foregroundStyle(onDark ? Color.white.opacity(0.9) : (l.engine == "Gemini" ? Theme.water : Theme.safe))
+        .foregroundStyle(.secondary)
     }
 
     /// A tool step as a small pill with an icon, in words.
@@ -1163,33 +1163,31 @@ struct NeighborsView: View {
         switch l.who {
         case .tool:
             let p = pill(l)
-            Label(p.text, systemImage: p.icon).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.text)
-                .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.surface, in: .capsule)
-                .shadow(color: Theme.text.opacity(0.08), radius: 3, y: 1)
+            Label(p.text, systemImage: p.icon).font(.footnote).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 1)
         case .owner:
-            Text(l.text).font(.system(size: 16)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Theme.mine, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
+            Text(l.text).font(.body).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .background(Theme.orange, in: .rect(cornerRadius: 20))
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 56)
         case .mine:
-            VStack(alignment: .leading, spacing: 5) {
-                Text(named(l.text)).font(.system(size: 16)).fixedSize(horizontal: false, vertical: true)
-                if !l.engine.isEmpty { engineTag(l, onDark: true) }
+            VStack(alignment: .trailing, spacing: 3) {
+                Text("My agent").font(.caption).foregroundStyle(.secondary)
+                Text(named(l.text)).font(.body).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(Theme.surface, in: .rect(cornerRadius: 20))
+                if !l.engine.isEmpty { engineTag(l, onDark: false) }
             }
-            .foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Theme.orange, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
             .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 44)
         case .other(let id):
             HStack(alignment: .bottom, spacing: 8) {
                 badge(id)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("AGENT " + letter(id)).font(.system(size: 11, weight: .heavy)).foregroundStyle(color(id))
-                    Text(named(l.text)).font(.system(size: 16)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                    Text("Agent " + letter(id)).font(.caption).foregroundStyle(.secondary)
+                    Text(named(l.text)).font(.body).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(Theme.surface, in: .rect(cornerRadius: 20))
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Theme.surface, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 6, bottomTrailingRadius: 20, topTrailingRadius: 20))
-                .shadow(color: Theme.text.opacity(0.08), radius: 4, y: 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 36)
         }
@@ -1198,7 +1196,7 @@ struct NeighborsView: View {
     var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Agents").font(Theme.headline(36)).foregroundStyle(Theme.text)
+                Text("Agents").font(.largeTitle.bold()).foregroundStyle(Theme.text)
                 Spacer()
                 Toggle("Agent mesh", isOn: Bindable(mesh).on).labelsHidden().tint(Theme.orange)
             }
@@ -1227,7 +1225,7 @@ struct NeighborsView: View {
                             }
                             if let b = mesh.brief {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("AROUND YOU").font(.system(size: 11, weight: .heavy)).foregroundStyle(Theme.orange)
+                                    Text("Around you").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
                                     Text(b.headline).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
                                     ForEach(Array(b.points.prefix(3).enumerated()), id: \.offset) { _, pt in Text("• " + pt).font(.system(size: 14)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
                                 }
@@ -1259,19 +1257,17 @@ struct NeighborsView: View {
                             }
                             .disabled(mesh.busy || text.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
-                        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6).background(Theme.card, in: .capsule)
+                        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6).background(Theme.fill, in: .capsule)
                         Button { let t = text; text = ""; Task { await mesh.ask(t.isEmpty ? "I am stuck and the water is rising. I need help getting out." : t, sos: true, store: store) } } label: {
-                            Text("SOS").font(.system(size: 18, weight: .black)).foregroundStyle(.white)
-                                .frame(width: 64, height: 64).background(Theme.sos, in: .circle)
-                                .shadow(color: Theme.sos.opacity(0.4), radius: 8, y: 4)
+                            Text("SOS").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                                .frame(width: 52, height: 52).background(Color.red, in: .circle)
                         }
                         .disabled(mesh.busy).accessibilityLabel("SOS")
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 10).background(Theme.surface)
+                    .padding(.horizontal, 14).padding(.vertical, 10).background(.bar)
                 }
             }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showSettings = true } label: { Image(systemName: "gearshape.fill").foregroundStyle(Theme.text) }.accessibilityLabel("Settings") } }
-            .toolbarBackground(Theme.bg, for: .navigationBar)
             .sheet(isPresented: $showSettings) { SettingsView(store: store) }
             .onChange(of: mesh.demoShowSettings) { _, v in showSettings = v }
         }
@@ -1281,28 +1277,25 @@ struct NeighborsView: View {
     @ViewBuilder func card(_ c: MeshCard) -> some View {
         let hero = c.kind == .meetup
         let walk = hero && c.status.contains("on foot")
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(hero ? "YOUR AGENT WORKED IT OUT" : "YOUR AGENT").font(.system(size: 12, weight: .heavy)).tracking(1).foregroundStyle(hero ? Theme.orange : Theme.offline)
-                Text(c.title).font(Theme.headline(hero ? 32 : 24)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
-                Text(named(c.detail)).font(.system(size: 15)).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(hero ? "Your agent's answer" : "Your agent").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.orange)
+                Text(c.title).font(hero ? .title.bold() : .title3.bold()).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                Text(named(c.detail)).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(18)
-            if walk, let r = router.current { RouteThumb(route: r).frame(height: 170) }
+            if walk, let r = router.current { RouteThumb(route: r).frame(height: 170).clipShape(.rect(cornerRadius: 14)) }
             if !c.status.isEmpty {
                 HStack {
-                    Text(c.status).font(.system(size: 15, weight: .heavy)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    Text(c.status).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    if walk { Text("Map").font(.system(size: 15, weight: .heavy)).foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 9).background(Theme.orange, in: .capsule) }
+                    if walk { Text("Route").font(.subheadline.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 8).background(Theme.orange, in: .capsule) }
                 }
-                .padding(18)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(hero ? Theme.hero : Theme.mine, in: .rect(cornerRadius: 24))
-        .clipShape(.rect(cornerRadius: 24))
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.hero, in: .rect(cornerRadius: 20))
         // the whole card is the button: "Go to <shelter>" opens the Map on the route around the water
-        .contentShape(.rect(cornerRadius: 24))
+        .contentShape(.rect(cornerRadius: 20))
         .onTapGesture { if walk { MapUI.shared.goTab = 0; MapUI.shared.refitRoute(seconds: 1.0) } }
     }
 }

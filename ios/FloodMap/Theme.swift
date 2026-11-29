@@ -24,15 +24,16 @@ enum Theme {
         func ui(_ h: UInt32) -> UIColor { UIColor(red: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: 1) }
         return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? ui(dark) : ui(light) })
     }
-    // Semantic roles (light / dark)
-    static let bg = pair(0xFBF7F1, 0x14213D)        // screen background
-    static let card = pair(0xEFE8DD, 0x1E2E52)      // cards, fields, the ONLINE band
-    static let surface = pair(0xFFFFFF, 0x26385F)   // chat bubbles of other agents, pills, input bar
-    static let text = pair(0x14213D, 0xFBF7F1)
-    static let subtle = pair(0x5B6478, 0xA9B4C8)
-    static let mine = pair(0x14213D, 0x2E4677)      // my own words
-    static let hero = pair(0x14213D, 0x0B1530)      // the answer card
-
+    // Semantic roles. Apple style (owner, Nov 29): the system's own grouped backgrounds, label colours and type, in
+    // light and dark, with one accent. Nothing here is a custom surface colour.
+    static let bg = Color(uiColor: .systemGroupedBackground)                 // screen background
+    static let card = Color(uiColor: .secondarySystemGroupedBackground)      // cards, cells, fields
+    static let surface = Color(uiColor: .secondarySystemGroupedBackground)   // bubbles of other agents, input bar
+    static let text = Color(uiColor: .label)
+    static let subtle = Color(uiColor: .secondaryLabel)
+    static let mine = Color(uiColor: .tertiarySystemGroupedBackground)       // my agent's lines
+    static let hero = Color(uiColor: .secondarySystemGroupedBackground)      // the answer card
+    static let fill = Color(uiColor: .tertiarySystemFill)
     static let ink = Color(red: 0x14 / 255, green: 0x21 / 255, blue: 0x3D / 255)
     static let ink2 = Color(red: 0x1E / 255, green: 0x2E / 255, blue: 0x52 / 255)
     static let orange = Color(red: 1, green: 0x5A / 255, blue: 0x1F / 255)
@@ -46,8 +47,8 @@ enum Theme {
     /// One colour per other agent, in the order they first speak.
     static let agents: [Color] = [Color(red: 0x7B / 255, green: 0x61 / 255, blue: 1), safe, Color(red: 0xC2 / 255, green: 0x41 / 255, blue: 0x0C / 255),
                                   Color(red: 0x0E / 255, green: 0x7C / 255, blue: 0x86 / 255), Color(red: 0xB4 / 255, green: 0x23 / 255, blue: 0x8A / 255)]
-    /// Heavy, condensed headline type.
-    static func headline(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy).width(.condensed) }
+    /// Headline type: the system font, bold.
+    static func headline(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
 }
 
 /// The walk on a small map: the safe route (orange with a white casing), the plain shortest way (red dashes), start and shelter.
@@ -79,6 +80,6 @@ struct RouteThumb: View {
                 ctx.fill(Path(ellipseIn: CGRect(x: b.x - 10, y: b.y - 10, width: 20, height: 20)), with: .color(Theme.safe))
             }
         }
-        .background(Theme.pair(0xE6EDF4, 0x22345A))
+        .background(Color(uiColor: .tertiarySystemGroupedBackground))
     }
 }

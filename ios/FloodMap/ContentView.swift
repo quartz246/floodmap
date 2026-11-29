@@ -106,18 +106,18 @@ enum MapDate {
 struct StatusBanner: View {
     let store: Store
     var body: some View {
+        // One quiet line, the same on every tab: a dot and the data's age online; a clear "Offline" when there is no connection.
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
-            HStack(spacing: 10) {
-                Image(systemName: store.online ? "circle.fill" : "antenna.radiowaves.left.and.right.slash").font(store.online ? .caption : .headline.weight(.bold)).foregroundStyle(store.online ? Theme.safe : Theme.ink)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(store.online ? "ONLINE" : "OFFLINE").font(store.online ? .headline.weight(.heavy) : .title2.weight(.black))
-                    Text(subtitle(ctx.date)).font(store.online ? .caption.weight(.semibold) : .subheadline.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7)
-                }
+            HStack(spacing: 8) {
+                Image(systemName: store.online ? "circle.fill" : "wifi.slash")
+                    .font(store.online ? .system(size: 8) : .subheadline.weight(.semibold))
+                    .foregroundStyle(store.online ? Color.green : Color.orange)
+                Text(store.online ? "Online" : "Offline").font(.subheadline.weight(.semibold))
+                Text(subtitle(ctx.date)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 Spacer()
             }
-            .padding(.horizontal, 16).padding(.vertical, store.online ? 8 : 12)
-            .foregroundStyle(store.online ? Theme.text : Theme.ink)
-            .background(store.online ? Theme.card : Theme.offline)
+            .padding(.horizontal, 20).padding(.vertical, 8)
+            .background(Theme.bg)
         }
     }
     func subtitle(_ now: Date) -> String {
