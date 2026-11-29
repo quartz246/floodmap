@@ -416,6 +416,13 @@ object Mesh {
 
     // MARK: Requester
 
+    /** True for a line that asks: ends in a question mark or opens with a question word. A question is never filed as a report. */
+    fun isQuestion(t: String): Boolean {
+        val s = t.trim().lowercase()
+        if (s.endsWith("?")) return true
+        return s.substringBefore(" ") in setOf("is", "are", "can", "could", "does", "do", "did", "where", "who", "what", "when", "how", "which", "anyone", "anybody", "has", "have", "will", "should")
+    }
+
     /** "I need to charge my phone" -> a typed need, sent to every agent in reach. `sos`: rescue, with the exact spot. */
     suspend fun ask(text: String, sos: Boolean = false) {
         val raw = text.trim()
@@ -444,7 +451,7 @@ object Mesh {
                         "summary" to Schema.string("One short sentence another agent can act on. No names, no medical advice.")),
                 ) { Rules.need(t) }
                 if (d != null) {
-                    if (d.s("kind") == "report") { busy = false; lastAsk = 0; post(t, logged = true); return }
+                    if (d.s("kind") == "report" && !isQuestion(t)) { busy = false; lastAsk = 0; post(t, logged = true); return }
                     need = MeshNeed(d.s("category").ifEmpty { "other" }, d.s("item").ifEmpty { t.take(40) }, d.s("urgency").ifEmpty { "today" }, PrivacyGuard.noStreet(d.s("summary").ifEmpty { t }))
                     engine = d.engine; ms = d.ms
                 }

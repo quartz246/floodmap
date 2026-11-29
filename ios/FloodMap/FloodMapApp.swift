@@ -166,6 +166,13 @@ enum Demo {
                 let t0 = Date()
                 while mesh.peers.isEmpty && Date().timeIntervalSince(t0) < 20 { try? await Task.sleep(for: .milliseconds(300)) }
                 try? await Task.sleep(for: .seconds(2))
+                // MESH_ASK_AFTER_POST=1: hold the question until another phone's report has arrived (at most 3 minutes),
+                // so one launch covers "the other phone reports, then this phone asks".
+                if env["FLOOD_DEMO_MESH_ASK_AFTER_POST"] == "1" {
+                    let t1 = Date()
+                    while mesh.heardReports.isEmpty && Date().timeIntervalSince(t1) < 180 { try? await Task.sleep(for: .milliseconds(300)) }
+                    try? await Task.sleep(for: .seconds(6))
+                }
                 await mesh.ask(ask.isEmpty ? "I am stuck in my car and the water is rising." : ask, sos: sos, store: store)
             }
             return

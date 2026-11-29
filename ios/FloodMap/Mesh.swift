@@ -899,6 +899,14 @@ final class Mesh {
 
     // MARK: Requester
 
+    /// True for a line that asks: ends in a question mark or opens with a question word.
+    static func isQuestion(_ t: String) -> Bool {
+        let s = t.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if s.hasSuffix("?") { return true }
+        let first = s.split(separator: " ").first.map(String.init) ?? ""
+        return ["is", "are", "can", "could", "does", "do", "did", "where", "who", "what", "when", "how", "which", "anyone", "anybody", "has", "have", "will", "should"].contains(first)
+    }
+
     /// "My son needs an asthma inhaler" -> a typed need, sent to every phone in reach. `sos`: rescue, with the exact spot.
     func ask(_ text: String, sos: Bool = false, store: Store) async {
         let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -921,7 +929,9 @@ final class Mesh {
         let instructions = "You are a person's agent on a phone-to-phone network between neighbors in a flood. You turn what your owner tells you into a short typed message for the other agents. Keep their meaning and the facts that matter (who it is for, age, condition). No names, no street names or addresses (the area is sent separately), no medical advice, no invented details."
         // Only the text the privacy step already cleaned goes to a model; online that model is Gemini, offline the phone's own.
         if !sos, let d = await think(NeedDraft.self, instructions, prompt, store: store) {
-            if d.value.kind == "report" {
+            // A question to the neighbors is never a report, whatever the model called it (measured Nov 29: the phone's
+            // model filed "Is Jefferson St passable?" as a road report and nobody was asked).
+            if d.value.kind == "report", !Self.isQuestion(t) {
                 busy = false; lastAsk = .distantPast
                 await post(t, store: store, logged: true); return
             }
