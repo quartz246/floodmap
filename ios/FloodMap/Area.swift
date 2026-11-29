@@ -41,7 +41,16 @@ final class AreaManager {
     /// A flyover of a saved area is running (the card steps aside).
     var flying = false
     func area(at p: Pt) -> AreaInfo? { areas.first { $0.region.contains(lon: p.x, lat: p.y) } }
-    func step(_ stage: Int, _ progress: Double, zones: Int? = nil) { self.stage = stage; self.progress = max(self.progress, progress); if let zones { zonesSoFar = zones } }
+    @ObservationIgnored private var stageAt = Date.distantPast
+    /// Each stage stays on screen for at least 1.2 s, so a fast download can still be read.
+    func step(_ stage: Int, _ progress: Double, zones: Int? = nil) async {
+        if stage != self.stage {
+            let wait = 1.2 - Date().timeIntervalSince(stageAt)
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            stageAt = Date()
+        }
+        self.stage = stage; self.progress = max(self.progress, progress); if let zones { zonesSoFar = zones }
+    }
 
     nonisolated static let service = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer"
     /// Half-height of the box in degrees of latitude: about 3.3 km each way.
@@ -90,8 +99,10 @@ final class AreaManager {
         let short = name.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespaces) ?? name
         busy = "Downloading FEMA flood zones for this area…"
         note = ""
-        box = bbox; progress = 0.03; zonesSoFar = 0; stage = 1; lastSaved = nil
+        box = bbox; progress = 0.03; zonesSoFar = 0; stage = 1; lastSaved = nil; stageAt = Date()
         defer { busy = nil; box = nil }
+        // pull back to the whole box, north up, so the area being saved is what the map shows while it fills
+        await MapCamera.shared.keyframe(.init(latitude: p.y, longitude: p.x), zoom: 12.3, pitch: 0, heading: 0, seconds: 1.2, label: "area box")
         let t0 = Date()
         flog.notice("[Flood] area \(id, privacy: .public) download start (\(reason, privacy: .public)) box=\(Priv.open ? bbox.map { String(format: "%.4f", $0) }.joined(separator: ",") : "(not logged)", privacy: .public)")
         let dir = Self.root.appendingPathComponent(id, isDirectory: true)
@@ -120,7 +131,8 @@ final class AreaManager {
         areas.removeAll { $0.id == id || ($0.grid != true && $0.region.contains(lon: p.x, lat: p.y)) }
         areas.append(info)
         publish()
-        stage = 5; progress = 1; lastSaved = info
+        await step(5, 1)
+        lastSaved = info
         note = "\(info.name): \(got.zones) flood zones saved on this phone (\(SavedInventory.mb(Int64(got.bytes))))." + (got.complete ? "" : " FEMA had more than the limit for one download: the area is partial.")
         flog.notice("[Flood] area \(id, privacy: .public) saved: \(got.zones) zones, \(got.lines) BFE lines, \(got.bytes / 1024) KB, complete=\(got.complete), ground_grid=\(got.grid), \(When.ms(since: t0)) ms")
         Store.shared.areaChanged(id)
@@ -407,10 +419,11 @@ enum AreaFlyover {
         flog.notice("[Flood] area flyover start \(a.id, privacy: .public) zones=\(a.zones) online=\(store.online)")
         await cam.keyframe(mid, zoom: 12.6, pitch: 0, heading: 0, seconds: 2.2, fly: true, label: "area overview")
         try? await Task.sleep(for: .seconds(0.8))
-        await cam.keyframe(at(0.28, 0.32), zoom: 14.2, pitch: 55, heading: 30, seconds: 3.0, label: "area pass 1")
-        await cam.keyframe(at(0.70, 0.62), zoom: 14.4, pitch: 58, heading: 95, seconds: 4.5, timing: .linear, label: "area pass 2")
+        // headings stay within 45 degrees of north: the street labels are part of the map picture and would turn upside down
+        await cam.keyframe(at(0.30, 0.30), zoom: 14.2, pitch: 55, heading: -25, seconds: 3.0, label: "area pass 1")
+        await cam.keyframe(at(0.68, 0.60), zoom: 14.4, pitch: 58, heading: 35, seconds: 4.5, timing: .linear, label: "area pass 2")
         let spot = store.point.map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) } ?? mid
-        await cam.keyframe(spot, zoom: 16.2, pitch: 50, heading: 150, seconds: 3.5, label: "area spot")
+        await cam.keyframe(spot, zoom: 16.2, pitch: 50, heading: 0, seconds: 3.5, label: "area spot")
         try? await Task.sleep(for: .seconds(1.5))
         flog.notice("[Flood] area flyover done")
         if thenDepth { MapUI.shared.goTab = 1 }
@@ -443,7 +456,7 @@ enum AreaDemo {
         try? await Task.sleep(for: .seconds(3))
         let r = s.report
         if ok, ProcessInfo.processInfo.environment["FLOOD_DEMO_AREA_FLYOVER"] == "1", let a = AreaManager.shared.lastSaved {
-            try? await Task.sleep(for: .seconds(2.5))      // the done card, on screen
+            try? await Task.sleep(for: .seconds(3.5))      // the done card, on screen
             await AreaFlyover.run(a, store: s)
         }
         flog.notice("[Flood] FLOOD_DEMO_AREA result ok=\(ok) online=\(s.online) region=\(r?.region?.id ?? "none", privacy: .public) zone=\(r?.zone?.zone ?? "none", privacy: .public) ground=\(r?.ground.map { String(format: "%.1f ft", $0.ft) } ?? "none", privacy: .public) note=\(Priv.q(AreaManager.shared.note), privacy: .public)")

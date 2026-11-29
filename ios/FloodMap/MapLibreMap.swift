@@ -221,6 +221,12 @@ struct MapLibreFloodMap: UIViewRepresentable {
                         // close up (tilted fly-in) the hatch fades so the 3D buildings read standing in the zone
                         fill.fillOpacity = NSExpression(format: "mgl_interpolate:withCurveType:parameters:stops:($zoomLevel, 'linear', nil, %@)",
                                                         { let dark = Appearance.isDark; return [14: op * (dark ? 1.0 : 0.9), 16: dark ? min(op, 0.15) : 0.28] as [NSNumber: NSNumber] }())   // lighter on the light map
+                        // a flat tint under the hatch, so a saved zone reads as strongly as FEMA's own live picture
+                        let tint = MLNFillStyleLayer(identifier: id + "-tint", source: src)
+                        tint.predicate = NSPredicate(format: "risk == %@", risk)
+                        tint.fillColor = Self.color(color)
+                        tint.fillOpacity = NSExpression(forConstantValue: Appearance.isDark ? 0.10 : (risk == "moderate" ? 0.14 : 0.26))
+                        addOverlay(style, tint)
                         addOverlay(style, fill)
                         let line = MLNLineStyleLayer(identifier: id + "-line", source: src)
                         line.predicate = NSPredicate(format: "risk == %@", risk)
