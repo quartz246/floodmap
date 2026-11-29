@@ -9,6 +9,7 @@ struct LiveView: View {
     var body: some View {
         NavigationStack {
             List {
+                Group {
                 Section {
                     Button { Live.refreshAll(store, reason: "button") } label: {
                         Label(store.online ? "Refresh now" : "Offline · saved data", systemImage: store.online ? "arrow.clockwise" : "wifi.slash")
@@ -105,7 +106,10 @@ struct LiveView: View {
                     Text("Alerts: NWS api.weather.gov · Gauges: NOAA NWPS · Tides: NOAA CO-OPS").font(.callout)
                     Text("Shelters: FEMA ESF#6 Shelter System · Offline base map: US Census TIGERweb").font(.callout)
                 }
+                            }
+                .listRowBackground(Color.card)
             }
+            .scrollContentBackground(.hidden).background(Theme.bg)
             .navigationTitle("Live")
             .sheet(item: $gauge) { GaugeSheet(gauge: $0) }
             .sheet(item: $shelter) { s in ShelterSheet(shelter: s, from: store.point) }

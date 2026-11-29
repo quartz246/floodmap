@@ -6,7 +6,7 @@ import SwiftUI
 struct BigButton: View {
     let title: String
     let icon: String
-    var color: Color = .blue
+    var color: Color = Theme.orange
     var busy = false
     let action: () -> Void
     var body: some View {
@@ -56,7 +56,7 @@ struct SafetyActions: View {
     @State private var choose = false
     var body: some View {
         VStack(spacing: 10) {
-            BigButton(title: "Get me to safety", icon: "figure.run", color: Color(red: 0.0, green: 0.55, blue: 0.3), busy: busy) {
+            BigButton(title: "Get me to safety", icon: "figure.run", color: Theme.orange, busy: busy) {
                 busy = true
                 Task { await Safety.go(store); busy = false; if Router.shared.current != nil { afterRoute() } }
             }

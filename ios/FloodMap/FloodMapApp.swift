@@ -6,6 +6,14 @@ let flog = Logger(subsystem: "com.viabox.floodmap", category: "Flood")
 @main
 struct FloodMapApp: App {
     /// "system" | "light" | "dark" (Settings > Appearance; FLOOD_DEMO_APPEARANCE overrides it at launch)
+    init() {
+        // tab bar and navigation bars on the bg role in both looks (no system black / grey behind them)
+        let bg = UIColor(Theme.bg)
+        UITabBar.appearance().backgroundColor = bg
+        UINavigationBar.appearance().backgroundColor = bg
+        UITableView.appearance().backgroundColor = bg
+        UICollectionView.appearance().backgroundColor = bg
+    }
     @AppStorage(Appearance.key) private var appearance = { () -> String in
         if let v = ProcessInfo.processInfo.environment["FLOOD_DEMO_APPEARANCE"]?.lowercased(), Appearance(rawValue: v) != nil {
             UserDefaults.standard.set(v, forKey: Appearance.key); return v
@@ -208,7 +216,12 @@ enum Demo {
             else { flog.error("[Flood] demo place \(p, privacy: .public) unknown; presets: \(store.presets.map(\.id).joined(separator: ","), privacy: .public)") }
         }
         if let sc = scenario { store.scenario = sc }
-        if let t = tab { setTab(t) } else if !asks.isEmpty { setTab(2) }
+        if let t = tab {
+            setTab(t)
+            // set it again once the first layout (and an appearance change at launch) has settled, and say so in the log
+            try? await Task.sleep(for: .seconds(1.5)); setTab(t)
+            flog.notice("[Flood] demo tab set to \(t) appearance=\(Appearance.current.rawValue, privacy: .public)")
+        } else if !asks.isEmpty { setTab(2) }
         if refresh { Live.refreshAll(store, reason: "demo flag") }
         if bgRefresh { Task { await Watcher.shared.check(reason: "demo flag") } }
         if routeShelter || routeTo != nil {

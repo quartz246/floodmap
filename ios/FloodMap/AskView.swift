@@ -151,14 +151,14 @@ struct AskView: View {
                     .onChange(of: lines.count) { _, _ in if let last = lines.last { withAnimation { sv.scrollTo(last.id, anchor: .bottom) } } }
                     .onChange(of: busy) { _, b in if b { withAnimation { sv.scrollTo("thinking", anchor: .bottom) } } }
                 }
-                // 4 big suggestion chips: a 2 x 2 grid before the first question, one scrolling row after
+                // 4 big suggestion chips (one style: card role; the one primary on this screen is the orange send/talk): a 2 x 2 grid before the first question, one scrolling row after
                 if !lines.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
                             ForEach(Self.examples, id: \.self) { q in
                                 Button { send(q) } label: {
                                     Text(q).font(.headline).padding(.horizontal, 16).frame(minHeight: 48)
-                                        .background(Color.card, in: .capsule).overlay(Capsule().stroke(Theme.orange.opacity(0.5), lineWidth: 1))
+                                        .background(Color.card, in: .capsule)
                                 }
                                 .buttonStyle(.plain).disabled(busy)
                             }
@@ -181,11 +181,11 @@ struct AskView: View {
                 HStack(spacing: 10) {
                     Button { makePlan() } label: {
                         Label("Make my plan", systemImage: "checklist").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Theme.orange.opacity(0.18), in: .capsule).overlay(Capsule().stroke(Theme.orange.opacity(0.6), lineWidth: 1))
+                            .background(Color.card, in: .capsule)
                     }.buttonStyle(.plain).disabled(busy)
                     PhotosPicker(selection: $pick, matching: .images) {
                         Label("Check a photo", systemImage: "camera.viewfinder").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Theme.orange.opacity(0.18), in: .capsule).overlay(Capsule().stroke(Theme.orange.opacity(0.6), lineWidth: 1))
+                            .background(Color.card, in: .capsule)
                     }.buttonStyle(.plain).disabled(busy)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 6)
@@ -205,6 +205,7 @@ struct AskView: View {
                     Text(listener.error ?? (listener.transcript.isEmpty ? "Listening…" : listener.transcript)).font(.headline).foregroundStyle(listener.error == nil ? Theme.orange : .orange).padding(.bottom, 8)
                 }
             }
+            .background(Theme.bg)
             .navigationTitle("Ask")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -256,7 +257,7 @@ struct Bubble: View {
                     Text(line.text).font(.title3).foregroundStyle(Theme.text).textSelection(.enabled)
                 }
                     .padding(.horizontal, 16).padding(.vertical, 12)
-                    .background(Color.blue, in: .rect(cornerRadius: 20))
+                    .background(Theme.orange, in: .rect(cornerRadius: 20))
             }
         } else {
             VStack(alignment: .leading, spacing: 10) {
@@ -301,7 +302,7 @@ struct SourceBadge: View {
     var model: String? = nil
     var body: some View {
         let (icon, label, color): (String, String, Color) = switch source {
-        case .cloud: ("cloud.fill", "\(model.map(Cloud.pretty) ?? "Gemini") · Firebase AI Logic", .blue)
+        case .cloud: ("cloud.fill", "\(model.map(Cloud.pretty) ?? "Gemini") · Firebase AI Logic", Theme.orange)
         case .onDevice: ("iphone", "On device · Firebase AI Logic", .green)
         case .rules: ("internaldrive", "Saved data only", .gray)
         }
@@ -363,7 +364,7 @@ struct TalkButton: View {
     @State private var pressing = false
     var body: some View {
         Image(systemName: listener.listening ? "waveform.circle.fill" : "mic.circle.fill")
-            .font(.system(size: 72)).foregroundStyle(listener.listening ? .red : .blue)
+            .font(.system(size: 72)).foregroundStyle(listener.listening ? Theme.sos : Theme.orange)
             .frame(minWidth: 80, minHeight: 80)
             .accessibilityLabel("Hold to talk")
             .gesture(DragGesture(minimumDistance: 0)

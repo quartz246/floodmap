@@ -159,7 +159,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
                     defer { addBelowRoute(style, l) }
                     l.minimumZoomLevel = Float(z)
                     if z < 14 { l.maximumZoomLevel = Float(z + 1) }
-                    l.rasterOpacity = NSExpression(forConstantValue: 0.7)
+                    l.rasterOpacity = NSExpression(forConstantValue: Appearance.isDark ? 0.7 : 0.4)
                     // FEMA's own raster draws AE in cyan/blue: rotate hues so blue stays reserved for forecast water
                     l.rasterHueRotation = NSExpression(forConstantValue: 180)
                     l.minimumRasterBrightness = NSExpression(forConstantValue: 0.1)
@@ -195,7 +195,7 @@ struct MapLibreFloodMap: UIViewRepresentable {
                         fill.fillPattern = NSExpression(forConstantValue: img)
                         // close up (tilted fly-in) the hatch fades so the 3D buildings read standing in the zone
                         fill.fillOpacity = NSExpression(format: "mgl_interpolate:withCurveType:parameters:stops:($zoomLevel, 'linear', nil, %@)",
-                                                        [14: op, 16: min(op, 0.15)] as [NSNumber: NSNumber])
+                                                        { let k = Appearance.isDark ? 1.0 : 0.5; return [14: op * k, 16: min(op, 0.15) * k] as [NSNumber: NSNumber] }())   // lighter on the light map
                         addOverlay(style, fill)
                         let line = MLNLineStyleLayer(identifier: id + "-line", source: src)
                         line.predicate = NSPredicate(format: "risk == %@", risk)

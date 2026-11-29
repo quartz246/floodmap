@@ -13,6 +13,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Group {
                 Section {
                     LabeledContent("Now", value: store.spotLabel)
                     Button { picking = true } label: { Label("Enter an address", systemImage: "magnifyingglass") }
@@ -35,7 +36,10 @@ struct SettingsView: View {
                     Text("Phone to phone over Wi-Fi and Bluetooth, no internet needed. Your agent passes on what you report, never your name or address.")
                 }
 
+                            }
+                .listRowBackground(Color.card)
             }
+            .scrollContentBackground(.hidden).background(Theme.bg)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }

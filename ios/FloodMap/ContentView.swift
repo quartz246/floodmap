@@ -247,7 +247,7 @@ struct PlaceButton: View {
                     Text(store.currentRegion?.name ?? (store.point == nil ? "Tap to choose a place" : "Outside the offline pack areas")).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("Change").font(.headline).padding(.horizontal, 14).padding(.vertical, 10).background(Color.blue, in: .capsule)
+                Text("Change").font(.headline).padding(.horizontal, 14).padding(.vertical, 10).background(Theme.orange, in: .capsule).foregroundStyle(.white)
             }
             .padding(14).background(Color.card, in: .rect(cornerRadius: 16))
         }
@@ -355,6 +355,7 @@ struct PlacePicker: View {
     var body: some View {
         NavigationStack {
             List {
+                Group {
                 Section("Enter an address") {
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -408,7 +409,10 @@ struct PlacePicker: View {
                     }
                 }
                 Section { Text("Long-press the map to check a spot.").font(.callout).foregroundStyle(.secondary) }
+                            }
+                .listRowBackground(Color.card)
             }
+            .scrollContentBackground(.hidden).background(Theme.bg)
             .navigationTitle("Check a place")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task {
@@ -824,6 +828,7 @@ struct GaugeSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                Group {
                 Section {
                     Text(gauge.worst.label).font(.title2.weight(.heavy)).foregroundStyle(Color(uiColor: Palette.category(gauge.worst)))
                     if let o = gauge.latest { Text("Now \(String(format: "%.2f", o.v)) ft · \(o.date.map { "\(When.short($0)) (\(When.age($0)))" } ?? o.t)").font(.title3) }
@@ -844,7 +849,10 @@ struct GaugeSheet: View {
                     Section("Historic crests") { ForEach(gauge.crests, id: \.self) { c in HStack { Text(String(c.time.prefix(10))); Spacer(); Text(String(format: "%.2f ft", c.stage)) } } }
                 }
                 Section { Text("NOAA National Water Prediction Service, gauge \(gauge.lid). Datum: \(gauge.datum_method.isEmpty ? "not tied to NAVD88" : gauge.datum_method).").font(.footnote) }
+                            }
+                .listRowBackground(Color.card)
             }
+            .scrollContentBackground(.hidden).background(Theme.bg)
             .navigationTitle(gauge.name)
         }
     }
@@ -857,6 +865,7 @@ struct ShelterSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                Group {
                 Section {
                     Text(shelter.open ? "OPEN (FEMA shelter system)" : "Designated shelter facility. Not reported open.").font(.title3.weight(.heavy)).foregroundStyle(shelter.open ? .green : .secondary)
                     Text(shelter.addressLine).font(.title3)
@@ -878,7 +887,10 @@ struct ShelterSheet: View {
                     if !shelter.org.isEmpty { HStack { Text("Operator"); Spacer(); Text(shelter.org.capitalized) } }
                 }
                 Section { Text("Source: FEMA ESF#6 Shelter System (formerly NSS). A designated shelter is a building on the list; only shelters FEMA reports OPEN are taking people. Check local news or call 211 before you go.").font(.footnote) }
+                            }
+                .listRowBackground(Color.card)
             }
+            .scrollContentBackground(.hidden).background(Theme.bg)
             .navigationTitle(shelter.title)
         }
     }
