@@ -230,6 +230,23 @@ struct PhotoCheck: Codable {
     var drive: String { !water_visible || depth_high_in < 4 ? "ok" : depth_high_in >= 6 ? "unsafe" : "caution" }
 }
 
+/// The on-device model's reading of a flood photo (same fields as PhotoCheck).
+@Generable
+struct PhotoLook {
+    @Guide(description: "true if flood water is visible in the photo")
+    var waterVisible: Bool
+    @Guide(description: "The object the waterline was compared to, and where the water reaches on it")
+    var reference: String
+    @Guide(description: "Lowest likely water depth in inches; 0 if no water")
+    var depthLowIn: Int
+    @Guide(description: "Highest likely water depth in inches; 0 if no water")
+    var depthHighIn: Int
+    @Guide(description: "Whether the water is moving", .anyOf(["moving", "still", "unclear"]))
+    var moving: String
+    @Guide(description: "One plain sentence about the water in the photo, no advice")
+    var summary: String
+}
+
 enum PhotoChecker {
     static let prompt = """
     You look at one photo sent by someone during a flood. Judge only what is visible.
@@ -280,6 +297,29 @@ enum PhotoChecker {
         }
     }
 
+    /// No network: the on-device model looks at the same photo with the same instructions. Rougher than Gemini; the
+    /// answer is labelled as coming from the phone. Throws if the model is missing or does not take a photo on this device.
+    @MainActor static func checkOnDevice(_ img: UIImage) async -> Result<(PhotoCheck, Int), Error> {
+        let t0 = Date()
+        guard SystemLanguageModel.default.isAvailable else { return .failure(PhotoError.offline) }
+        guard let data = jpeg(img), let cg = UIImage(data: data)?.cgImage else { return .failure(PhotoError.badImage) }
+        do {
+            let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: prompt)
+            let r = try await session.respond(generating: PhotoLook.self) {
+                "Look at this photo. How deep is the water?"
+                Attachment(cg)
+            }.content
+            let lo = max(0, min(r.depthLowIn, r.depthHighIn)), hi = max(r.depthLowIn, r.depthHighIn, 0)
+            let pc = PhotoCheck(water_visible: r.waterVisible, reference: r.reference, depth_low_in: r.waterVisible ? lo : 0, depth_high_in: r.waterVisible ? hi : 0, moving: r.moving, summary: r.summary)
+            let ms = When.ms(since: t0)
+            flog.notice("[Flood] photo check source=on-device ms=\(ms) water=\(pc.water_visible) depth_in=\(pc.depth_low_in)-\(pc.depth_high_in) moving=\(pc.moving, privacy: .public) walk=\(pc.walk, privacy: .public) drive=\(pc.drive, privacy: .public) ref=\(pc.reference, privacy: .public)")
+            return .success((pc, ms))
+        } catch {
+            flog.error("[Flood] photo check on-device failed after \(When.ms(since: t0)) ms: \(String(reflecting: error), privacy: .public)")
+            return .failure(error)
+        }
+    }
+
     /// FLOOD_DEMO_PHOTO=1: the bundled public-domain FEMA photo (FEMA 37218, Brownsville TX, 2008).
     static var demoImage: UIImage? {
         Bundle.main.url(forResource: "demo_flood", withExtension: "jpg").flatMap { try? Data(contentsOf: $0) }.flatMap(UIImage.init(data:))
@@ -290,7 +330,7 @@ enum PhotoError: LocalizedError {
     case offline, badImage, empty
     var errorDescription: String? {
         switch self {
-        case .offline: "Photo check needs internet (Gemini). Your question still works offline."
+        case .offline: "The photo could not be checked on this phone. Your question still works offline."
         case .badImage: "Could not read that photo."
         case .empty: "Gemini gave no answer."
         }

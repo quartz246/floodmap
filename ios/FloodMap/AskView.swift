@@ -103,10 +103,13 @@ final class AskModel {
         lines.append(ChatLine(mine: true, text: "Check this photo", image: img))
         busy = true; busyWhat = "photo"
         defer { busy = false }
-        switch await PhotoChecker.check(img, store: store) {
+        // Online: Gemini. No network (or the on-device mode): the on-device model looks at the photo.
+        let device = !store.online || !Cloud.enabled || UserDefaults.standard.string(forKey: "askMode") == AskMode.device.rawValue
+        let result = device ? await PhotoChecker.checkOnDevice(img) : await PhotoChecker.check(img, store: store)
+        switch result {
         case .success(let (pc, ms)):
             let said = pc.water_visible ? "About \(pc.depth_low_in) to \(pc.depth_high_in) inches. \(pc.summary) Walking: \(pc.walk == "ok" ? "OK" : pc.walk). Driving: \(pc.drive == "ok" ? "OK" : pc.drive)." : pc.summary
-            lines.append(ChatLine(mine: false, text: said, source: .cloud, ms: ms, model: Cloud.modelName, photo: pc))
+            lines.append(ChatLine(mine: false, text: said, source: device ? .onDevice : .cloud, ms: ms, model: device ? nil : Cloud.modelName, photo: pc))
         case .failure(let e):
             lines.append(ChatLine(mine: false, text: e.localizedDescription, source: .rules))
         }
@@ -351,7 +354,7 @@ struct Thinking: View {
         let cloud = online && UserDefaults.standard.string(forKey: "askMode") != AskMode.device.rawValue
         switch what {
         case "plan": return cloud ? "Gemini is writing your plan…" : "Writing your plan on device…"
-        case "photo": return "Gemini is reading the photo…"
+        case "photo": return cloud ? "Gemini is reading the photo…" : "Reading the photo on device…"
         case "advice": return cloud ? "Gemini is reading the live updates…" : "Reading the saved updates on device…"
         default: return cloud ? "Asking Gemini…" : "Thinking on device…"
         }
