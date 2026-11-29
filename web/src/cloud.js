@@ -13,6 +13,7 @@ const raw = import.meta.env.VITE_FIREBASE_CONFIG;
 export const cloudEnabled = !!raw;
 const config = raw ? JSON.parse(raw) : { apiKey: 'demo', projectId: 'demo-floodmap', appId: '1:0:web:0' };
 export const app = initializeApp(config);
+export let appCheck = null;
 export const status = { appCheck: 'off', auth: 'off', rc: 'defaults', uid: null };
 
 // App Check (Firebase AI Logic is enforced on this project): reCAPTCHA Enterprise or reCAPTCHA v3 site key from the
@@ -22,7 +23,7 @@ const debug = import.meta.env.DEV && import.meta.env.VITE_APPCHECK_DEBUG;
 if (cloudEnabled) {
   if (debug) self.FIREBASE_APPCHECK_DEBUG_TOKEN = debug === 'true' ? true : debug; // never in a production build
   if (entKey || v3Key || debug) {
-    initializeAppCheck(app, { provider: entKey ? new ReCaptchaEnterpriseProvider(entKey) : v3Key ? new ReCaptchaV3Provider(v3Key) : new ReCaptchaEnterpriseProvider('debug-only'), isTokenAutoRefreshEnabled: true });
+    appCheck = initializeAppCheck(app, { provider: entKey ? new ReCaptchaEnterpriseProvider(entKey) : v3Key ? new ReCaptchaV3Provider(v3Key) : new ReCaptchaEnterpriseProvider('debug-only'), isTokenAutoRefreshEnabled: true });
     status.appCheck = entKey ? 'reCAPTCHA Enterprise' : v3Key ? 'reCAPTCHA v3' : 'debug token (dev build)';
   } else status.appCheck = 'not configured: cloud Gemini is refused until a reCAPTCHA site key is set';
 }

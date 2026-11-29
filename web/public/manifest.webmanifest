@@ -1,6 +1,6 @@
 {
-  "name": "Flood Map",
-  "short_name": "Flood Map",
+  "name": "HighGround",
+  "short_name": "HighGround",
   "description": "Offline flood zones, water depth at your spot, flood-avoiding routes and shelters.",
   "start_url": "./",
   "scope": "./",

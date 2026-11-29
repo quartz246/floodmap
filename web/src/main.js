@@ -1,6 +1,8 @@
 import './style.css';
 import { store, Counties, settings } from './store.js';
-import { startCloud, status as cloudStatus, cloudEnabled } from './cloud.js';
+import { startCloud, status as cloudStatus, cloudEnabled, app, db, ai, appCheck } from './cloud.js';
+import { Agent, windowLink } from './agents.js';
+import { firebaseCheck, checkHtml } from './fbcheck.js';
 import { ask, EXAMPLES, deviceStatus } from './assistant.js';
 import { Depth, Say } from './say.js';
 import { When, Geo, fmt } from './util.js';
@@ -220,6 +222,39 @@ function renderLive() {
   el.querySelector('#refresh').addEventListener('click', () => store.refreshAll('button'));
 }
 
+// ---------- Agents ----------
+// The same agents as the phone apps. On the web they reach each other between HighGround windows on this computer;
+// the offline phone-to-phone network needs the phone apps' radios.
+let agent = null;
+function startAgent() {
+  if (agent || typeof BroadcastChannel === 'undefined') return;
+  agent = new Agent(windowLink(), {
+    point: () => store.point, online: () => navigator.onLine,
+    shelters: () => store.nearestShelters(8).map(([sh]) => ({ name: shelterTitle(sh), lat: sh.lat, lon: sh.lon })),
+    route: async sh => { const r = await store.routeTo({ from: store.point, fromName: store.spotLabel, to: [sh.lon, sh.lat], toName: sh.name, mode: 'walk' }); return r ? `${Say.mi(r.meters)} on foot, around the water` : null; },
+  });
+  agent.addEventListener('change', () => { if (tab === 'agents') renderAgents(); });
+}
+function renderAgents() {
+  startAgent();
+  const el = $('#tab-agents'), a = agent, typed = el.querySelector('#agent-text')?.value || '';
+  if (!a) { el.innerHTML = '<div class="card">This browser cannot run the agents.</div>'; return; }
+  const who = l => l.who === 'owner' ? 'You' : l.who === 'mine' ? `Your agent ${a.id}` : l.who === 'tool' ? '' : `Agent ${esc(l.who)}`;
+  el.innerHTML = `<div class="card"><div class="label">My agent ${esc(a.id)}</div>
+      <div class="small">${a.peers.size ? `<span class="ok">${a.peers.size} agent${a.peers.size === 1 ? '' : 's'} in reach: ${[...a.peers].map(esc).join(', ')}</span>` : 'No agent in reach yet. Open HighGround in a second window to see two agents work it out.'}</div>
+      <p class="small">On the phones the agents talk phone to phone with no internet (Wi-Fi and Bluetooth). A browser has no such radio, so here they reach HighGround windows on this computer. Same rules: names, numbers and addresses are taken out first; agents share what their owners know, never where a person is.</p>
+      <label class="small"><input type="checkbox" id="agent-share" ${a.shareReports ? 'checked' : ''}> My agent may answer others from my reports</label></div>
+    ${a.cards.map(c => `<div class="card"${c.kind === 'plan' ? ' style="border:1px solid #30d158"' : ''}>${c.kind === 'plan' ? '<div class="label ok">YOUR AGENT WORKED OUT</div>' : ''}<b>${esc(c.title)}</b><div class="small" style="white-space:pre-line">${esc(c.detail)}</div>${c.status ? `<div class="ok small">${esc(c.status)}</div>` : ''}${c.shelter && c.status ? `<button class="small" data-agent-route="${esc(c.id)}">See the route on the map</button>` : ''}</div>`).join('')}
+    <div class="card">${a.log.length ? a.log.map(l => l.who === 'tool' ? `<div class="small" style="opacity:.7">${esc(l.text)}</div>` : `<div style="margin:6px 0;text-align:${l.who === 'owner' || l.who === 'mine' ? 'right' : 'left'}"><div class="small">${who(l)}${l.engine ? ' · no model, rules on this device' : ''}</div><div>${esc(l.text)}</div></div>`).join('') : '<div class="small">Tell your agent what you need or what you see.</div>'}</div>
+    <div class="card"><input id="agent-text" placeholder="I need… / I see…" style="width:100%" /><div style="margin-top:8px"><button id="agent-send">Send</button> <button id="agent-sos" style="background:#ff453a;color:#fff">SOS</button></div></div>`;
+  const box = el.querySelector('#agent-text'); box.value = typed;
+  const go = sos => { const t = box.value.trim() || (sos ? 'I am trapped by the water and need rescue.' : ''); if (!t) return; box.value = ''; a.ask(t, sos); };
+  el.querySelector('#agent-send').onclick = () => go(false); el.querySelector('#agent-sos').onclick = () => go(true);
+  box.onkeydown = e => { if (e.key === 'Enter') go(false); };
+  el.querySelector('#agent-share').onchange = e => { a.shareReports = e.target.checked; };
+  el.querySelectorAll('[data-agent-route]').forEach(b => b.onclick = () => setTab('map'));
+}
+
 // ---------- Offline ----------
 async function renderOffline() {
   const el = $('#tab-offline');
@@ -235,11 +270,19 @@ async function renderOffline() {
     <p class="small">Kept on this device${cloudStatus.uid ? ' and synced to Firestore (users/{uid}/places, anonymous sign-in)' : ''}.</p></div>
   <div class="card"><div class="label">Cloud and model</div>
     <div class="small">Firebase: ${cloudEnabled ? 'on' : 'off'} · Auth: ${esc(cloudStatus.auth)} · App Check: ${esc(cloudStatus.appCheck)} · Remote Config: ${esc(cloudStatus.rc)}</div>
-    <div class="small">On-device model (Gemini Nano in Chrome): ${esc(dev)} · Cloud model: ${esc(settings.model_cloud)}</div></div>
+    <div class="small">On-device model (Gemini Nano in Chrome): ${esc(dev)} · Cloud model: ${esc(settings.model_cloud)}</div>
+    <p><button id="fb-check">Run the Firebase check</button> <span class="small">every Firebase product this page uses, called for real</span></p><div id="fb-rows">${fbRows}</div></div>
   <p class="disclaimer">Map data © OpenStreetMap contributors (ODbL) · Protomaps · FEMA NFHL · USGS 3DEP · NOAA NWS/NWPS/CO-OPS · FEMA ESF#6 shelters.</p>`;
   el.querySelectorAll('[data-save]').forEach(b => b.addEventListener('click', () => store.savePack(b.dataset.save, { withNational: $('#with-us').checked })));
   el.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => store.removePack(b.dataset.rm)));
   el.querySelectorAll('[data-place]').forEach(b => b.addEventListener('click', () => store.removePlace(b.dataset.place)));
+  $('#fb-check').onclick = runFirebaseCheck;
+}
+let fbRows = '';
+async function runFirebaseCheck() {
+  if (!cloudEnabled) { fbRows = '<p class="small">No Firebase project in this build.</p>'; return render(); }
+  fbRows = '<p class="small">running…</p>'; { const box = $('#fb-rows'); if (box) box.innerHTML = fbRows; }
+  await firebaseCheck({ app, db, ai, appCheck, model: settings.model_cloud, scratch: uid => ['users', uid, 'checks', 'web'] }, (_, rows) => { fbRows = checkHtml(rows); const box = $('#fb-rows'); if (box) box.innerHTML = fbRows; });
 }
 
 // ---------- render ----------
@@ -253,12 +296,14 @@ function render() {
     if (tab === 'map') renderRouteCard();
     if (tab === 'ask') renderAsk();
     if (tab === 'live') renderLive();
+    if (tab === 'agents') renderAgents();
     if (tab === 'offline') renderOffline();
   });
 }
 store.addEventListener('change', render);
 
 // ---------- start + demo URL params (mirror the iOS FLOOD_DEMO_* launch flags) ----------
+if (import.meta.env.DEV) window.__hg = { store, shelterTitle };   // test hook, dev server only
 const params = new URLSearchParams(location.search);
 async function demo() {
   const keys = [...params.keys()];
@@ -287,6 +332,9 @@ async function demo() {
       renderRouteCard();
     }
   }
+  if (params.has('check')) { setTab('offline'); await runFirebaseCheck(); }
+  if (params.get('agent_post')) { setTab('agents'); for (const p of params.get('agent_post').split('|')) agent?.post(p); }
+  if (params.get('agent_ask')) { setTab('agents'); await new Promise(r => setTimeout(r, 1500)); agent?.ask(params.get('agent_ask')); }
   for (const q of asks) await runAsk(q);
   if (asks.length) console.log(`[Flood] demo asks done n=${asks.length}`);
   window.__demoDone = true;

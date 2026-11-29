@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0d10">
-  <meta name="description" content="Flood Map: offline flood zones, water depth at your spot, flood-avoiding routes and shelters. Works in airplane mode.">
+  <meta name="description" content="HighGround: offline flood zones, water depth at your spot, flood-avoiding routes and shelters. Works in airplane mode.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <title>Flood Map</title>
+  <title>HighGround</title>
 </head>
 <body>
   <div id="offline" class="offline" hidden></div>
   <header class="top">
-    <div class="brand">Flood Map</div>
+    <div class="brand">HighGround</div>
     <select id="spotPick" aria-label="Place"></select>
   </header>
   <main>
@@ -36,6 +36,7 @@
     </section>
     <section id="tab-ask" class="tab" hidden></section>
     <section id="tab-live" class="tab" hidden></section>
+    <section id="tab-agents" class="tab" hidden></section>
     <section id="tab-offline" class="tab" hidden></section>
   </main>
   <nav class="tabs" role="tablist">
@@ -43,6 +44,7 @@
     <button data-tab="map">Map</button>
     <button data-tab="ask">Ask</button>
     <button data-tab="live">Live</button>
+    <button data-tab="agents">Agents</button>
     <button data-tab="offline">Offline</button>
   </nav>
   <script type="module" src="/src/main.js"></script>
